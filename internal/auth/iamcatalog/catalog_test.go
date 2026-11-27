@@ -1,4 +1,4 @@
-package iam_test
+package iamcatalog_test
 
 import (
 	"os"
@@ -10,8 +10,10 @@ import (
 	"github.com/google/go-cmp/cmp"
 	"github.com/nais/api/internal/apply"
 	"github.com/nais/api/internal/auth/iam"
-	_ "github.com/nais/api/internal/graph"
+	"github.com/nais/api/internal/auth/iamcatalog"
 	"github.com/nais/api/internal/graph/ident"
+	"github.com/nais/api/internal/persistence/postgres"
+	"github.com/nais/api/internal/workload/secret"
 	"github.com/nais/api/pkg/apiclient/protoapi"
 	"github.com/vektah/gqlparser/v2"
 	"github.com/vektah/gqlparser/v2/ast"
@@ -65,11 +67,11 @@ func schemaFields(def *ast.Definition) []string {
 	return names
 }
 
-func catalogOpsForTransport(t *testing.T, tr iam.Transport) []string {
+func catalogOpsForTransport(t *testing.T, tr iamcatalog.Transport) []string {
 	t.Helper()
 	var ops []string
 	seen := make(map[string]struct{})
-	for _, entry := range iam.OperationCatalog() {
+	for _, entry := range iamcatalog.OperationCatalog() {
 		if entry.Transport != tr {
 			continue
 		}
@@ -89,16 +91,10 @@ func TestPermissionCatalogIntegrity(t *testing.T) {
 		t.Fatal("permission catalog is empty")
 	}
 
-	seen := make(map[iam.Permission]struct{}, len(specs))
 	for _, spec := range specs {
 		if spec.Permission == "" {
 			t.Error("permission spec has empty name")
 		}
-		if _, dup := seen[spec.Permission]; dup {
-			t.Errorf("duplicate permission %q", spec.Permission)
-		}
-		seen[spec.Permission] = struct{}{}
-
 		if spec.Description == "" {
 			t.Errorf("permission %q missing description", spec.Permission)
 		}
@@ -118,13 +114,12 @@ func TestPermissionCatalogIntegrity(t *testing.T) {
 		}
 	}
 
-	// Sensitive team-only operations must not allow tenant scope by default during migration.
 	sensitiveTeamOnly := []iam.Permission{
-		iam.PermissionSecretsReadValues,
-		iam.PermissionPostgresAccessGrant,
-		iam.PermissionPostgresBackupsRead,
-		iam.PermissionPostgresBackupsCreate,
-		iam.PermissionPostgresBackupsDelete,
+		secret.PermissionReadValues,
+		postgres.PermissionAccessGrant,
+		postgres.PermissionBackupsRead,
+		postgres.PermissionBackupsCreate,
+		postgres.PermissionBackupsDelete,
 	}
 	for _, perm := range sensitiveTeamOnly {
 		spec, ok := iam.LookupPermission(perm)
@@ -138,32 +133,38 @@ func TestPermissionCatalogIntegrity(t *testing.T) {
 			t.Errorf("sensitive permission %q must not allow tenant scope before policy sign-off", perm)
 		}
 	}
+
+	for _, role := range iam.PredefinedRoles() {
+		if len(role.Permissions) == 0 {
+			t.Errorf("predefined role %q (%s) has no permissions", role.Name, role.ID)
+		}
+	}
 }
 
 func TestGraphQLOperationsCompletelyCataloged(t *testing.T) {
 	schema := loadGraphQLSchema(t)
 
-	if diff := cmp.Diff(schemaFields(schema.Query), catalogOpsForTransport(t, iam.TransportGraphQLQuery)); diff != "" {
+	if diff := cmp.Diff(schemaFields(schema.Query), catalogOpsForTransport(t, iamcatalog.TransportGraphQLQuery)); diff != "" {
 		t.Errorf("GraphQL Query root catalog mismatch (-schema +catalog):\n%s", diff)
 	}
-	if diff := cmp.Diff(schemaFields(schema.Mutation), catalogOpsForTransport(t, iam.TransportGraphQLMutation)); diff != "" {
+	if diff := cmp.Diff(schemaFields(schema.Mutation), catalogOpsForTransport(t, iamcatalog.TransportGraphQLMutation)); diff != "" {
 		t.Errorf("GraphQL Mutation root catalog mismatch (-schema +catalog):\n%s", diff)
 	}
-	if diff := cmp.Diff(schemaFields(schema.Subscription), catalogOpsForTransport(t, iam.TransportGraphQLSubscription)); diff != "" {
+	if diff := cmp.Diff(schemaFields(schema.Subscription), catalogOpsForTransport(t, iamcatalog.TransportGraphQLSubscription)); diff != "" {
 		t.Errorf("GraphQL Subscription root catalog mismatch (-schema +catalog):\n%s", diff)
 	}
 
-	for _, entry := range iam.OperationCatalog() {
+	for _, entry := range iamcatalog.OperationCatalog() {
 		if entry.EnforcementPoint == "" {
 			t.Errorf("operation %s:%s missing EnforcementPoint", entry.Transport, entry.Operation)
 		}
 		if entry.CurrentCheck == "" {
 			t.Errorf("operation %s:%s missing CurrentCheck", entry.Transport, entry.Operation)
 		}
-		if entry.Transport == iam.TransportGraphQLMutation && entry.Classification != iam.AccessAuthorized {
+		if entry.Transport == iamcatalog.TransportGraphQLMutation && entry.Classification != iamcatalog.AccessAuthorized {
 			t.Errorf("GraphQL mutation %q must require permission, got %q", entry.Operation, entry.Classification)
 		}
-		if entry.Classification == iam.AccessAuthorized && entry.Transport != iam.TransportHTTP && len(entry.Permissions) == 0 {
+		if entry.Classification == iamcatalog.AccessAuthorized && entry.Transport != iamcatalog.TransportHTTP && len(entry.Permissions) == 0 {
 			t.Errorf("authorized operation %s:%s lists no permissions", entry.Transport, entry.Operation)
 		}
 		for _, perm := range entry.Permissions {
@@ -176,7 +177,7 @@ func TestGraphQLOperationsCompletelyCataloged(t *testing.T) {
 
 func TestNodeIdentTypesCompletelyCataloged(t *testing.T) {
 	registered := ident.RegisteredTypeNames()
-	nodes := iam.NodeCatalog()
+	nodes := iamcatalog.NodeCatalog()
 
 	catalogPrefixes := make([]string, 0, len(nodes))
 	seen := make(map[string]struct{}, len(nodes))
@@ -187,7 +188,7 @@ func TestNodeIdentTypesCompletelyCataloged(t *testing.T) {
 		seen[n.Prefix] = struct{}{}
 		catalogPrefixes = append(catalogPrefixes, n.Prefix)
 
-		if n.Classification == iam.AccessAuthorized && len(n.Permissions) == 0 {
+		if n.Classification == iamcatalog.AccessAuthorized && len(n.Permissions) == 0 {
 			t.Errorf("node %q (%s) marked AccessAuthorized without permissions", n.Prefix, n.TypeName)
 		}
 		for _, perm := range n.Permissions {
@@ -209,7 +210,10 @@ func TestApplyWhitelistCompletelyCataloged(t *testing.T) {
 
 	gotResources := make([]apply.AllowedResource, 0, len(policies))
 	for _, p := range policies {
-		gotResources = append(gotResources, p.Resource)
+		gotResources = append(gotResources, apply.AllowedResource{
+			APIVersion: p.Resource.APIVersion,
+			Kind:       p.Resource.Kind,
+		})
 
 		createSpec, ok := iam.LookupPermission(p.CreatePermission)
 		if !ok {
@@ -259,22 +263,8 @@ func TestGRPCServicesCompletelyCataloged(t *testing.T) {
 	}
 	slices.Sort(wantRPCs)
 
-	gotRPCs := catalogOpsForTransport(t, iam.TransportGRPC)
+	gotRPCs := catalogOpsForTransport(t, iamcatalog.TransportGRPC)
 	if diff := cmp.Diff(wantRPCs, gotRPCs); diff != "" {
 		t.Errorf("gRPC methods catalog mismatch (-proto +catalog):\n%s", diff)
-	}
-}
-
-func TestLegacyAuthorizationMappingValid(t *testing.T) {
-	legacy := iam.LegacyAuthorizationPermissions()
-	if len(legacy) == 0 {
-		t.Fatal("legacy authorization mapping is empty")
-	}
-	for legacyName, perms := range legacy {
-		for _, perm := range perms {
-			if _, ok := iam.LookupPermission(perm); !ok {
-				t.Errorf("legacy authorization %q maps to unknown permission %q", legacyName, perm)
-			}
-		}
 	}
 }

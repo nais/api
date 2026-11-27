@@ -1,0 +1,75 @@
+package postgres
+
+import "github.com/nais/api/internal/auth/iam"
+
+const (
+	TargetKindPostgres       iam.TargetKind = "Postgres"
+	TargetKindPostgresAccess iam.TargetKind = "PostgresAccess"
+	TargetKindPostgresBackup iam.TargetKind = "PostgresBackup"
+
+	PermissionCreate        iam.Permission = "postgres.create"
+	PermissionUpdate        iam.Permission = "postgres.update"
+	PermissionDelete        iam.Permission = "postgres.delete"
+	PermissionAccessGrant   iam.Permission = "postgres.access.grant"
+	PermissionBackupsRead   iam.Permission = "postgres.backups.read"
+	PermissionBackupsCreate iam.Permission = "postgres.backups.create"
+	PermissionBackupsDelete iam.Permission = "postgres.backups.delete"
+)
+
+func init() {
+	iam.RegisterPermissions(
+		TargetKindPostgres,
+		iam.Action(PermissionCreate, "Create Postgres instances.",
+			iam.OnEnv(),
+			iam.OnLabels(),
+			iam.GrantTo(iam.RoleIDTeamMember, iam.RoleIDGitHubRepository, iam.RoleIDPostgresWriter),
+			iam.LegacyAuthz("postgres:create")),
+		iam.Action(PermissionUpdate, "Update Postgres instances.",
+			iam.OnEnv(),
+			iam.OnLabels(),
+			iam.TwoState(),
+			iam.GrantTo(iam.RoleIDTeamMember, iam.RoleIDGitHubRepository, iam.RoleIDPostgresWriter),
+			iam.LegacyAuthz("postgres:update")),
+		iam.Action(PermissionDelete, "Delete Postgres instances.",
+			iam.OnEnv(),
+			iam.OnLabels(),
+			iam.GrantTo(iam.RoleIDTeamMember, iam.RoleIDPostgresWriter),
+			iam.LegacyAuthz("postgres:delete")),
+	)
+
+	iam.RegisterPermissions(
+		TargetKindPostgresAccess,
+		iam.Action(PermissionAccessGrant, "Request temporary personal credentials for a Postgres instance.",
+			iam.TeamOnly(),
+			iam.HumanOnly(),
+			iam.OnEnv(),
+			iam.GrantTo(iam.RoleIDTeamMember),
+			iam.LegacyAuthz("postgres:access:grant"),
+			iam.Indirect("Issues temporary database relay credentials for the caller."),
+			iam.WithOpenPolicy(iam.OpenPolicySensitiveAdminAccess)),
+	)
+
+	iam.RegisterPermissions(
+		TargetKindPostgresBackup,
+		iam.Action(PermissionBackupsRead, "Read standalone Postgres backups and restore from them.",
+			iam.TeamOnly(),
+			iam.OnEnv(),
+			iam.GrantTo(iam.RoleIDTeamMember),
+			iam.LegacyAuthz("postgres:backups:read"),
+			iam.WithOpenPolicy(iam.OpenPolicySensitiveAdminAccess)),
+		iam.Action(PermissionBackupsCreate, "Request standalone Postgres backups.",
+			iam.TeamOnly(),
+			iam.OnEnv(),
+			iam.GrantTo(iam.RoleIDTeamMember),
+			iam.LegacyAuthz("postgres:backups:create"),
+			iam.WithOpenPolicy(iam.OpenPolicySensitiveAdminAccess)),
+		iam.Action(PermissionBackupsDelete, "Delete standalone Postgres backups.",
+			iam.TeamOnly(),
+			iam.OnEnv(),
+			iam.GrantTo(iam.RoleIDTeamMember),
+			iam.LegacyAuthz("postgres:backups:delete"),
+			iam.WithOpenPolicy(iam.OpenPolicySensitiveAdminAccess)),
+	)
+
+	iam.RegisterApplyResource("nais.io/v1", "Postgres", TargetKindPostgres, PermissionCreate, PermissionUpdate)
+}

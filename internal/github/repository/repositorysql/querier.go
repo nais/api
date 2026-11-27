@@ -9,7 +9,9 @@ import (
 type Querier interface {
 	AddToTeam(ctx context.Context, arg AddToTeamParams) (*TeamRepository, error)
 	GetByName(ctx context.Context, githubRepository string) ([]*TeamRepository, error)
+	ListByVerifiedID(ctx context.Context, githubRepositoryID *string) ([]*TeamRepository, error)
 	ListForTeam(ctx context.Context, arg ListForTeamParams) ([]*ListForTeamRow, error)
+	PinRepositoryID(ctx context.Context, arg PinRepositoryIDParams) error
 	RemoveFromTeam(ctx context.Context, arg RemoveFromTeamParams) error
 }
 
