@@ -2,14 +2,17 @@ package graph
 
 import (
 	"context"
+	"errors"
 	"fmt"
 
 	"github.com/nais/api/internal/activitylog"
 	"github.com/nais/api/internal/auth/authz"
+	"github.com/nais/api/internal/auth/iam"
 	"github.com/nais/api/internal/graph/gengql"
 	"github.com/nais/api/internal/graph/model"
 	"github.com/nais/api/internal/graph/pagination"
 	"github.com/nais/api/internal/issue"
+	"github.com/nais/api/internal/kubernetes/watcher"
 	"github.com/nais/api/internal/team"
 	"github.com/nais/api/internal/workload"
 	"github.com/nais/api/internal/workload/application"
@@ -122,7 +125,27 @@ func (r *ingressResolver) Type(ctx context.Context, obj *application.Ingress) (a
 }
 
 func (r *mutationResolver) DeleteApplication(ctx context.Context, input application.DeleteApplicationInput) (*application.DeleteApplicationPayload, error) {
-	if err := authz.CanDeleteApplications(ctx, input.TeamSlug); err != nil {
+	ctx, err := iam.CheckExistingResourceOrLegacy(
+		ctx,
+		application.PermissionDelete,
+		input.TeamSlug,
+		input.EnvironmentName,
+		application.TargetKindApplication,
+		input.Name,
+		nil,
+		func() (map[string]string, string, bool, error) {
+			a, err := application.Get(ctx, input.TeamSlug, input.EnvironmentName, input.Name)
+			if err != nil {
+				if errors.Is(err, &watcher.ErrorNotFound{}) {
+					return nil, "", false, nil
+				}
+				return nil, "", false, err
+			}
+			return iam.LabelsMap(a.Labels), "", true, nil
+		},
+		func(ctx context.Context) error { return authz.CanDeleteApplications(ctx, input.TeamSlug) },
+	)
+	if err != nil {
 		return nil, err
 	}
 
@@ -130,7 +153,27 @@ func (r *mutationResolver) DeleteApplication(ctx context.Context, input applicat
 }
 
 func (r *mutationResolver) RestartApplication(ctx context.Context, input application.RestartApplicationInput) (*application.RestartApplicationPayload, error) {
-	if err := authz.CanUpdateApplications(ctx, input.TeamSlug); err != nil {
+	ctx, err := iam.CheckExistingResourceOrLegacy(
+		ctx,
+		application.PermissionRestart,
+		input.TeamSlug,
+		input.EnvironmentName,
+		application.TargetKindApplication,
+		input.Name,
+		nil,
+		func() (map[string]string, string, bool, error) {
+			a, err := application.Get(ctx, input.TeamSlug, input.EnvironmentName, input.Name)
+			if err != nil {
+				if errors.Is(err, &watcher.ErrorNotFound{}) {
+					return nil, "", false, nil
+				}
+				return nil, "", false, err
+			}
+			return iam.LabelsMap(a.Labels), "", true, nil
+		},
+		func(ctx context.Context) error { return authz.CanUpdateApplications(ctx, input.TeamSlug) },
+	)
+	if err != nil {
 		return nil, err
 	}
 
@@ -146,7 +189,27 @@ func (r *mutationResolver) RestartApplication(ctx context.Context, input applica
 }
 
 func (r *mutationResolver) UpdateApplication(ctx context.Context, input application.UpdateApplicationInput) (*application.UpdateApplicationPayload, error) {
-	if err := authz.CanUpdateApplications(ctx, input.TeamSlug); err != nil {
+	ctx, err := iam.CheckExistingResourceOrLegacy(
+		ctx,
+		application.PermissionUpdate,
+		input.TeamSlug,
+		input.EnvironmentName,
+		application.TargetKindApplication,
+		input.Name,
+		nil,
+		func() (map[string]string, string, bool, error) {
+			a, err := application.Get(ctx, input.TeamSlug, input.EnvironmentName, input.Name)
+			if err != nil {
+				if errors.Is(err, &watcher.ErrorNotFound{}) {
+					return nil, "", false, nil
+				}
+				return nil, "", false, err
+			}
+			return iam.LabelsMap(a.Labels), "", true, nil
+		},
+		func(ctx context.Context) error { return authz.CanUpdateApplications(ctx, input.TeamSlug) },
+	)
+	if err != nil {
 		return nil, err
 	}
 

@@ -3,8 +3,10 @@ package watcher
 import (
 	"context"
 	"fmt"
+	"slices"
 
 	"github.com/nais/api/internal/auth/authz"
+	"github.com/nais/api/internal/auth/iam"
 	"github.com/sirupsen/logrus"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
@@ -184,6 +186,16 @@ func (w *clusterWatcher[T]) ImpersonatedClient(ctx context.Context, opts ...Impe
 	groups, err := actor.User.GCPTeamGroups(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("listing GCP groups for user: %w", err)
+	}
+
+	extraGroups, err := iam.AuthorizedTeamGroups(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("listing authorized team groups: %w", err)
+	}
+	for _, g := range extraGroups {
+		if g != "" && !slices.Contains(groups, g) {
+			groups = append(groups, g)
+		}
 	}
 
 	settings := &impersonatedSettings{}

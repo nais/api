@@ -2,14 +2,17 @@ package graph
 
 import (
 	"context"
+	"errors"
 	"math"
 
 	"github.com/nais/api/internal/activitylog"
 	"github.com/nais/api/internal/auth/authz"
+	"github.com/nais/api/internal/auth/iam"
 	"github.com/nais/api/internal/graph/gengql"
 	"github.com/nais/api/internal/graph/model"
 	"github.com/nais/api/internal/graph/pagination"
 	"github.com/nais/api/internal/issue"
+	"github.com/nais/api/internal/kubernetes/watcher"
 	"github.com/nais/api/internal/team"
 	"github.com/nais/api/internal/workload"
 	"github.com/nais/api/internal/workload/job"
@@ -113,7 +116,27 @@ func (r *jobRunResolver) Instances(ctx context.Context, obj *job.JobRun, first *
 }
 
 func (r *mutationResolver) DeleteJob(ctx context.Context, input job.DeleteJobInput) (*job.DeleteJobPayload, error) {
-	if err := authz.CanDeleteJobs(ctx, input.TeamSlug); err != nil {
+	ctx, err := iam.CheckExistingResourceOrLegacy(
+		ctx,
+		job.PermissionDelete,
+		input.TeamSlug,
+		input.EnvironmentName,
+		job.TargetKindJob,
+		input.Name,
+		nil,
+		func() (map[string]string, string, bool, error) {
+			j, err := job.Get(ctx, input.TeamSlug, input.EnvironmentName, input.Name)
+			if err != nil {
+				if errors.Is(err, &watcher.ErrorNotFound{}) {
+					return nil, "", false, nil
+				}
+				return nil, "", false, err
+			}
+			return iam.LabelsMap(j.Labels), "", true, nil
+		},
+		func(ctx context.Context) error { return authz.CanDeleteJobs(ctx, input.TeamSlug) },
+	)
+	if err != nil {
 		return nil, err
 	}
 
@@ -121,7 +144,27 @@ func (r *mutationResolver) DeleteJob(ctx context.Context, input job.DeleteJobInp
 }
 
 func (r *mutationResolver) DeleteJobRun(ctx context.Context, input job.DeleteJobRunInput) (*job.DeleteJobRunPayload, error) {
-	if err := authz.CanDeleteJobs(ctx, input.TeamSlug); err != nil {
+	ctx, err := iam.CheckExistingResourceOrLegacy(
+		ctx,
+		job.PermissionDelete,
+		input.TeamSlug,
+		input.EnvironmentName,
+		job.TargetKindJob,
+		input.RunName,
+		nil,
+		func() (map[string]string, string, bool, error) {
+			jr, err := job.GetJobRun(ctx, input.TeamSlug, input.EnvironmentName, input.RunName)
+			if err != nil {
+				if errors.Is(err, &watcher.ErrorNotFound{}) {
+					return nil, "", false, nil
+				}
+				return nil, "", false, err
+			}
+			return jr.RawLabels(), "", true, nil
+		},
+		func(ctx context.Context) error { return authz.CanDeleteJobs(ctx, input.TeamSlug) },
+	)
+	if err != nil {
 		return nil, err
 	}
 
@@ -129,7 +172,27 @@ func (r *mutationResolver) DeleteJobRun(ctx context.Context, input job.DeleteJob
 }
 
 func (r *mutationResolver) TriggerJob(ctx context.Context, input job.TriggerJobInput) (*job.TriggerJobPayload, error) {
-	if err := authz.CanUpdateJobs(ctx, input.TeamSlug); err != nil {
+	ctx, err := iam.CheckExistingResourceOrLegacy(
+		ctx,
+		job.PermissionTrigger,
+		input.TeamSlug,
+		input.EnvironmentName,
+		job.TargetKindJob,
+		input.Name,
+		nil,
+		func() (map[string]string, string, bool, error) {
+			j, err := job.Get(ctx, input.TeamSlug, input.EnvironmentName, input.Name)
+			if err != nil {
+				if errors.Is(err, &watcher.ErrorNotFound{}) {
+					return nil, "", false, nil
+				}
+				return nil, "", false, err
+			}
+			return iam.LabelsMap(j.Labels), "", true, nil
+		},
+		func(ctx context.Context) error { return authz.CanUpdateJobs(ctx, input.TeamSlug) },
+	)
+	if err != nil {
 		return nil, err
 	}
 
@@ -147,7 +210,27 @@ func (r *mutationResolver) TriggerJob(ctx context.Context, input job.TriggerJobI
 }
 
 func (r *mutationResolver) UpdateJob(ctx context.Context, input job.UpdateJobInput) (*job.UpdateJobPayload, error) {
-	if err := authz.CanUpdateJobs(ctx, input.TeamSlug); err != nil {
+	ctx, err := iam.CheckExistingResourceOrLegacy(
+		ctx,
+		job.PermissionUpdate,
+		input.TeamSlug,
+		input.EnvironmentName,
+		job.TargetKindJob,
+		input.Name,
+		nil,
+		func() (map[string]string, string, bool, error) {
+			j, err := job.Get(ctx, input.TeamSlug, input.EnvironmentName, input.Name)
+			if err != nil {
+				if errors.Is(err, &watcher.ErrorNotFound{}) {
+					return nil, "", false, nil
+				}
+				return nil, "", false, err
+			}
+			return iam.LabelsMap(j.Labels), "", true, nil
+		},
+		func(ctx context.Context) error { return authz.CanUpdateJobs(ctx, input.TeamSlug) },
+	)
+	if err != nil {
 		return nil, err
 	}
 

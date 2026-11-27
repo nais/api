@@ -11,6 +11,7 @@ import (
 
 	"github.com/nais/api/internal/activitylog"
 	"github.com/nais/api/internal/auth/authz"
+	"github.com/nais/api/internal/auth/iam"
 	"github.com/nais/api/internal/graph/apierror"
 	"github.com/nais/api/internal/graph/ident"
 	"github.com/nais/api/internal/graph/model"
@@ -589,6 +590,20 @@ func Update(ctx context.Context, input UpdateConfigInput) (*Config, error) {
 	obj, err := client.Namespace(input.TeamSlug.String()).Get(ctx, input.Name, v1.GetOptions{})
 	if err != nil {
 		return nil, err
+	}
+
+	if iam.IsEnforcing(ctx) {
+		var desired *[]*model.ResourceLabel
+		if input.Labels != nil {
+			desired = &input.Labels
+		}
+		liveReq, err := iam.UpdateResourceCheck(PermissionUpdate, input.TeamSlug, input.EnvironmentName, TargetKindConfig, input.Name, obj.GetLabels(), desired, obj.GetResourceVersion())
+		if err != nil {
+			return nil, err
+		}
+		if _, err := iam.CheckOrLegacy(ctx, liveReq, func(context.Context) error { return nil }); err != nil {
+			return nil, err
+		}
 	}
 
 	if !configIsManagedByConsole(obj) {

@@ -6,6 +6,8 @@ import (
 
 	"github.com/btcsuite/btcutil/base58"
 	"github.com/google/uuid"
+	"github.com/nais/api/internal/auth/authz"
+	"github.com/nais/api/internal/auth/iam"
 	"github.com/nais/api/internal/graph/ident"
 )
 
@@ -48,6 +50,10 @@ func parseReconcilerErrorIdent(id ident.Ident) (uuid.UUID, error) {
 }
 
 func getReconcilerErrorByIdent(ctx context.Context, ident ident.Ident) (*ReconcilerError, error) {
+	if _, err := iam.CheckOrLegacy(ctx, iam.TenantTargetCheck(PermissionReadAdmin), authz.RequireGlobalAdmin); err != nil {
+		return nil, err
+	}
+
 	id, err := parseReconcilerErrorIdent(ident)
 	if err != nil {
 		return nil, err

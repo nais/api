@@ -7,10 +7,12 @@ import (
 
 	"github.com/nais/api/internal/activitylog"
 	"github.com/nais/api/internal/auth/authz"
+	"github.com/nais/api/internal/auth/iam"
 	"github.com/nais/api/internal/environmentmapper"
 	"github.com/nais/api/internal/graph/gengql"
 	"github.com/nais/api/internal/graph/model"
 	"github.com/nais/api/internal/graph/pagination"
+	"github.com/nais/api/internal/kubernetes/watcher"
 	"github.com/nais/api/internal/team"
 	"github.com/nais/api/internal/user"
 	"github.com/nais/api/internal/v0s"
@@ -159,7 +161,14 @@ func (r *jobResolver) Configs(ctx context.Context, obj *job.Job, first *int, aft
 }
 
 func (r *mutationResolver) CreateConfig(ctx context.Context, input config.CreateConfigInput) (*config.CreateConfigPayload, error) {
-	if err := authz.CanCreateConfigs(ctx, input.TeamSlug); err != nil {
+	req, err := iam.CreateResourceCheck(config.PermissionCreate, input.TeamSlug, input.EnvironmentName, config.TargetKindConfig, input.Name, input.Labels)
+	if err != nil {
+		return nil, err
+	}
+	ctx, err = iam.CheckOrLegacy(ctx, req, func(ctx context.Context) error {
+		return authz.CanCreateConfigs(ctx, input.TeamSlug)
+	})
+	if err != nil {
 		return nil, err
 	}
 
@@ -174,7 +183,31 @@ func (r *mutationResolver) CreateConfig(ctx context.Context, input config.Create
 }
 
 func (r *mutationResolver) UpdateConfig(ctx context.Context, input config.UpdateConfigInput) (*config.UpdateConfigPayload, error) {
-	if err := authz.CanUpdateConfigs(ctx, input.TeamSlug); err != nil {
+	var desiredLabels *[]*model.ResourceLabel
+	if input.Labels != nil {
+		desiredLabels = &input.Labels
+	}
+	ctx, err := iam.CheckExistingResourceOrLegacy(
+		ctx,
+		config.PermissionUpdate,
+		input.TeamSlug,
+		input.EnvironmentName,
+		config.TargetKindConfig,
+		input.Name,
+		desiredLabels,
+		func() (map[string]string, string, bool, error) {
+			cfg, err := config.Get(ctx, input.TeamSlug, input.EnvironmentName, input.Name)
+			if err != nil {
+				if errors.Is(err, &watcher.ErrorNotFound{}) {
+					return nil, "", false, nil
+				}
+				return nil, "", false, err
+			}
+			return iam.LabelsMap(cfg.Labels), "", true, nil
+		},
+		func(ctx context.Context) error { return authz.CanUpdateConfigs(ctx, input.TeamSlug) },
+	)
+	if err != nil {
 		return nil, err
 	}
 
@@ -189,7 +222,27 @@ func (r *mutationResolver) UpdateConfig(ctx context.Context, input config.Update
 }
 
 func (r *mutationResolver) AddConfigValue(ctx context.Context, input config.AddConfigValueInput) (*config.AddConfigValuePayload, error) {
-	if err := authz.CanUpdateConfigs(ctx, input.TeamSlug); err != nil {
+	ctx, err := iam.CheckExistingResourceOrLegacy(
+		ctx,
+		config.PermissionUpdate,
+		input.TeamSlug,
+		input.EnvironmentName,
+		config.TargetKindConfig,
+		input.Name,
+		nil,
+		func() (map[string]string, string, bool, error) {
+			cfg, err := config.Get(ctx, input.TeamSlug, input.EnvironmentName, input.Name)
+			if err != nil {
+				if errors.Is(err, &watcher.ErrorNotFound{}) {
+					return nil, "", false, nil
+				}
+				return nil, "", false, err
+			}
+			return iam.LabelsMap(cfg.Labels), "", true, nil
+		},
+		func(ctx context.Context) error { return authz.CanUpdateConfigs(ctx, input.TeamSlug) },
+	)
+	if err != nil {
 		return nil, err
 	}
 
@@ -204,7 +257,27 @@ func (r *mutationResolver) AddConfigValue(ctx context.Context, input config.AddC
 }
 
 func (r *mutationResolver) UpdateConfigValue(ctx context.Context, input config.UpdateConfigValueInput) (*config.UpdateConfigValuePayload, error) {
-	if err := authz.CanUpdateConfigs(ctx, input.TeamSlug); err != nil {
+	ctx, err := iam.CheckExistingResourceOrLegacy(
+		ctx,
+		config.PermissionUpdate,
+		input.TeamSlug,
+		input.EnvironmentName,
+		config.TargetKindConfig,
+		input.Name,
+		nil,
+		func() (map[string]string, string, bool, error) {
+			cfg, err := config.Get(ctx, input.TeamSlug, input.EnvironmentName, input.Name)
+			if err != nil {
+				if errors.Is(err, &watcher.ErrorNotFound{}) {
+					return nil, "", false, nil
+				}
+				return nil, "", false, err
+			}
+			return iam.LabelsMap(cfg.Labels), "", true, nil
+		},
+		func(ctx context.Context) error { return authz.CanUpdateConfigs(ctx, input.TeamSlug) },
+	)
+	if err != nil {
 		return nil, err
 	}
 
@@ -219,7 +292,27 @@ func (r *mutationResolver) UpdateConfigValue(ctx context.Context, input config.U
 }
 
 func (r *mutationResolver) RemoveConfigValue(ctx context.Context, input config.RemoveConfigValueInput) (*config.RemoveConfigValuePayload, error) {
-	if err := authz.CanUpdateConfigs(ctx, input.TeamSlug); err != nil {
+	ctx, err := iam.CheckExistingResourceOrLegacy(
+		ctx,
+		config.PermissionUpdate,
+		input.TeamSlug,
+		input.EnvironmentName,
+		config.TargetKindConfig,
+		input.ConfigName,
+		nil,
+		func() (map[string]string, string, bool, error) {
+			cfg, err := config.Get(ctx, input.TeamSlug, input.EnvironmentName, input.ConfigName)
+			if err != nil {
+				if errors.Is(err, &watcher.ErrorNotFound{}) {
+					return nil, "", false, nil
+				}
+				return nil, "", false, err
+			}
+			return iam.LabelsMap(cfg.Labels), "", true, nil
+		},
+		func(ctx context.Context) error { return authz.CanUpdateConfigs(ctx, input.TeamSlug) },
+	)
+	if err != nil {
 		return nil, err
 	}
 
@@ -234,7 +327,27 @@ func (r *mutationResolver) RemoveConfigValue(ctx context.Context, input config.R
 }
 
 func (r *mutationResolver) DeleteConfig(ctx context.Context, input config.DeleteConfigInput) (*config.DeleteConfigPayload, error) {
-	if err := authz.CanDeleteConfigs(ctx, input.TeamSlug); err != nil {
+	ctx, err := iam.CheckExistingResourceOrLegacy(
+		ctx,
+		config.PermissionDelete,
+		input.TeamSlug,
+		input.EnvironmentName,
+		config.TargetKindConfig,
+		input.Name,
+		nil,
+		func() (map[string]string, string, bool, error) {
+			cfg, err := config.Get(ctx, input.TeamSlug, input.EnvironmentName, input.Name)
+			if err != nil {
+				if errors.Is(err, &watcher.ErrorNotFound{}) {
+					return nil, "", false, nil
+				}
+				return nil, "", false, err
+			}
+			return iam.LabelsMap(cfg.Labels), "", true, nil
+		},
+		func(ctx context.Context) error { return authz.CanDeleteConfigs(ctx, input.TeamSlug) },
+	)
+	if err != nil {
 		return nil, err
 	}
 

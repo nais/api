@@ -3,6 +3,7 @@ package apply
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -10,6 +11,7 @@ import (
 
 	"github.com/nais/api/internal/activitylog"
 	"github.com/nais/api/internal/auth/authz"
+	"github.com/nais/api/internal/auth/iam"
 	"github.com/nais/api/internal/environmentmapper"
 	"github.com/nais/api/internal/slug"
 	"github.com/sirupsen/logrus"
@@ -41,9 +43,11 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	teamSlug := slug.Slug(r.PathValue("teamSlug"))
 	environmentName := r.PathValue("environment")
 
-	if err := authz.CanApplyKubernetesResource(ctx, teamSlug); err != nil {
-		writeError(w, http.StatusForbidden, fmt.Sprintf("authorization failed: %s", err))
-		return
+	if !iam.IsEnforcing(ctx) {
+		if err := authz.CanApplyKubernetesResource(ctx, teamSlug); err != nil {
+			writeError(w, http.StatusForbidden, fmt.Sprintf("authorization failed: %s", err))
+			return
+		}
 	}
 
 	body, err := io.ReadAll(io.LimitReader(r.Body, maxBodySize+1))
@@ -79,6 +83,7 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 
 	results := make([]ResourceResult, 0, len(req.Resources))
+	deniedCount := 0
 
 	client, err := h.dynamicClientFn(environmentmapper.ClusterName(environmentName), teamSlug)
 	if err != nil {
@@ -87,8 +92,16 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 
 	for _, res := range req.Resources {
-		result := h.applyOne(ctx, client, teamSlug, environmentName, &res)
+		result, wasDenied := h.applyOne(ctx, client, teamSlug, environmentName, &res)
+		if wasDenied {
+			deniedCount++
+		}
 		results = append(results, result)
+	}
+
+	if iam.IsEnforcing(ctx) && deniedCount == len(req.Resources) {
+		writeError(w, http.StatusForbidden, results[0].Error)
+		return
 	}
 
 	writeJSON(w, http.StatusOK, Response{Results: results})
@@ -100,7 +113,7 @@ func (h *Handler) applyOne(
 	teamSlug slug.Slug,
 	environmentName string,
 	res *unstructured.Unstructured,
-) ResourceResult {
+) (ResourceResult, bool) {
 	apiVersion := res.GetAPIVersion()
 	kind := res.GetKind()
 	name := res.GetName()
@@ -119,7 +132,7 @@ func (h *Handler) applyOne(
 			EnvironmentName: environmentName,
 			Status:          StatusError,
 			Error:           "resource must have metadata.name",
-		}
+		}, false
 	}
 
 	gvr, ok := GVRFor(apiVersion, kind)
@@ -129,20 +142,38 @@ func (h *Handler) applyOne(
 			EnvironmentName: environmentName,
 			Status:          StatusError,
 			Error:           fmt.Sprintf("no GVR mapping for %s/%s", apiVersion, kind),
-		}
+		}, false
 	}
 
 	res.SetNamespace(string(teamSlug))
 
-	applyResult, err := ApplyResource(ctx, client, gvr, res)
+	authFn := func(ctx context.Context, before, desired *unstructured.Unstructured) error {
+		checkReq, err := iam.ResolveApplyCheck(teamSlug, environmentName, before, desired)
+		if err != nil {
+			return err
+		}
+		_, err = iam.CheckOrLegacy(ctx, checkReq, func(context.Context) error { return nil })
+		return err
+	}
+
+	applyResult, err := ApplyResourceWithAuth(ctx, client, gvr, res, authFn)
 	if err != nil {
+		var authErr *iam.AuthorizationError
+		if errors.As(err, &authErr) || errors.Is(err, iam.ErrPermissionDenied) {
+			return ResourceResult{
+				Resource:        resourceID,
+				EnvironmentName: environmentName,
+				Status:          StatusError,
+				Error:           fmt.Sprintf("authorization failed: %s", err),
+			}, true
+		}
 		log.WithError(err).Error("applying resource")
 		return ResourceResult{
 			Resource:        resourceID,
 			EnvironmentName: environmentName,
 			Status:          StatusError,
 			Error:           fmt.Sprintf("apply failed: %s", err),
-		}
+		}, false
 	}
 
 	var changes []activitylog.ResourceChangedField
@@ -158,7 +189,7 @@ func (h *Handler) applyOne(
 			Resource:        resourceID,
 			EnvironmentName: environmentName,
 			Status:          StatusApplied,
-		}
+		}, false
 	}
 
 	action := activitylog.ActivityLogEntryActionCreated
@@ -193,7 +224,7 @@ func (h *Handler) applyOne(
 		EnvironmentName: environmentName,
 		Status:          status,
 		ChangedFields:   changes,
-	}
+	}, false
 }
 
 type request struct {

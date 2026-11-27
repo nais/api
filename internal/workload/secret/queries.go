@@ -31,6 +31,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/nais/api/internal/activitylog"
 	"github.com/nais/api/internal/auth/authz"
+	"github.com/nais/api/internal/auth/iam"
 	"github.com/nais/api/internal/environmentmapper"
 	"github.com/nais/api/internal/graph/apierror"
 	"github.com/nais/api/internal/graph/ident"
@@ -219,6 +220,15 @@ func AddSecretValue(ctx context.Context, teamSlug slug.Slug, environment, secret
 	// First check if the secret exists and is managed by console (without reading values)
 	obj, err := client.Namespace(teamSlug.String()).Get(ctx, secretName, v1.GetOptions{})
 	if err != nil {
+		if k8serrors.IsNotFound(err) {
+			if _, authErr := authorizeMissingSecret(ctx, PermissionUpdate, teamSlug, environment, secretName); authErr != nil {
+				return nil, authErr
+			}
+		}
+		return nil, err
+	}
+	ctx, err = authorizeLoadedSecretUpdate(ctx, teamSlug, environment, secretName, obj, nil)
+	if err != nil {
 		return nil, err
 	}
 
@@ -307,6 +317,15 @@ func UpdateSecretValue(ctx context.Context, teamSlug slug.Slug, environment, sec
 	// Check if the secret exists and is managed by console
 	obj, err := client.Namespace(teamSlug.String()).Get(ctx, secretName, v1.GetOptions{})
 	if err != nil {
+		if k8serrors.IsNotFound(err) {
+			if _, authErr := authorizeMissingSecret(ctx, PermissionUpdate, teamSlug, environment, secretName); authErr != nil {
+				return nil, authErr
+			}
+		}
+		return nil, err
+	}
+	ctx, err = authorizeLoadedSecretUpdate(ctx, teamSlug, environment, secretName, obj, nil)
+	if err != nil {
 		return nil, err
 	}
 
@@ -382,6 +401,15 @@ func RemoveSecretValue(ctx context.Context, teamSlug slug.Slug, environment, sec
 	// Check if the secret exists and is managed by console
 	obj, err := client.Namespace(teamSlug.String()).Get(ctx, secretName, v1.GetOptions{})
 	if err != nil {
+		if k8serrors.IsNotFound(err) {
+			if _, authErr := authorizeMissingSecret(ctx, PermissionUpdate, teamSlug, environment, secretName); authErr != nil {
+				return nil, authErr
+			}
+		}
+		return nil, err
+	}
+	ctx, err = authorizeLoadedSecretUpdate(ctx, teamSlug, environment, secretName, obj, nil)
+	if err != nil {
 		return nil, err
 	}
 
@@ -456,6 +484,15 @@ func UpdateLabels(ctx context.Context, teamSlug slug.Slug, environment, name str
 	// Check if the secret exists and is managed by console
 	obj, err := client.Namespace(teamSlug.String()).Get(ctx, name, v1.GetOptions{})
 	if err != nil {
+		if k8serrors.IsNotFound(err) {
+			if _, authErr := authorizeMissingSecret(ctx, PermissionUpdate, teamSlug, environment, name); authErr != nil {
+				return nil, authErr
+			}
+		}
+		return nil, err
+	}
+	ctx, err = authorizeLoadedSecretUpdate(ctx, teamSlug, environment, name, obj, &labels)
+	if err != nil {
 		return nil, err
 	}
 
@@ -477,10 +514,10 @@ func UpdateLabels(ctx context.Context, teamSlug slug.Slug, environment, name str
 	actor := authz.ActorFromContext(ctx)
 	mergedAnnotations := mergeAnnotations(obj, actor.User.Identity(), nil)
 
-	patch := []map[string]any{
+	patch := prependResourceVersionTest(obj.GetResourceVersion(), []map[string]any{
 		{"op": "replace", "path": "/metadata/labels", "value": mergedLabels},
 		{"op": "replace", "path": "/metadata/annotations", "value": mergedAnnotations},
-	}
+	})
 
 	patchBytes, err := json.Marshal(patch)
 	if err != nil {
@@ -528,10 +565,23 @@ func Delete(ctx context.Context, teamSlug slug.Slug, environment, name string) e
 		return err
 	}
 
-	if _, err := client.Namespace(teamSlug.String()).Get(ctx, name, v1.GetOptions{}); err != nil {
+	existing, err := client.Namespace(teamSlug.String()).Get(ctx, name, v1.GetOptions{})
+	if err != nil {
 		if k8serrors.IsNotFound(err) {
+			if _, authErr := authorizeMissingSecret(ctx, PermissionDelete, teamSlug, environment, name); authErr != nil {
+				return authErr
+			}
 			return &watcher.ErrorNotFound{Cluster: environment, Namespace: teamSlug.String(), Name: name}
 		}
+		return err
+	}
+
+	delReq, err := iam.ExistingResourceCheck(PermissionDelete, teamSlug, environment, TargetKindSecret, name, existing.GetLabels(), existing.GetResourceVersion())
+	if err != nil {
+		return err
+	}
+	ctx, err = iam.CheckOrLegacy(ctx, delReq, func(context.Context) error { return nil })
+	if err != nil {
 		return err
 	}
 
@@ -724,9 +774,10 @@ func ViewSecretValues(ctx context.Context, input ViewSecretValuesInput) (*ViewSe
 		return nil, apierror.Errorf("Reason must be at least 10 characters")
 	}
 
-	// Check team membership (strict check without admin bypass)
-	if err := authz.CanReadSecretValues(ctx, input.Team); err != nil {
-		return nil, err
+	if !iam.IsEnforcing(ctx) {
+		if err := authz.CanReadSecretValues(ctx, input.Team); err != nil {
+			return nil, err
+		}
 	}
 
 	actor := authz.ActorFromContext(ctx)
@@ -738,7 +789,20 @@ func ViewSecretValues(ctx context.Context, input ViewSecretValuesInput) (*ViewSe
 	}
 	current, err := k8sClient.Resource(schema.GroupVersionResource{Version: "v1", Resource: "secrets"}).Namespace(input.Team.String()).Get(ctx, input.Name, v1.GetOptions{})
 	if err != nil {
+		if k8serrors.IsNotFound(err) {
+			if _, authErr := authorizeMissingSecret(ctx, PermissionReadValues, input.Team, input.Environment, input.Name); authErr != nil {
+				return nil, authErr
+			}
+		}
 		return nil, fmt.Errorf("checking secret ownership: %w", err)
+	}
+	readReq, err := iam.ExistingResourceCheck(PermissionReadValues, input.Team, input.Environment, TargetKindSecret, input.Name, current.GetLabels(), current.GetResourceVersion())
+	if err != nil {
+		return nil, err
+	}
+	ctx, err = iam.CheckOrLegacy(ctx, readReq, func(context.Context) error { return nil })
+	if err != nil {
+		return nil, err
 	}
 	if isPostgresAccessSecret(current) {
 		return nil, apierror.Errorf("PostgresAccess credentials are only available through postgresAccessConnection")
@@ -926,4 +990,40 @@ func createTemporaryRBAC(ctx context.Context, loaders *loaders, input ViewSecret
 	}
 
 	return elevationID, nil
+}
+
+func authorizeLoadedSecretUpdate(ctx context.Context, teamSlug slug.Slug, environment, name string, obj *unstructured.Unstructured, desiredLabels *[]*model.ResourceLabel) (context.Context, error) {
+	req, err := iam.UpdateResourceCheck(PermissionUpdate, teamSlug, environment, TargetKindSecret, name, obj.GetLabels(), desiredLabels, obj.GetResourceVersion())
+	if err != nil {
+		return ctx, err
+	}
+	return iam.CheckOrLegacy(ctx, req, func(context.Context) error { return nil })
+}
+
+func authorizeMissingSecret(ctx context.Context, perm iam.Permission, teamSlug slug.Slug, environment, name string) (context.Context, error) {
+	return iam.CheckExistingResourceOrLegacy(
+		ctx,
+		perm,
+		teamSlug,
+		environment,
+		TargetKindSecret,
+		name,
+		nil,
+		func() (map[string]string, string, bool, error) { return nil, "", false, nil },
+		func(context.Context) error { return nil },
+	)
+}
+
+func prependResourceVersionTest(rv string, ops []map[string]any) []map[string]any {
+	if rv == "" {
+		return ops
+	}
+	out := make([]map[string]any, 0, len(ops)+1)
+	out = append(out, map[string]any{
+		"op":    "test",
+		"path":  "/metadata/resourceVersion",
+		"value": rv,
+	})
+	out = append(out, ops...)
+	return out
 }

@@ -11,6 +11,7 @@ import (
 
 	"github.com/nais/api/internal/activitylog"
 	"github.com/nais/api/internal/auth/authz"
+	"github.com/nais/api/internal/auth/iam"
 	"github.com/nais/api/internal/graph/apierror"
 	"github.com/nais/api/internal/graph/ident"
 	"github.com/nais/api/internal/graph/model"
@@ -297,6 +298,23 @@ func Update(ctx context.Context, input UpdateApplicationInput) (*UpdateApplicati
 
 		if err := unstructured.SetNestedField(imageObj.Object, *updateImageResource, "spec", "image"); err != nil {
 			return nil, fmt.Errorf("setting image field: %w", err)
+		}
+
+		imgReq, err := iam.UpdateResourceCheck(
+			workload.PermissionImageUpdate,
+			input.TeamSlug,
+			input.EnvironmentName,
+			workload.TargetKindWorkloadImage,
+			input.Name,
+			imageObj.GetLabels(),
+			nil,
+			imageObj.GetResourceVersion(),
+		)
+		if err != nil {
+			return nil, err
+		}
+		if _, err := iam.CheckOrLegacy(ctx, imgReq, func(context.Context) error { return nil }); err != nil {
+			return nil, err
 		}
 
 		if _, err := imageClient.Namespace(input.TeamSlug.String()).Update(ctx, imageObj, metav1.UpdateOptions{}); err != nil {

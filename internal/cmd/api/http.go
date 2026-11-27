@@ -16,6 +16,7 @@ import (
 	"github.com/nais/api/internal/alerts"
 	"github.com/nais/api/internal/auth/authn"
 	"github.com/nais/api/internal/auth/authz"
+	"github.com/nais/api/internal/auth/iam"
 	"github.com/nais/api/internal/auth/middleware"
 	"github.com/nais/api/internal/cost"
 	"github.com/nais/api/internal/database"
@@ -422,6 +423,12 @@ func ConfigureGraph(
 		ctx = cost.NewLoaderContext(ctx, pool, costOpts...)
 		ctx = repository.NewLoaderContext(ctx, pool)
 		ctx = authz.NewLoaderContext(ctx, pool)
+		ctx = iam.NewContext(
+			ctx,
+			pool,
+			iam.WithEnforcementMode(iam.ModeFromEnv()),
+			iam.WithTeamGroupResolver(team.ListGoogleGroupByTeamSlugs),
+		)
 		ctx = activitylog.NewLoaderContext(ctx, pool)
 		ctx = event.NewLoaderContext(ctx, pool)
 		ctx = v0s.WithManager(ctx, v0sMgr)
