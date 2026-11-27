@@ -10,6 +10,7 @@ import (
 	"github.com/coreos/go-oidc/v3/oidc"
 	"github.com/google/uuid"
 	"github.com/nais/api/internal/auth/authz"
+	"github.com/nais/api/internal/auth/iam"
 	"github.com/nais/api/internal/auth/middleware/github"
 	"github.com/nais/api/internal/github/repository"
 	"github.com/nais/api/internal/slug"
@@ -61,15 +62,27 @@ func GitHubOIDC(ctx context.Context, issuer string, log logrus.FieldLogger) (fun
 				return
 			}
 
-			repos, err := repository.GetByName(ctx, claims.Repository)
+			if claims.Repository == "" || claims.RepositoryID == "" {
+				log.Debug("missing repository or repository_id claim in token")
+				next.ServeHTTP(w, r)
+				return
+			}
+
+			repos, err := repository.AuthenticateOIDC(ctx, claims.Repository, claims.RepositoryID)
 			if err != nil {
-				log.WithError(err).Debug("failed to get repository from token claims")
+				log.WithError(err).Debug("failed to authenticate repository from token claims")
 				next.ServeHTTP(w, r)
 				return
 			}
 
 			if len(repos) == 0 {
 				log.WithField("repository", claims.Repository).Debug("no repository found matching token claims")
+				next.ServeHTTP(w, r)
+				return
+			}
+
+			if err := iam.PinRepositoryID(ctx, claims.Repository, claims.RepositoryID); err != nil {
+				log.WithError(err).Debug("failed to pin repository ID on IAM bindings")
 				next.ServeHTTP(w, r)
 				return
 			}

@@ -108,3 +108,35 @@ func GetByName(ctx context.Context, name string) ([]*Repository, error) {
 	}
 	return ret, nil
 }
+
+// AuthenticateOIDC pins github_repository_id on first verified OIDC use for unpinned links
+// and returns all team links matching the verified repository ID. If the repository name is
+// already pinned to a different ID, no links are returned.
+func AuthenticateOIDC(ctx context.Context, name, repositoryID string) ([]*Repository, error) {
+	if name == "" || repositoryID == "" {
+		return nil, nil
+	}
+
+	var rows []*repositorysql.TeamRepository
+	err := database.Transaction(ctx, func(ctx context.Context) error {
+		q := db(ctx)
+		if err := q.PinRepositoryID(ctx, repositorysql.PinRepositoryIDParams{
+			GithubRepository:   name,
+			GithubRepositoryID: &repositoryID,
+		}); err != nil {
+			return err
+		}
+		var err error
+		rows, err = q.ListByVerifiedID(ctx, &repositoryID)
+		return err
+	})
+	if err != nil {
+		return nil, err
+	}
+
+	ret := make([]*Repository, 0, len(rows))
+	for _, r := range rows {
+		ret = append(ret, toGraphRepository(r))
+	}
+	return ret, nil
+}

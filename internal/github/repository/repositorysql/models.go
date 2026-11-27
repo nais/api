@@ -7,6 +7,7 @@ import (
 )
 
 type TeamRepository struct {
-	TeamSlug         slug.Slug
-	GithubRepository string
+	TeamSlug           slug.Slug
+	GithubRepository   string
+	GithubRepositoryID *string
 }

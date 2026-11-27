@@ -50,3 +50,34 @@ WHERE
 ORDER BY
 	team_slug ASC
 ;
+
+-- name: PinRepositoryID :exec
+UPDATE team_repositories
+SET
+	github_repository_id = @github_repository_id
+WHERE
+	team_repositories.github_repository = @github_repository
+	AND team_repositories.github_repository_id IS NULL
+	AND NOT EXISTS (
+		SELECT
+			1
+		FROM
+			team_repositories existing
+		WHERE
+			existing.github_repository = @github_repository
+			AND existing.github_repository_id IS NOT NULL
+			AND existing.github_repository_id <> @github_repository_id
+	)
+;
+
+-- name: ListByVerifiedID :many
+SELECT
+	*
+FROM
+	team_repositories
+WHERE
+	github_repository_id = @github_repository_id
+ORDER BY
+	team_slug ASC
+;
+

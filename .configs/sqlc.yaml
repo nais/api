@@ -241,3 +241,13 @@ sql:
         <<: *default_go
         package: "webhooksql"
         out: "../internal/activitylog/webhook/webhooksql"
+
+  - <<: *default_domain
+    name: "IAM SQL"
+    queries: "../internal/auth/iam/queries"
+    gen:
+      go:
+        <<: *default_go
+        package: "iamsql"
+        out: "../internal/auth/iam/iamsql"
+

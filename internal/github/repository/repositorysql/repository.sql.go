@@ -15,7 +15,7 @@ INSERT INTO
 VALUES
 	($1, $2)
 RETURNING
-	team_slug, github_repository
+	team_slug, github_repository, github_repository_id
 `
 
 type AddToTeamParams struct {
@@ -26,13 +26,13 @@ type AddToTeamParams struct {
 func (q *Queries) AddToTeam(ctx context.Context, arg AddToTeamParams) (*TeamRepository, error) {
 	row := q.db.QueryRow(ctx, addToTeam, arg.TeamSlug, arg.GithubRepository)
 	var i TeamRepository
-	err := row.Scan(&i.TeamSlug, &i.GithubRepository)
+	err := row.Scan(&i.TeamSlug, &i.GithubRepository, &i.GithubRepositoryID)
 	return &i, err
 }
 
 const getByName = `-- name: GetByName :many
 SELECT
-	team_slug, github_repository
+	team_slug, github_repository, github_repository_id
 FROM
 	team_repositories
 WHERE
@@ -50,7 +50,38 @@ func (q *Queries) GetByName(ctx context.Context, githubRepository string) ([]*Te
 	items := []*TeamRepository{}
 	for rows.Next() {
 		var i TeamRepository
-		if err := rows.Scan(&i.TeamSlug, &i.GithubRepository); err != nil {
+		if err := rows.Scan(&i.TeamSlug, &i.GithubRepository, &i.GithubRepositoryID); err != nil {
+			return nil, err
+		}
+		items = append(items, &i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listByVerifiedID = `-- name: ListByVerifiedID :many
+SELECT
+	team_slug, github_repository, github_repository_id
+FROM
+	team_repositories
+WHERE
+	github_repository_id = $1
+ORDER BY
+	team_slug ASC
+`
+
+func (q *Queries) ListByVerifiedID(ctx context.Context, githubRepositoryID *string) ([]*TeamRepository, error) {
+	rows, err := q.db.Query(ctx, listByVerifiedID, githubRepositoryID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []*TeamRepository{}
+	for rows.Next() {
+		var i TeamRepository
+		if err := rows.Scan(&i.TeamSlug, &i.GithubRepository, &i.GithubRepositoryID); err != nil {
 			return nil, err
 		}
 		items = append(items, &i)
@@ -63,7 +94,7 @@ func (q *Queries) GetByName(ctx context.Context, githubRepository string) ([]*Te
 
 const listForTeam = `-- name: ListForTeam :many
 SELECT
-	team_repositories.team_slug, team_repositories.github_repository,
+	team_repositories.team_slug, team_repositories.github_repository, team_repositories.github_repository_id,
 	COUNT(*) OVER () AS total_count
 FROM
 	team_repositories
@@ -115,7 +146,12 @@ func (q *Queries) ListForTeam(ctx context.Context, arg ListForTeamParams) ([]*Li
 	items := []*ListForTeamRow{}
 	for rows.Next() {
 		var i ListForTeamRow
-		if err := rows.Scan(&i.TeamRepository.TeamSlug, &i.TeamRepository.GithubRepository, &i.TotalCount); err != nil {
+		if err := rows.Scan(
+			&i.TeamRepository.TeamSlug,
+			&i.TeamRepository.GithubRepository,
+			&i.TeamRepository.GithubRepositoryID,
+			&i.TotalCount,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, &i)
@@ -124,6 +160,35 @@ func (q *Queries) ListForTeam(ctx context.Context, arg ListForTeamParams) ([]*Li
 		return nil, err
 	}
 	return items, nil
+}
+
+const pinRepositoryID = `-- name: PinRepositoryID :exec
+UPDATE team_repositories
+SET
+	github_repository_id = $1
+WHERE
+	team_repositories.github_repository = $2
+	AND team_repositories.github_repository_id IS NULL
+	AND NOT EXISTS (
+		SELECT
+			1
+		FROM
+			team_repositories existing
+		WHERE
+			existing.github_repository = $2
+			AND existing.github_repository_id IS NOT NULL
+			AND existing.github_repository_id <> $1
+	)
+`
+
+type PinRepositoryIDParams struct {
+	GithubRepositoryID *string
+	GithubRepository   string
+}
+
+func (q *Queries) PinRepositoryID(ctx context.Context, arg PinRepositoryIDParams) error {
+	_, err := q.db.Exec(ctx, pinRepositoryID, arg.GithubRepositoryID, arg.GithubRepository)
+	return err
 }
 
 const removeFromTeam = `-- name: RemoveFromTeam :exec

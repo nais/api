@@ -20,8 +20,9 @@ type (
 )
 
 type Repository struct {
-	Name     string    `json:"name"`
-	TeamSlug slug.Slug `json:"-"`
+	Name         string    `json:"name"`
+	TeamSlug     slug.Slug `json:"-"`
+	RepositoryID *string   `json:"-"`
 }
 
 func (Repository) IsNode() {}
@@ -32,8 +33,9 @@ func (r Repository) ID() ident.Ident {
 
 func toGraphRepository(r *repositorysql.TeamRepository) *Repository {
 	return &Repository{
-		TeamSlug: r.TeamSlug,
-		Name:     r.GithubRepository,
+		TeamSlug:     r.TeamSlug,
+		Name:         r.GithubRepository,
+		RepositoryID: r.GithubRepositoryID,
 	}
 }
 
