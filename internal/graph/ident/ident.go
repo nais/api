@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -78,6 +79,16 @@ func GetByIdent(ctx context.Context, ident Ident) (model.Node, error) {
 		}
 	}
 	return nil, fmt.Errorf("unknown ident type")
+}
+
+// RegisteredTypeNames returns all registered Node identifier prefixes sorted alphabetically.
+func RegisteredTypeNames() []string {
+	out := make([]string, 0, len(knownTypes))
+	for _, v := range knownTypes {
+		out = append(out, v.name)
+	}
+	slices.Sort(out)
+	return out
 }
 
 // NewIdent returns a new ident with the given type and id parts. The type must already be registered by using the
