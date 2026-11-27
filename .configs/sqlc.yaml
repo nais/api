@@ -250,4 +250,3 @@ sql:
         <<: *default_go
         package: "iamsql"
         out: "../internal/auth/iam/iamsql"
-

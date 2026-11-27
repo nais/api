@@ -7,9 +7,13 @@ import (
 	"os"
 	"slices"
 	"strings"
+	"sync"
 
 	"github.com/nais/api/internal/graph/model"
 	"github.com/nais/api/internal/slug"
+	"go.opentelemetry.io/otel"
+	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/metric"
 )
 
 type EnforcementMode string
@@ -229,20 +233,47 @@ func CheckExistingResourceOrLegacy(
 	return WithAuthorizedTeam(ctx, teamSlug), nil
 }
 
-func recordShadowComparison(ctx context.Context, req CheckRequest, principal Principal, legacyAllowed bool, dec Decision, evalErr error) {
-	st, ok := ctx.Value(stateKey).(*contextState)
-	if !ok || st == nil || st.shadowObserver == nil {
-		return
-	}
+var (
+	shadowMetricOnce    sync.Once
+	shadowCompareMetric metric.Int64Counter
+)
 
+func getShadowCounter() metric.Int64Counter {
+	shadowMetricOnce.Do(func() {
+		shadowCompareMetric, _ = otel.Meter("nais_iam").Int64Counter(
+			"nais_iam_shadow_comparisons_total",
+			metric.WithDescription("Total shadow comparisons between legacy and IAM authorization decisions"),
+		)
+	})
+	return shadowCompareMetric
+}
+
+func recordShadowComparison(ctx context.Context, req CheckRequest, principal Principal, legacyAllowed bool, dec Decision, evalErr error) {
 	var div ShadowDivergence
+	divLabel := "NONE"
 	switch {
 	case evalErr != nil:
 		div = DivergenceNewEvalError
+		divLabel = string(div)
 	case legacyAllowed && !dec.Allowed:
 		div = DivergenceOldAllowNewDeny
+		divLabel = string(div)
 	case !legacyAllowed && dec.Allowed:
 		div = DivergenceOldDenyNewAllow
+		divLabel = string(div)
+	}
+
+	if counter := getShadowCounter(); counter != nil {
+		counter.Add(ctx, 1, metric.WithAttributes(
+			attribute.String("permission", string(req.Permission)),
+			attribute.String("principal_kind", string(principal.Kind)),
+			attribute.String("divergence", divLabel),
+		))
+	}
+
+	st, ok := ctx.Value(stateKey).(*contextState)
+	if !ok || st == nil || st.shadowObserver == nil {
+		return
 	}
 
 	st.shadowObserver(ctx, ShadowComparison{

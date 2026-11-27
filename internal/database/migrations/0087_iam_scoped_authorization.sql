@@ -181,7 +181,11 @@ CREATE UNIQUE INDEX iam_bindings_automated_source_idx ON iam_bindings (
 	source,
 	source_key,
 	principal_kind,
-	COALESCE(user_id::TEXT, service_account_id::TEXT, LOWER(github_repository_name)),
+	COALESCE(
+		user_id::TEXT,
+		service_account_id::TEXT,
+		LOWER(github_repository_name)
+	),
 	role_id,
 	scope_type,
 	COALESCE(scope_team_slug::TEXT, '')
@@ -210,7 +214,11 @@ WHERE
 	AND github_repository_id IS NOT NULL
 ;
 
-CREATE INDEX idx_iam_bindings_active_repo_name ON iam_bindings (github_repository_name, scope_type, scope_team_slug)
+CREATE INDEX idx_iam_bindings_active_repo_name ON iam_bindings (
+	github_repository_name,
+	scope_type,
+	scope_team_slug
+)
 WHERE
 	revoked_at IS NULL
 	AND principal_kind = 'GITHUB_REPOSITORY'
@@ -329,7 +337,9 @@ CREATE INDEX idx_iam_binding_limits_binding_perm ON iam_binding_limits (binding_
 CREATE TABLE iam_audit_entries (
 	id UUID PRIMARY KEY DEFAULT GEN_RANDOM_UUID(),
 	created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-	actor_kind TEXT NOT NULL CHECK (actor_kind IN ('USER', 'SERVICE_ACCOUNT', 'SYSTEM')),
+	actor_kind TEXT NOT NULL CHECK (
+		actor_kind IN ('USER', 'SERVICE_ACCOUNT', 'SYSTEM')
+	),
 	actor_identity TEXT NOT NULL CHECK (BTRIM(actor_identity) <> ''),
 	action TEXT NOT NULL CHECK (BTRIM(action) <> ''),
 	scope_type TEXT NOT NULL CHECK (scope_type IN ('TENANT', 'TEAM')),
