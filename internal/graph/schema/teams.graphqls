@@ -150,6 +150,9 @@ type Team implements Node {
 
 	"Whether or not the viewer is an owner of the team."
 	viewerIsOwner: Boolean!
+		@deprecated(
+			reason: "Use `viewerAccess` to check specific team permissions for the current caller instead of relying on role names."
+		)
 
 	"Whether or not the viewer is a member of the team."
 	viewerIsMember: Boolean!

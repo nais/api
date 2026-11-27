@@ -13,6 +13,7 @@ import (
 	"github.com/nais/api/internal/activitylog/webhook"
 	"github.com/nais/api/internal/alerts"
 	"github.com/nais/api/internal/auth/authz"
+	"github.com/nais/api/internal/auth/iam"
 	"github.com/nais/api/internal/cost"
 	"github.com/nais/api/internal/deployment"
 	"github.com/nais/api/internal/environment"
@@ -2173,6 +2174,7 @@ type ComplexityRoot struct {
 		User                      func(childComplexity int, email *string) int
 		UserSyncLog               func(childComplexity int, first *int, after *pagination.Cursor, last *int, before *pagination.Cursor) int
 		Users                     func(childComplexity int, first *int, after *pagination.Cursor, last *int, before *pagination.Cursor, orderBy *user.UserOrder, filter *user.UserFilter) int
+		ViewerAccess              func(childComplexity int, checks []*iam.ViewerAccessCheckInput) int
 		Vulnerability             func(childComplexity int, identifier string) int
 		VulnerabilityFindings     func(childComplexity int, filter *v0s.VulnerabilityFindingsFilter, first *int, after *pagination.Cursor, last *int, before *pagination.Cursor, orderBy *v0s.VulnerabilityFindingOrder) int
 		VulnerabilitySuppressions func(childComplexity int, filter *v0s.VulnerabilitySuppressionFilter, first *int, after *pagination.Cursor, last *int, before *pagination.Cursor) int
@@ -3872,6 +3874,12 @@ type ComplexityRoot struct {
 
 	ViewSecretValuesPayload struct {
 		Values func(childComplexity int) int
+	}
+
+	ViewerAccessStatus struct {
+		Allowed    func(childComplexity int) int
+		Decision   func(childComplexity int) int
+		Permission func(childComplexity int) int
 	}
 
 	Vulnerability struct {
@@ -13484,6 +13492,18 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 
 		return e.ComplexityRoot.Query.Users(childComplexity, args["first"].(*int), args["after"].(*pagination.Cursor), args["last"].(*int), args["before"].(*pagination.Cursor), args["orderBy"].(*user.UserOrder), args["filter"].(*user.UserFilter)), true
 
+	case "Query.viewerAccess":
+		if e.ComplexityRoot.Query.ViewerAccess == nil {
+			break
+		}
+
+		args, err := ec.field_Query_viewerAccess_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Query.ViewerAccess(childComplexity, args["checks"].([]*iam.ViewerAccessCheckInput)), true
+
 	case "Query.vulnerability":
 		if e.ComplexityRoot.Query.Vulnerability == nil {
 			break
@@ -20923,6 +20943,27 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 
 		return e.ComplexityRoot.ViewSecretValuesPayload.Values(childComplexity), true
 
+	case "ViewerAccessStatus.allowed":
+		if e.ComplexityRoot.ViewerAccessStatus.Allowed == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ViewerAccessStatus.Allowed(childComplexity), true
+
+	case "ViewerAccessStatus.decision":
+		if e.ComplexityRoot.ViewerAccessStatus.Decision == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ViewerAccessStatus.Decision(childComplexity), true
+
+	case "ViewerAccessStatus.permission":
+		if e.ComplexityRoot.ViewerAccessStatus.Permission == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ViewerAccessStatus.Permission(childComplexity), true
+
 	case "Vulnerability.aliases":
 		if e.ComplexityRoot.Vulnerability.Aliases == nil {
 			break
@@ -23310,6 +23351,7 @@ func (e *executableSchema) Exec(ctx context.Context) graphql.ResponseHandler {
 		ec.unmarshalInputValkeyFilter,
 		ec.unmarshalInputValkeyOrder,
 		ec.unmarshalInputViewSecretValuesInput,
+		ec.unmarshalInputViewerAccessCheckInput,
 		ec.unmarshalInputVulnerabilityFindingFilter,
 		ec.unmarshalInputVulnerabilityFindingOrder,
 		ec.unmarshalInputVulnerabilityFindingsFilter,
@@ -27259,6 +27301,96 @@ type FeatureOpenSearch implements Node {
 	Wether OpenSearch is enabled or not.
 	"""
 	enabled: Boolean!
+}
+`, BuiltIn: false},
+	{Name: "../schema/iam.graphqls", Input: `extend type Query {
+	"""
+	Evaluate a bounded batch of advisory permission checks for the currently authenticated caller.
+
+	Existing targets identified by ` + "`" + `targetID` + "`" + ` are resolved server-side without revealing hidden resources.
+	Preflight results are advisory only; every write operation re-verifies authorization at execution time.
+	"""
+	viewerAccess(
+		"""
+		Up to 100 permission checks to evaluate for the current caller.
+		"""
+		checks: [ViewerAccessCheckInput!]!
+	): [ViewerAccessStatus!]!
+}
+
+"""
+Describes a single permission check for the currently authenticated caller.
+"""
+input ViewerAccessCheckInput {
+	"""
+	Permission identifier from the platform permission catalog, such as ` + "`" + `applications.update` + "`" + `.
+	"""
+	permission: String!
+
+	"""
+	Optional global identifier of an existing target resource. When set, existing target attributes are resolved server-side.
+	"""
+	targetID: ID
+
+	"""
+	Target team slug for team-scoped actions or prospective resource creation when ` + "`" + `targetID` + "`" + ` is omitted.
+	"""
+	teamSlug: Slug
+
+	"""
+	Target environment name for environment-scoped actions or prospective resource creation when ` + "`" + `targetID` + "`" + ` is omitted.
+	"""
+	environmentName: String
+
+	"""
+	Target resource name for prospective resource creation when ` + "`" + `targetID` + "`" + ` is omitted.
+	"""
+	resourceName: String
+
+	"""
+	Proposed user-defined labels for prospective resource creation or label updates. Omit when proposed labels are not yet known.
+	"""
+	proposedLabels: [ResourceLabelInput!]
+}
+
+"""
+Advisory outcome of a single permission check for the currently authenticated caller.
+"""
+type ViewerAccessStatus {
+	"""
+	Permission identifier that was evaluated.
+	"""
+	permission: String!
+
+	"""
+	True only when the caller is currently authorized for the evaluated target attributes.
+	"""
+	allowed: Boolean!
+
+	"""
+	Detailed decision classification distinguishing denials from missing target attributes.
+	"""
+	decision: ViewerAccessDecision!
+}
+
+"""
+Outcome classification of an advisory caller access check.
+"""
+enum ViewerAccessDecision {
+	"""
+	The caller currently holds an active grant permitting the action on the target.
+	"""
+	ALLOWED
+
+	"""
+	The caller is not authorized to perform the action on the target.
+	"""
+	DENIED
+
+	"""
+	Required target attributes such as environment or proposed labels were omitted and are needed to evaluate conditional grants.
+	"""
+	UNRESOLVED_ATTRIBUTES
 }
 `, BuiltIn: false},
 	{Name: "../schema/instancegroup.graphqls", Input: `extend type Application {
@@ -34483,6 +34615,9 @@ type Team implements Node {
 
 	"Whether or not the viewer is an owner of the team."
 	viewerIsOwner: Boolean!
+		@deprecated(
+			reason: "Use ` + "`" + `viewerAccess` + "`" + ` to check specific team permissions for the current caller instead of relying on role names."
+		)
 
 	"Whether or not the viewer is a member of the team."
 	viewerIsMember: Boolean!
@@ -35861,6 +35996,9 @@ type User implements Node {
 	True if the user is global admin.
 	"""
 	isAdmin: Boolean!
+		@deprecated(
+			reason: "Use ` + "`" + `viewerAccess` + "`" + ` to check specific permissions for the current caller instead of relying on global admin status."
+		)
 }
 
 """
@@ -44009,6 +44147,18 @@ func (ec *executionContext) childFields_ViewSecretValuesPayload(ctx context.Cont
 		return ec.fieldContext_ViewSecretValuesPayload_values(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type ViewSecretValuesPayload", field.Name)
+}
+
+func (ec *executionContext) childFields_ViewerAccessStatus(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "permission":
+		return ec.fieldContext_ViewerAccessStatus_permission(ctx, field)
+	case "allowed":
+		return ec.fieldContext_ViewerAccessStatus_allowed(ctx, field)
+	case "decision":
+		return ec.fieldContext_ViewerAccessStatus_decision(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type ViewerAccessStatus", field.Name)
 }
 
 func (ec *executionContext) childFields_Vulnerability(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
