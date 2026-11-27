@@ -44,6 +44,7 @@ var (
 
 type RolePermissionEntry struct {
 	Permission  Permission
+	AllowUse    bool
 	CanDelegate bool
 }
 
@@ -134,12 +135,22 @@ func PredefinedRoles() []RoleDefinition {
 		if spec.SupportsScope(ScopeTenant) {
 			byRole[RoleIDTenantAdmin] = append(byRole[RoleIDTenantAdmin], RolePermissionEntry{
 				Permission:  spec.Permission,
+				AllowUse:    true,
+				CanDelegate: true,
+			})
+		} else if spec.SupportsScope(ScopeTeam) {
+			// Tenant administrator may delegate team-only permissions to other principals
+			// (e.g. assigning a Team owner), but cannot use or self-grant them.
+			byRole[RoleIDTenantAdmin] = append(byRole[RoleIDTenantAdmin], RolePermissionEntry{
+				Permission:  spec.Permission,
+				AllowUse:    false,
 				CanDelegate: true,
 			})
 		}
 		if spec.SupportsScope(ScopeTeam) {
 			byRole[RoleIDTeamOwner] = append(byRole[RoleIDTeamOwner], RolePermissionEntry{
 				Permission:  spec.Permission,
+				AllowUse:    true,
 				CanDelegate: true,
 			})
 		}
@@ -149,6 +160,7 @@ func PredefinedRoles() []RoleDefinition {
 			}
 			byRole[rid] = append(byRole[rid], RolePermissionEntry{
 				Permission:  spec.Permission,
+				AllowUse:    true,
 				CanDelegate: false,
 			})
 		}

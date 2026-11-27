@@ -104,8 +104,8 @@ func seedTeamAndUser(t *testing.T, ctx context.Context, pool *pgxpool.Pool, team
 	if teamSlug != "" {
 		_, err := pool.Exec(ctx, `
 			INSERT INTO teams (slug, purpose, slack_channel)
-			VALUES ($1, 'test team', '#test')
-			ON CONFLICT (slug) DO NOTHING
+			SELECT $1::slug, 'test team', '#test'
+			WHERE NOT EXISTS (SELECT 1 FROM teams WHERE slug = $1::slug)
 		`, teamSlug)
 		if err != nil {
 			t.Fatalf("insert team %s: %v", teamSlug, err)

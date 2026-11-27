@@ -530,7 +530,7 @@ FROM
 	iam_bindings
 WHERE
 	scope_type = @scope_type
-	AND COALESCE(scope_team_slug::TEXT, '') = COALESCE(sqlc.narg('scope_team_slug')::TEXT, '')
+	AND COALESCE(scope_team_slug::TEXT, '') = COALESCE((sqlc.narg('scope_team_slug')::slug)::TEXT, '')
 	AND (
 		@include_historical::BOOLEAN
 		OR (
