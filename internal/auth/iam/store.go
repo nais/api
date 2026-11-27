@@ -219,6 +219,7 @@ func GetRole(ctx context.Context, roleID uuid.UUID) (*RoleDefinition, error) {
 		}
 		perms = append(perms, RolePermissionEntry{
 			Permission:  p,
+			AllowUse:    true,
 			CanDelegate: pr.CanDelegate,
 		})
 	}
@@ -275,6 +276,7 @@ func resolveRolesByIDs(ctx context.Context, q *iamsql.Queries, roleIDs []uuid.UU
 		}
 		permsByRole[pr.RoleID] = append(permsByRole[pr.RoleID], RolePermissionEntry{
 			Permission:  p,
+			AllowUse:    true,
 			CanDelegate: pr.CanDelegate,
 		})
 	}
@@ -325,6 +327,7 @@ func ListVisibleRoles(ctx context.Context, teamSlug *slug.Slug) ([]RoleDefinitio
 		}
 		permsByRole[pr.RoleID] = append(permsByRole[pr.RoleID], RolePermissionEntry{
 			Permission:  p,
+			AllowUse:    true,
 			CanDelegate: pr.CanDelegate,
 		})
 	}
@@ -374,6 +377,7 @@ func validateCustomRolePermissions(ownerScope RoleOwnerScope, entries []RolePerm
 	for perm, canDel := range dedup {
 		normalized = append(normalized, RolePermissionEntry{
 			Permission:  perm,
+			AllowUse:    true,
 			CanDelegate: canDel,
 		})
 	}
@@ -459,7 +463,10 @@ func insertUnrestrictedLimitsForRole(ctx context.Context, q *iamsql.Queries, bin
 	limits := make([]BindingLimit, 0, len(role.Permissions))
 	for _, rp := range role.Permissions {
 		spec, ok := LookupPermission(rp.Permission)
-		if !ok || !spec.SupportsScope(scopeType) {
+		if !ok {
+			continue
+		}
+		if !spec.SupportsScope(scopeType) && !rp.CanDelegate {
 			continue
 		}
 		row, err := q.InsertBindingLimit(ctx, iamsql.InsertBindingLimitParams{

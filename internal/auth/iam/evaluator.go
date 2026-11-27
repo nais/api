@@ -453,9 +453,13 @@ func scopeMatchesTarget(bindingScope ScopeType, bindingTeam *slug.Slug, targetTe
 
 func roleHasPermission(role *RoleDefinition, perm Permission) bool {
 	for _, rp := range role.Permissions {
-		if rp.Permission == perm {
-			return true
+		if rp.Permission == perm && (rp.AllowUse || !rp.CanDelegate) {
+			return rp.AllowUse || !isDelegateOnlyEntry(rp)
 		}
 	}
 	return false
+}
+
+func isDelegateOnlyEntry(rp RolePermissionEntry) bool {
+	return !rp.AllowUse && rp.CanDelegate
 }

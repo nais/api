@@ -1054,7 +1054,7 @@ FROM
 	iam_bindings
 WHERE
 	scope_type = $1
-	AND COALESCE(scope_team_slug::TEXT, '') = COALESCE($2::TEXT, '')
+	AND COALESCE(scope_team_slug::TEXT, '') = COALESCE(($2::slug)::TEXT, '')
 	AND (
 		$3::BOOLEAN
 		OR (
@@ -1072,7 +1072,7 @@ ORDER BY
 
 type ListBindingsInScopeParams struct {
 	ScopeType         string
-	ScopeTeamSlug     *string
+	ScopeTeamSlug     *slug.Slug
 	IncludeHistorical bool
 	EvalTime          pgtype.Timestamptz
 }
