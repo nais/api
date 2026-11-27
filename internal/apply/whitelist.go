@@ -1,6 +1,9 @@
 package apply
 
 import (
+	"cmp"
+	"slices"
+
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 )
@@ -182,4 +185,19 @@ func IsAllowed(res unstructured.Unstructured) bool {
 func GVRFor(apiVersion, kind string) (schema.GroupVersionResource, bool) {
 	gvr, ok := allowedResources[AllowedResource{APIVersion: apiVersion, Kind: kind}]
 	return gvr, ok
+}
+
+// AllowedResources returns all allowed apiVersion+kind pairs sorted deterministically.
+func AllowedResources() []AllowedResource {
+	out := make([]AllowedResource, 0, len(allowedResources))
+	for k := range allowedResources {
+		out = append(out, k)
+	}
+	slices.SortFunc(out, func(a, b AllowedResource) int {
+		if c := cmp.Compare(a.APIVersion, b.APIVersion); c != 0 {
+			return c
+		}
+		return cmp.Compare(a.Kind, b.Kind)
+	})
+	return out
 }
