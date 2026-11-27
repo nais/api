@@ -1,0 +1,89 @@
+extend type Query {
+	"""
+	Evaluate a bounded batch of advisory permission checks for the currently authenticated caller.
+
+	Existing targets identified by `targetID` are resolved server-side without revealing hidden resources.
+	Preflight results are advisory only; every write operation re-verifies authorization at execution time.
+	"""
+	viewerAccess(
+		"""
+		Up to 100 permission checks to evaluate for the current caller.
+		"""
+		checks: [ViewerAccessCheckInput!]!
+	): [ViewerAccessStatus!]!
+}
+
+"""
+Describes a single permission check for the currently authenticated caller.
+"""
+input ViewerAccessCheckInput {
+	"""
+	Permission identifier from the platform permission catalog, such as `applications.update`.
+	"""
+	permission: String!
+
+	"""
+	Optional global identifier of an existing target resource. When set, existing target attributes are resolved server-side.
+	"""
+	targetID: ID
+
+	"""
+	Target team slug for team-scoped actions or prospective resource creation when `targetID` is omitted.
+	"""
+	teamSlug: Slug
+
+	"""
+	Target environment name for environment-scoped actions or prospective resource creation when `targetID` is omitted.
+	"""
+	environmentName: String
+
+	"""
+	Target resource name for prospective resource creation when `targetID` is omitted.
+	"""
+	resourceName: String
+
+	"""
+	Proposed user-defined labels for prospective resource creation or label updates. Omit when proposed labels are not yet known.
+	"""
+	proposedLabels: [ResourceLabelInput!]
+}
+
+"""
+Advisory outcome of a single permission check for the currently authenticated caller.
+"""
+type ViewerAccessStatus {
+	"""
+	Permission identifier that was evaluated.
+	"""
+	permission: String!
+
+	"""
+	True only when the caller is currently authorized for the evaluated target attributes.
+	"""
+	allowed: Boolean!
+
+	"""
+	Detailed decision classification distinguishing denials from missing target attributes.
+	"""
+	decision: ViewerAccessDecision!
+}
+
+"""
+Outcome classification of an advisory caller access check.
+"""
+enum ViewerAccessDecision {
+	"""
+	The caller currently holds an active grant permitting the action on the target.
+	"""
+	ALLOWED
+
+	"""
+	The caller is not authorized to perform the action on the target.
+	"""
+	DENIED
+
+	"""
+	Required target attributes such as environment or proposed labels were omitted and are needed to evaluate conditional grants.
+	"""
+	UNRESOLVED_ATTRIBUTES
+}

@@ -108,6 +108,9 @@ type User implements Node {
 	True if the user is global admin.
 	"""
 	isAdmin: Boolean!
+		@deprecated(
+			reason: "Use `viewerAccess` to check specific permissions for the current caller instead of relying on global admin status."
+		)
 }
 
 """
