@@ -212,6 +212,13 @@ func (j JobRun) ID() ident.Ident {
 	return newJobRunIdent(j.TeamSlug, j.EnvironmentName, j.Name)
 }
 
+func (j *JobRun) RawLabels() map[string]string {
+	if j == nil || j.spec == nil {
+		return nil
+	}
+	return j.spec.GetLabels()
+}
+
 func (j JobRunInstance) ID() ident.Ident {
 	return newJobRunInstanceIdent(j.TeamSlug, j.EnvironmentName, j.Name)
 }

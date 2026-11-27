@@ -6,6 +6,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/nais/api/internal/auth/authz"
+	"github.com/nais/api/internal/auth/iam"
 	"github.com/nais/api/internal/graph/apierror"
 	"github.com/nais/api/internal/graph/gengql"
 	"github.com/nais/api/internal/graph/pagination"
@@ -290,6 +291,13 @@ func (r *teamResolver) ViewerIsOwner(ctx context.Context, obj *team.Team) (bool,
 }
 
 func (r *teamResolver) ViewerIsMember(ctx context.Context, obj *team.Team) (bool, error) {
+	if iam.IsEnforcing(ctx) {
+		p, err := iam.PrincipalFromContext(ctx)
+		if err != nil {
+			return false, err
+		}
+		return iam.IsDirectTeamMember(ctx, p, obj.Slug)
+	}
 	return team.UserIsMember(ctx, obj.Slug, authz.ActorFromContext(ctx).User.GetID())
 }
 

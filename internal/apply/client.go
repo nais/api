@@ -23,6 +23,10 @@ type ApplyResult struct {
 	Created bool
 }
 
+// Authorizer inspects the existing cluster object (nil on create) and desired manifest
+// before any Kubernetes write is executed.
+type Authorizer func(ctx context.Context, before, desired *unstructured.Unstructured) error
+
 // ApplyResource creates missing resources and replaces existing resources.
 // It returns both before and after states so the caller can diff them.
 func ApplyResource(
@@ -30,6 +34,18 @@ func ApplyResource(
 	client dynamic.Interface,
 	gvr schema.GroupVersionResource,
 	obj *unstructured.Unstructured,
+) (*ApplyResult, error) {
+	return ApplyResourceWithAuth(ctx, client, gvr, obj, nil)
+}
+
+// ApplyResourceWithAuth fetches the live cluster state, authorizes the create or two-state
+// update via authFn before writing, and couples updates to the evaluated resourceVersion.
+func ApplyResourceWithAuth(
+	ctx context.Context,
+	client dynamic.Interface,
+	gvr schema.GroupVersionResource,
+	obj *unstructured.Unstructured,
+	authFn Authorizer,
 ) (*ApplyResult, error) {
 	namespace := obj.GetNamespace()
 	name := obj.GetName()
@@ -60,6 +76,13 @@ func ApplyResource(
 			return nil, apierrors.NewConflict(gvr.GroupResource(), name, fmt.Errorf("requested resourceVersion %q does not match current version %q", submittedVersion, before.GetResourceVersion()))
 		}
 	}
+
+	if authFn != nil {
+		if err := authFn(ctx, before, obj); err != nil {
+			return nil, err
+		}
+	}
+
 	desired := obj.DeepCopy()
 	var after *unstructured.Unstructured
 	if before != nil {

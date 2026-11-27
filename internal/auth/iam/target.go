@@ -67,6 +67,17 @@ func VisibleLabelsFromK8s(raw map[string]string) map[string]string {
 	return out
 }
 
+func LabelsMap(visible []*model.ResourceLabel) map[string]string {
+	out := make(map[string]string, len(visible))
+	for _, l := range visible {
+		if l == nil {
+			continue
+		}
+		out[l.Key] = l.Value
+	}
+	return out
+}
+
 func VisibleLabelsFromInput(desired []*model.ResourceLabel) (map[string]string, error) {
 	if err := model.ValidateUserLabels(desired); err != nil {
 		return nil, fmt.Errorf("%w: %w", ErrInvalidTarget, err)
