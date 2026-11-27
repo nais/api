@@ -151,7 +151,11 @@ WHERE
 	AND source = @source
 	AND source_key = @source_key
 	AND principal_kind = @principal_kind
-	AND COALESCE(user_id::TEXT, service_account_id::TEXT, LOWER(github_repository_name)) = COALESCE(
+	AND COALESCE(
+		user_id::TEXT,
+		service_account_id::TEXT,
+		LOWER(github_repository_name)
+	) = COALESCE(
 		(sqlc.narg('user_id')::UUID)::TEXT,
 		(sqlc.narg('service_account_id')::UUID)::TEXT,
 		LOWER(sqlc.narg('github_repository_name')::TEXT)

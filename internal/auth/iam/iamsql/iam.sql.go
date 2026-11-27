@@ -218,7 +218,11 @@ WHERE
 	AND source = $1
 	AND source_key = $2
 	AND principal_kind = $3
-	AND COALESCE(user_id::TEXT, service_account_id::TEXT, LOWER(github_repository_name)) = COALESCE(
+	AND COALESCE(
+		user_id::TEXT,
+		service_account_id::TEXT,
+		LOWER(github_repository_name)
+	) = COALESCE(
 		($4::UUID)::TEXT,
 		($5::UUID)::TEXT,
 		LOWER($6::TEXT)

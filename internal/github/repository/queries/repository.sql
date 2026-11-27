@@ -80,4 +80,3 @@ WHERE
 ORDER BY
 	team_slug ASC
 ;
-
