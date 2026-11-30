@@ -7,6 +7,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -24,6 +25,7 @@ import (
 	"github.com/nais/api/internal/auth/authz"
 	"github.com/nais/api/internal/auth/iam"
 	"github.com/nais/api/internal/database"
+	"github.com/nais/api/internal/deployment"
 	"github.com/nais/api/internal/graph"
 	"github.com/nais/api/internal/graph/gengql"
 	"github.com/nais/api/internal/graph/ident"
@@ -32,7 +34,9 @@ import (
 	"github.com/nais/api/internal/kubernetes/watcher"
 	"github.com/nais/api/internal/slug"
 	"github.com/nais/api/internal/team"
+	hookdfake "github.com/nais/api/internal/thirdparty/hookd/fake"
 	"github.com/nais/api/internal/user"
+	"github.com/nais/api/internal/usersync"
 	"github.com/nais/api/internal/workload"
 	"github.com/nais/api/internal/workload/application"
 	"github.com/nais/api/internal/workload/secret"
@@ -42,6 +46,7 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime/schema"
+	"k8s.io/client-go/dynamic"
 )
 
 func setupPreflightTestDB(t *testing.T) (context.Context, *pgxpool.Pool) {
@@ -177,6 +182,8 @@ func TestViewerAccessPreflightBatchHiddenTargetsAndExpiryRace(t *testing.T) {
 	t0 := time.Date(2026, 12, 15, 10, 0, 0, 0, time.UTC)
 	deadline := t0.Add(5 * time.Minute)
 	currentNow := t0
+	mode := iam.ModeEnforce
+	hookd := hookdfake.New()
 
 	makeReqCtx := func(actor authz.AuthenticatedUser) context.Context {
 		ctx := baseCtx
@@ -185,6 +192,8 @@ func TestViewerAccessPreflightBatchHiddenTargetsAndExpiryRace(t *testing.T) {
 		ctx = user.NewLoaderContext(ctx, pool)
 		ctx = team.NewLoaderContext(ctx, pool, nil)
 		ctx = authz.NewLoaderContext(ctx, pool)
+		ctx = deployment.NewLoaderContext(ctx, pool, hookd)
+		ctx = usersync.NewLoaderContext(ctx, pool)
 		ctx = webhook.NewLoaderContext(ctx, pool, nil)
 		ctx = application.NewLoaderContext(ctx, appWatcher, nil, nil, log)
 		ctx = secret.NewLoaderContext(ctx, secretWatcher, secret.CreatorFromClients(dynamicClients), dynamicClients, []string{"dev", "prod"}, log)
@@ -192,7 +201,7 @@ func TestViewerAccessPreflightBatchHiddenTargetsAndExpiryRace(t *testing.T) {
 			ctx,
 			pool,
 			iam.WithClock(func() time.Time { return currentNow }),
-			iam.WithEnforcementMode(iam.ModeEnforce),
+			iam.WithEnforcementMode(mode),
 			iam.WithTeamGroupResolver(team.ListGoogleGroupByTeamSlugs),
 		)
 		ctx = authz.ContextWithActor(ctx, actor, nil)
@@ -243,11 +252,218 @@ func TestViewerAccessPreflightBatchHiddenTargetsAndExpiryRace(t *testing.T) {
 		return out
 	}
 
+	t.Run("deployment key permission matches preflight", func(t *testing.T) {
+		rotate := `mutation { changeDeploymentKey(input:{teamSlug:"payments"}) { deploymentKey { id } } }`
+		if got := execGQL(devActor, rotate, nil); got["errors"] == nil {
+			t.Fatalf("caller without IAM grant rotated a deployment key: %v", got)
+		}
+		condition := `resource.name == "deploy-key"`
+		if _, err := iam.GrantBinding(setupCtx, tadminPrincipal, iam.GrantBindingInput{
+			Principal: devPrincipal, RoleID: iam.RoleIDDeployKeyViewer, ScopeType: iam.ScopeTeam, TeamSlug: &payments,
+			ConditionCEL: &condition,
+		}); err != nil {
+			t.Fatal(err)
+		}
+		query := `{ viewerAccess(checks:[{permission:"deploy_keys.update",teamSlug:"payments"}]) { allowed } }`
+		result := execGQL(devActor, query, nil)
+		if result["errors"] != nil || result["data"].(map[string]any)["viewerAccess"].([]any)[0].(map[string]any)["allowed"] != true {
+			t.Fatalf("expected IAM to allow rotation in preflight: %v", result)
+		}
+		mode = iam.ModeShadow
+		if got := execGQL(devActor, rotate, nil); got["errors"] == nil {
+			t.Errorf("legacy authorization should still deny rotation in shadow: %v", got)
+		}
+		mode = iam.ModeEnforce
+		result = execGQL(devActor, rotate, nil)
+		if result["errors"] != nil {
+			t.Fatalf("IAM grant should allow rotation: %v", result)
+		}
+		id := result["data"].(map[string]any)["changeDeploymentKey"].(map[string]any)["deploymentKey"].(map[string]any)["id"]
+		result = execGQL(devActor, `query($id:ID!) { node(id:$id) { id } team(slug:"payments") { deploymentKey { id } } }`, map[string]any{"id": id})
+		if result["errors"] != nil {
+			t.Fatalf("IAM read grant should allow both deployment key lookups: %v", result)
+		}
+	})
+
+	t.Run("tenant log reads require the effective permission", func(t *testing.T) {
+		query := `{
+			viewerAccess(checks:[{permission:"usersync.read"}]) { allowed }
+			userSyncLog(first:1) { nodes { id } }
+		}`
+		if got := execGQL(devActor, query, nil); got["errors"] == nil {
+			t.Fatalf("caller without IAM grant read the sync log: %v", got)
+		}
+		role, err := iam.CreateRole(setupCtx, tadminPrincipal, iam.CreateRoleInput{
+			OwnerScope: iam.RoleOwnerTenant, Name: "Sync log reader", Permissions: []iam.Permission{usersync.PermissionRead},
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := iam.GrantBinding(setupCtx, tadminPrincipal, iam.GrantBindingInput{
+			Principal: devPrincipal, RoleID: role.ID, ScopeType: iam.ScopeTenant,
+		}); err != nil {
+			t.Fatal(err)
+		}
+		result := execGQL(devActor, query, nil)
+		if result["errors"] != nil || result["data"].(map[string]any)["viewerAccess"].([]any)[0].(map[string]any)["allowed"] != true {
+			t.Errorf("tenant IAM grant should allow sync log list and preflight: %v", result)
+		}
+	})
+
+	t.Run("secret policy covers the returned object", func(t *testing.T) {
+		var ownerID uuid.UUID
+		if err := pool.QueryRow(baseCtx, `INSERT INTO users (name, email, external_id) VALUES ('Owner', 'secret-owner@example.com', 'test-owner') RETURNING id`).Scan(&ownerID); err != nil {
+			t.Fatal(err)
+		}
+		owner := iam.UserPrincipal(ownerID, "secret-owner@example.com")
+		if _, err := iam.GrantBinding(setupCtx, tadminPrincipal, iam.GrantBindingInput{
+			Principal: owner, RoleID: iam.RoleIDTeamOwner, ScopeType: iam.ScopeTeam, TeamSlug: &payments,
+		}); err != nil {
+			t.Fatal(err)
+		}
+		role, err := iam.CreateRole(setupCtx, owner, iam.CreateRoleInput{
+			OwnerScope: iam.RoleOwnerTeam, OwnerTeamSlug: &payments, Name: "Scoped secret reader",
+			Permissions: []iam.Permission{secret.PermissionReadValues},
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		condition := `resource.labels["tier"] == "shared"`
+		if _, err := iam.GrantBinding(setupCtx, owner, iam.GrantBindingInput{
+			Principal: devPrincipal, RoleID: role.ID, ScopeType: iam.ScopeTeam, TeamSlug: &payments, ConditionCEL: &condition,
+		}); err != nil {
+			t.Fatal(err)
+		}
+
+		gvr := schema.GroupVersionResource{Version: "v1", Resource: "secrets"}
+		obj := &unstructured.Unstructured{Object: map[string]any{
+			"apiVersion": "v1", "kind": "Secret",
+			"metadata": map[string]any{"name": "relabelled", "namespace": "payments", "labels": map[string]any{"tier": "shared"}},
+			"data":     map[string]any{"value": "dGVzdA=="},
+		}}
+		live := dynamicClients["dev"].Resource(gvr).Namespace("payments")
+		if _, err := live.Create(baseCtx, obj, metav1.CreateOptions{}); err != nil {
+			t.Fatal(err)
+		}
+		relabelled := func(ctx context.Context, env string) (dynamic.NamespaceableResourceInterface, error) {
+			changed, err := live.Get(ctx, "relabelled", metav1.GetOptions{})
+			if err != nil {
+				return nil, err
+			}
+			changed.SetLabels(map[string]string{"tier": "private"})
+			if _, err := live.Update(ctx, changed, metav1.UpdateOptions{}); err != nil {
+				return nil, err
+			}
+			return dynamicClients[env].Resource(gvr), nil
+		}
+		input := secret.ViewSecretValuesInput{Team: payments, Environment: "dev", Name: "relabelled", Reason: "Validate scoped read"}
+		ctx := secret.NewLoaderContext(makeReqCtx(devActor), secretWatcher, relabelled, dynamicClients, []string{"dev", "prod"}, log)
+		if payload, err := secret.ViewSecretValues(ctx, input); payload != nil || !errors.Is(err, iam.ErrPermissionDenied) {
+			t.Errorf("expected a reauthorization denial, payload returned=%v, error=%v", payload != nil, err)
+		}
+		var count int
+		if err := pool.QueryRow(baseCtx, `SELECT COUNT(*) FROM activity_log_entries WHERE resource_name = 'relabelled'`).Scan(&count); err != nil || count != 0 {
+			t.Errorf("denied view should not record successful access, count=%d, error=%v", count, err)
+		}
+	})
+
+	t.Run("access management", func(t *testing.T) {
+		run := func(actor authz.AuthenticatedUser, query string, vars map[string]any) map[string]any {
+			t.Helper()
+			result := execGQL(actor, query, vars)
+			if result["errors"] != nil {
+				t.Fatalf("unexpected GraphQL errors: %v", result["errors"])
+			}
+			return result["data"].(map[string]any)
+		}
+		create := `mutation { createAccessRole(input: {
+			teamSlug: "vault-team", name: "Job editor", description: "Limited access", permissions: ["jobs.update"]
+		}) { role { id permissions } } }`
+		grant := `mutation($role: ID!, $recipient: ID!, $deadline: Time!) { grantAccessRole(input: {
+			roleID: $role, recipientID: $recipient, teamSlug: "vault-team",
+			condition: "resource.environment == \"dev\"", expiresAt: $deadline
+		}) { grant { id recipientID expiresAt grantedPermissions managed } } }`
+		list := `query { accessGrants(filter:{teamSlug:"vault-team"}, first:1) { nodes { id } pageInfo { totalCount } } }`
+		if got := execGQL(devActor, list, nil); got["errors"] == nil {
+			t.Fatalf("caller without binding read can list grants: %v", got)
+		}
+
+		mode = iam.ModeShadow
+		if got := execGQL(tadminActor, create, nil); got["errors"] == nil {
+			t.Fatalf("access writes must be unavailable in shadow mode: %v", got)
+		}
+		shadow := run(devActor, `query { viewerAccess(checks:[{permission:"applications.create",teamSlug:"payments"}]) {
+			decision preview
+		} }`, nil)
+		if got := shadow["viewerAccess"].([]any)[0].(map[string]any); got["preview"] != true {
+			t.Errorf("expected shadow result to be marked preview, got %v", got)
+		}
+		mode = iam.ModeEnforce
+
+		role := run(tadminActor, create, nil)["createAccessRole"].(map[string]any)["role"].(map[string]any)
+		binding := run(tadminActor, grant, map[string]any{
+			"role": role["id"], "recipient": devActor.ID().String(), "deadline": deadline.Format(time.RFC3339),
+		})["grantAccessRole"].(map[string]any)["grant"].(map[string]any)
+		if binding["recipientID"] != devActor.ID().String() || binding["managed"] != false ||
+			binding["expiresAt"] != deadline.Format(time.RFC3339) {
+			t.Errorf("unexpected grant result: %v", binding)
+		}
+		gotGrants := run(tadminActor, list, nil)["accessGrants"].(map[string]any)["nodes"].([]any)
+		if len(gotGrants) != 1 || gotGrants[0].(map[string]any)["id"] != binding["id"] {
+			t.Errorf("unexpected grant list: %v", gotGrants)
+		}
+		lookup := `query($id: ID!) { node(id:$id) { id ... on AccessGrant { grantedPermissions } } }`
+		if got := execGQL(devActor, lookup, map[string]any{"id": binding["id"]}); got["errors"] == nil {
+			t.Errorf("caller without binding read resolved a private grant by ID: %v", got)
+		}
+		run(tadminActor, lookup, map[string]any{"id": binding["id"]})
+		renew := `mutation($id: ID!, $deadline: Time!) { renewAccessGrant(input:{grantID:$id,expiresAt:$deadline}) {
+			grant { id expiresAt condition }
+		} }`
+		renewedDeadline := deadline.Add(time.Minute).Format(time.RFC3339)
+		renewed := run(tadminActor, renew, map[string]any{"id": binding["id"], "deadline": renewedDeadline})["renewAccessGrant"].(map[string]any)["grant"].(map[string]any)
+		if renewed["id"] != binding["id"] || renewed["expiresAt"] != renewedDeadline || renewed["condition"] != nil {
+			t.Errorf("unexpected renewal result: %v", renewed)
+		}
+		revoke := `mutation($id: ID!) { revokeAccessGrant(input:{grantID:$id,reason:"test complete"}) {
+			grant { revokedAt revokeReason }
+		} }`
+		revoked := run(tadminActor, revoke, map[string]any{"id": binding["id"]})["revokeAccessGrant"].(map[string]any)["grant"].(map[string]any)
+		if revoked["revokedAt"] == nil || revoked["revokeReason"] != "test complete" {
+			t.Errorf("unexpected revocation result: %v", revoked)
+		}
+	})
+
 	checkoutApp, err := application.Get(makeReqCtx(devActor), payments, "dev", "checkout")
 	if err != nil {
 		t.Fatal(err)
 	}
 	checkoutID := checkoutApp.ID().String()
+
+	t.Run("resource apply requires a direct team grant", func(t *testing.T) {
+		query := `query($id:ID!) {
+			viewerAccess(checks:[
+				{permission:"applications.update",targetID:$id},
+				{permission:"applications.update",targetID:$id,requireDirectTeamGrant:true}
+			]) { allowed }
+		}`
+		for _, test := range []struct {
+			actor        authz.AuthenticatedUser
+			directAllows bool
+		}{
+			{tadminActor, false},
+			{devActor, true},
+		} {
+			result := execGQL(test.actor, query, map[string]any{"id": checkoutID})
+			if result["errors"] != nil {
+				t.Fatalf("unexpected GraphQL errors: %v", result["errors"])
+			}
+			items := result["data"].(map[string]any)["viewerAccess"].([]any)
+			if items[0].(map[string]any)["allowed"] != true || items[1].(map[string]any)["allowed"] != test.directAllows {
+				t.Errorf("unexpected direct-grant preflight results for %s: %v", test.actor.Identity(), items)
+			}
+		}
+	})
 
 	// Construct real vs fake WebhookSubscription Node IDs ("WHS_<base58>").
 	realWebhookIdent := (ident.Ident{Type: "WHS", ID: realWebhookUUID.String()}).String()
@@ -262,20 +478,21 @@ func TestViewerAccessPreflightBatchHiddenTargetsAndExpiryRace(t *testing.T) {
 		// 2: Prospective create omitting environmentName -> UNRESOLVED_ATTRIBUTES!
 		{"permission": "applications.create", "teamSlug": "payments"},
 		// 3: Prospective create omitting proposedLabels when grant depends on labels -> UNRESOLVED_ATTRIBUTES!
-		{"permission": "applications.create", "teamSlug": "payments", "environmentName": "dev"},
+		{"permission": "applications.create", "teamSlug": "payments", "environmentName": "dev", "resourceName": "prospective"},
 		// 4: Prospective create with explicit empty proposedLabels [] -> DENIED!
-		{"permission": "applications.create", "teamSlug": "payments", "environmentName": "dev", "proposedLabels": []map[string]any{}},
+		{"permission": "applications.create", "teamSlug": "payments", "environmentName": "dev", "resourceName": "prospective", "proposedLabels": []map[string]any{}},
 		// 5: Prospective create with matching priority=high in dev -> ALLOWED!
-		{"permission": "applications.create", "teamSlug": "payments", "environmentName": "dev", "proposedLabels": []map[string]any{{"key": "priority", "value": "high"}}},
+		{"permission": "applications.create", "teamSlug": "payments", "environmentName": "dev", "resourceName": "prospective", "proposedLabels": []map[string]any{{"key": "priority", "value": "high"}}},
 		// 6: Prospective create with matching priority=high in prod -> DENIED!
-		{"permission": "applications.create", "teamSlug": "payments", "environmentName": "prod", "proposedLabels": []map[string]any{{"key": "priority", "value": "high"}}},
+		{"permission": "applications.create", "teamSlug": "payments", "environmentName": "prod", "resourceName": "prospective", "proposedLabels": []map[string]any{{"key": "priority", "value": "high"}}},
 		// 7 & 8: Hidden existing webhook vs non-existent webhook -> identical DENIED (no existence leak)!
 		{"permission": "webhooks.update", "targetID": realWebhookIdent},
 		{"permission": "webhooks.update", "targetID": fakeWebhookIdent},
 		{"permission": workload.PermissionImageUpdate, "targetID": checkoutID},
+		{"permission": "applications.create", "teamSlug": "payments", "environmentName": "dev", "proposedLabels": []map[string]any{{"key": "priority", "value": "high"}}},
 	}
 	// Pad to a 25-item Console page render batch.
-	for range 15 {
+	for range 14 {
 		checks = append(checks, map[string]any{
 			"permission": "applications.restart",
 			"targetID":   checkoutID,
@@ -288,6 +505,7 @@ func TestViewerAccessPreflightBatchHiddenTargetsAndExpiryRace(t *testing.T) {
 				permission
 				allowed
 				decision
+				preview
 			}
 		}
 	`, map[string]any{"checks": checks})
@@ -301,13 +519,14 @@ func TestViewerAccessPreflightBatchHiddenTargetsAndExpiryRace(t *testing.T) {
 		t.Fatalf("expected 25 preflight results, got %d", len(rawItems))
 	}
 
-	got := make([]iam.ViewerAccessStatus, 10)
+	got := make([]iam.ViewerAccessStatus, 11)
 	for i := range got {
 		m := rawItems[i].(map[string]any)
 		got[i] = iam.ViewerAccessStatus{
 			Permission: m["permission"].(string),
 			Allowed:    m["allowed"].(bool),
 			Decision:   iam.ViewerAccessDecision(m["decision"].(string)),
+			Preview:    m["preview"].(bool),
 		}
 	}
 
@@ -322,6 +541,7 @@ func TestViewerAccessPreflightBatchHiddenTargetsAndExpiryRace(t *testing.T) {
 		{Permission: "webhooks.update", Allowed: false, Decision: iam.ViewerAccessDecisionDenied},
 		{Permission: "webhooks.update", Allowed: false, Decision: iam.ViewerAccessDecisionDenied},
 		{Permission: string(workload.PermissionImageUpdate), Allowed: false, Decision: iam.ViewerAccessDecisionDenied},
+		{Permission: "applications.create", Allowed: false, Decision: iam.ViewerAccessDecisionUnresolvedAttributes},
 	}
 	if diff := cmp.Diff(want, got); diff != "" {
 		t.Errorf("preflight batch mismatch (-want +got):\n%s", diff)

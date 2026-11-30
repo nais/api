@@ -3,7 +3,6 @@ package graph
 import (
 	"context"
 
-	"github.com/nais/api/internal/auth/authz"
 	"github.com/nais/api/internal/deployment"
 	"github.com/nais/api/internal/graph/gengql"
 	"github.com/nais/api/internal/graph/pagination"
@@ -50,10 +49,6 @@ func (r *jobResolver) Deployments(ctx context.Context, obj *job.Job, first *int,
 }
 
 func (r *mutationResolver) ChangeDeploymentKey(ctx context.Context, input deployment.ChangeDeploymentKeyInput) (*deployment.ChangeDeploymentKeyPayload, error) {
-	if err := authz.CanUpdateDeployKey(ctx, input.TeamSlug); err != nil {
-		return nil, err
-	}
-
 	dk, err := deployment.ChangeDeploymentKey(ctx, input.TeamSlug)
 	if err != nil {
 		return nil, err
@@ -72,10 +67,6 @@ func (r *queryResolver) Deployments(ctx context.Context, first *int, after *pagi
 }
 
 func (r *teamResolver) DeploymentKey(ctx context.Context, obj *team.Team) (*deployment.DeploymentKey, error) {
-	if err := authz.CanReadDeployKey(ctx, obj.Slug); err != nil {
-		return nil, err
-	}
-
 	return deployment.KeyForTeam(ctx, obj.Slug)
 }
 

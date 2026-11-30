@@ -1,6 +1,9 @@
 package deployment
 
-import "github.com/nais/api/internal/auth/iam"
+import (
+	"github.com/nais/api/internal/auth/iam"
+	"github.com/nais/api/internal/slug"
+)
 
 const (
 	TargetKindDeployKey iam.TargetKind = "DeployKey"
@@ -8,6 +11,10 @@ const (
 	PermissionDeployKeyRead   iam.Permission = "deploy_keys.read"
 	PermissionDeployKeyUpdate iam.Permission = "deploy_keys.update"
 )
+
+func DeployKeyCheck(permission iam.Permission, teamSlug slug.Slug) (iam.CheckRequest, error) {
+	return iam.TeamTargetCheck(permission, teamSlug, TargetKindDeployKey, "deploy-key")
+}
 
 func init() {
 	iam.RegisterPermissions(

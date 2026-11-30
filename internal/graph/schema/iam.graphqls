@@ -1,6 +1,6 @@
 extend type Query {
 	"""
-	Evaluate a bounded batch of advisory permission checks for the currently authenticated caller.
+	Evaluate a bounded batch of advisory access checks for the currently authenticated caller.
 
 	Existing targets identified by `targetID` are resolved server-side without revealing hidden resources.
 	Preflight results are advisory only; every write operation re-verifies authorization at execution time.
@@ -11,6 +11,53 @@ extend type Query {
 		"""
 		checks: [ViewerAccessCheckInput!]!
 	): [ViewerAccessStatus!]!
+
+	"""
+	List the permissions available for access roles. These are definitions, not the caller's effective access.
+	"""
+	accessPermissions(
+		first: Int
+		after: Cursor
+		last: Int
+		before: Cursor
+	): AccessPermissionConnection!
+
+	"""
+	List predefined roles and custom roles visible in the selected scope.
+	"""
+	accessRoles(
+		filter: AccessRoleFilter
+		first: Int
+		after: Cursor
+		last: Int
+		before: Cursor
+	): AccessRoleConnection!
+
+	"""
+	List grants issued at the selected scope, not grants inherited from a wider scope.
+	"""
+	accessGrants(
+		filter: AccessGrantFilter
+		first: Int
+		after: Cursor
+		last: Int
+		before: Cursor
+	): AccessGrantConnection!
+}
+
+extend type Mutation {
+	"Create a custom access role without granting it to anyone."
+	createAccessRole(input: CreateAccessRoleInput!): CreateAccessRolePayload!
+	"Update a custom access role. New permissions must be approved separately on existing grants."
+	updateAccessRole(input: UpdateAccessRoleInput!): UpdateAccessRolePayload!
+	"Delete a custom access role that does not have active grants."
+	deleteAccessRole(input: DeleteAccessRoleInput!): DeleteAccessRolePayload!
+	"Grant an access role with an optional condition and expiry."
+	grantAccessRole(input: GrantAccessRoleInput!): GrantAccessRolePayload!
+	"Reapprove a manually issued grant and replace its condition and expiry."
+	renewAccessGrant(input: RenewAccessGrantInput!): RenewAccessGrantPayload!
+	"Revoke a manually issued grant without deleting its history."
+	revokeAccessGrant(input: RevokeAccessGrantInput!): RevokeAccessGrantPayload!
 }
 
 """
@@ -38,7 +85,7 @@ input ViewerAccessCheckInput {
 	environmentName: String
 
 	"""
-	Target resource name for prospective resource creation when `targetID` is omitted.
+	Target resource name when `targetID` is omitted. Required for environment-scoped checks.
 	"""
 	resourceName: String
 
@@ -46,6 +93,11 @@ input ViewerAccessCheckInput {
 	Proposed user-defined labels for prospective resource creation or label updates. Omit when proposed labels are not yet known.
 	"""
 	proposedLabels: [ResourceLabelInput!]
+
+	"""
+	Require a grant issued directly on the target team, as required for resource apply. Tenant-wide grants do not count.
+	"""
+	requireDirectTeamGrant: Boolean! = false
 }
 
 """
@@ -59,6 +111,7 @@ type ViewerAccessStatus {
 
 	"""
 	True only when the caller is currently authorized for the evaluated target attributes.
+	This checks a single permission, not other permissions or prerequisites required by the operation.
 	"""
 	allowed: Boolean!
 
@@ -66,6 +119,11 @@ type ViewerAccessStatus {
 	Detailed decision classification distinguishing denials from missing target attributes.
 	"""
 	decision: ViewerAccessDecision!
+
+	"""
+	Whether legacy authorization is still active. When true, this result previews the new policy and does not reflect legacy access.
+	"""
+	preview: Boolean!
 }
 
 """
@@ -86,4 +144,234 @@ enum ViewerAccessDecision {
 	Required target attributes such as environment or proposed labels were omitted and are needed to evaluate conditional grants.
 	"""
 	UNRESOLVED_ATTRIBUTES
+}
+
+"A permission that can be used in a role or an access check."
+type AccessPermission implements Node {
+	"The global identifier of this permission."
+	id: ID!
+	"The stable permission name to send in an access check or role definition."
+	name: String!
+	"What the permission allows."
+	description: String!
+	"The kind of resource the permission applies to."
+	targetKind: String!
+	"Whether a grant can provide this permission at tenant scope."
+	tenantScope: Boolean!
+	"Whether a grant can provide this permission at team scope."
+	teamScope: Boolean!
+	"Whether this permission can be included in a custom role."
+	customRoleAllowed: Boolean!
+}
+
+"A page of available permissions."
+type AccessPermissionConnection {
+	"The available permissions on this page."
+	nodes: [AccessPermission!]!
+	"The permissions and their cursors on this page."
+	edges: [AccessPermissionEdge!]!
+	"Pagination information."
+	pageInfo: PageInfo!
+}
+
+"An available permission and its cursor."
+type AccessPermissionEdge {
+	"The permission."
+	node: AccessPermission!
+	"The cursor for this permission."
+	cursor: Cursor!
+}
+
+"A named set of permissions that can be granted at tenant or team scope."
+type AccessRole implements Node {
+	"The global identifier of the role."
+	id: ID!
+	"The display name of the role."
+	name: String!
+	"A description of the role."
+	description: String!
+	"Whether this role is defined by the platform and cannot be edited."
+	predefined: Boolean!
+	"The team that owns the role, if team-owned."
+	ownerTeamSlug: Slug
+	"The permissions currently in the role."
+	permissions: [String!]!
+}
+
+"Selects which access roles to list."
+input AccessRoleFilter {
+	"List roles available to this team. Omit to list tenant roles."
+	teamSlug: Slug
+}
+
+"A page of access roles."
+type AccessRoleConnection {
+	"The roles on this page."
+	nodes: [AccessRole!]!
+	"The roles and their cursors on this page."
+	edges: [AccessRoleEdge!]!
+	"Pagination information."
+	pageInfo: PageInfo!
+}
+
+"An access role and its cursor."
+type AccessRoleEdge {
+	"The role."
+	node: AccessRole!
+	"The cursor for this role."
+	cursor: Cursor!
+}
+
+"An assignment of an access role to a user, service account, or repository."
+type AccessGrant implements Node {
+	"The global identifier of the grant."
+	id: ID!
+	"The identifier of the granted role."
+	roleID: ID!
+	"The identifier of the user or service account receiving the grant, if applicable."
+	recipientID: ID
+	"The repository name if the grant was issued to a repository."
+	repositoryName: String
+	"The team the grant applies to. Null for tenant-wide grants."
+	teamSlug: Slug
+	"The condition that restricts the grant, if set."
+	condition: String
+	"The instant at which the grant ceases to authorize actions, if set."
+	expiresAt: Time
+	"The instant at which the grant was revoked, if it was revoked."
+	revokedAt: Time
+	"The instant at which the grant was created."
+	createdAt: Time!
+	"The identity that last issued or renewed the grant."
+	issuedByIdentity: String!
+	"The reason given when the grant was revoked."
+	revokeReason: String
+	"Whether this grant is managed by another source rather than by access administrators."
+	managed: Boolean!
+	"The permissions approved at issuance or renewal. A permission must also still be in the role."
+	grantedPermissions: [String!]!
+}
+
+"Selects which access grants to list."
+input AccessGrantFilter {
+	"List grants issued to this team. Omit to list tenant-wide grants."
+	teamSlug: Slug
+	"Include revoked and expired grants. Defaults to false."
+	includeHistorical: Boolean
+}
+
+"A page of access grants."
+type AccessGrantConnection {
+	"The grants on this page."
+	nodes: [AccessGrant!]!
+	"The grants and their cursors on this page."
+	edges: [AccessGrantEdge!]!
+	"Pagination information."
+	pageInfo: PageInfo!
+}
+
+"An access grant and its cursor."
+type AccessGrantEdge {
+	"The grant."
+	node: AccessGrant!
+	"The cursor for this grant."
+	cursor: Cursor!
+}
+
+"Values for a new custom access role."
+input CreateAccessRoleInput {
+	"The team that owns the role. Omit to create a tenant role."
+	teamSlug: Slug
+	"The display name of the role."
+	name: String!
+	"A description of the role."
+	description: String!
+	"The permissions to include in the role."
+	permissions: [String!]!
+}
+
+"The created role."
+type CreateAccessRolePayload {
+	"The new access role."
+	role: AccessRole!
+}
+
+"Changes to an existing custom access role."
+input UpdateAccessRoleInput {
+	"The role to update."
+	roleID: ID!
+	"A replacement display name, if changing it."
+	name: String
+	"A replacement description, if changing it."
+	description: String
+	"The new set of permissions. Omit to keep the current set."
+	permissions: [String!]
+}
+
+"The updated role."
+type UpdateAccessRolePayload {
+	"The updated access role."
+	role: AccessRole!
+}
+
+"Identifies the custom access role to delete."
+input DeleteAccessRoleInput {
+	"The role to delete."
+	roleID: ID!
+}
+
+"The result of deleting a custom access role."
+type DeleteAccessRolePayload {
+	"The identifier of the deleted role."
+	deletedID: ID!
+}
+
+"Values for granting an access role."
+input GrantAccessRoleInput {
+	"The access role to grant."
+	roleID: ID!
+	"The user, service account, or verified repository receiving the role."
+	recipientID: ID!
+	"The team the grant applies to. Omit for a tenant-wide grant."
+	teamSlug: Slug
+	"An optional condition, for example `resource.environment == \"dev\"`."
+	condition: String
+	"The instant at which the grant ceases to authorize actions, if set."
+	expiresAt: Time
+}
+
+"The issued access grant."
+type GrantAccessRolePayload {
+	"The new grant."
+	grant: AccessGrant!
+}
+
+"Values for reapproving an access grant."
+input RenewAccessGrantInput {
+	"The grant to renew."
+	grantID: ID!
+	"The replacement condition. Omit to remove the condition."
+	condition: String
+	"The replacement expiry. Omit for a grant without an expiry."
+	expiresAt: Time
+}
+
+"The renewed access grant."
+type RenewAccessGrantPayload {
+	"The renewed grant."
+	grant: AccessGrant!
+}
+
+"Identifies an access grant to revoke."
+input RevokeAccessGrantInput {
+	"The grant to revoke."
+	grantID: ID!
+	"The reason for cancelling access."
+	reason: String!
+}
+
+"The revoked access grant."
+type RevokeAccessGrantPayload {
+	"The grant after revocation."
+	grant: AccessGrant!
 }

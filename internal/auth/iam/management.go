@@ -460,6 +460,9 @@ func RenewBinding(ctx context.Context, actor Principal, input RenewBindingInput)
 	if existingRow.RevokedAt.Valid {
 		return nil, fmt.Errorf("%w: revoked binding cannot be renewed", ErrBindingNotFound)
 	}
+	if BindingSource(existingRow.Source) != BindingSourceManual {
+		return nil, ErrManagedBinding
+	}
 
 	scopeType := ScopeType(existingRow.ScopeType)
 	teamSlug := existingRow.ScopeTeamSlug
@@ -549,6 +552,9 @@ func RevokeBinding(ctx context.Context, actor Principal, input RevokeBindingInpu
 	if existingRow.RevokedAt.Valid {
 		return nil, ErrBindingNotFound
 	}
+	if BindingSource(existingRow.Source) != BindingSourceManual {
+		return nil, ErrManagedBinding
+	}
 
 	scopeType := ScopeType(existingRow.ScopeType)
 	teamSlug := existingRow.ScopeTeamSlug
@@ -599,20 +605,7 @@ func RevokeBinding(ctx context.Context, actor Principal, input RevokeBindingInpu
 }
 
 func ListBindings(ctx context.Context, actor Principal, scopeType ScopeType, teamSlug *slug.Slug, includeHistorical bool) ([]*Binding, error) {
-	var authReq CheckRequest
-	if scopeType == ScopeTenant {
-		authReq = TenantTargetCheck(PermissionIAMBindingsRead)
-	} else {
-		if teamSlug == nil || *teamSlug == "" {
-			return nil, fmt.Errorf("%w: team slug is required", ErrInvalidTarget)
-		}
-		var err error
-		authReq, err = TeamTargetCheck(PermissionIAMBindingsRead, *teamSlug, TargetKindRoleBinding, teamSlug.String())
-		if err != nil {
-			return nil, err
-		}
-	}
-	if err := AuthorizePrincipal(ctx, actor, authReq); err != nil {
+	if err := AuthorizeBindingRead(ctx, actor, scopeType, teamSlug); err != nil {
 		return nil, err
 	}
 
@@ -636,6 +629,27 @@ func ListBindings(ctx context.Context, actor Principal, scopeType ScopeType, tea
 		out[i] = toBindingModel(r)
 	}
 	return out, nil
+}
+
+func AuthorizeBindingRead(ctx context.Context, actor Principal, scopeType ScopeType, teamSlug *slug.Slug) error {
+	switch scopeType {
+	case ScopeTenant:
+		if teamSlug != nil {
+			return fmt.Errorf("%w: a tenant scope cannot specify a team", ErrInvalidTarget)
+		}
+		return AuthorizePrincipal(ctx, actor, TenantTargetCheck(PermissionIAMBindingsRead))
+	case ScopeTeam:
+		if teamSlug == nil || *teamSlug == "" {
+			return fmt.Errorf("%w: team slug is required", ErrInvalidTarget)
+		}
+		req, err := TeamTargetCheck(PermissionIAMBindingsRead, *teamSlug, TargetKindRoleBinding, teamSlug.String())
+		if err != nil {
+			return err
+		}
+		return AuthorizePrincipal(ctx, actor, req)
+	default:
+		return fmt.Errorf("%w: unsupported binding scope %q", ErrInvalidTarget, scopeType)
+	}
 }
 
 func ListTeamRoster(ctx context.Context, teamSlug slug.Slug) ([]TeamRosterMember, error) {

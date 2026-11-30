@@ -6,8 +6,6 @@ import (
 
 	"github.com/btcsuite/btcutil/base58"
 	"github.com/google/uuid"
-	"github.com/nais/api/internal/auth/authz"
-	"github.com/nais/api/internal/auth/iam"
 	"github.com/nais/api/internal/graph/ident"
 )
 
@@ -35,7 +33,7 @@ func parseIdent(id ident.Ident) (uuid.UUID, error) {
 }
 
 func getByIdent(ctx context.Context, id ident.Ident) (UserSyncLogEntry, error) {
-	if _, err := iam.CheckOrLegacy(ctx, iam.TenantTargetCheck(PermissionRead), authz.RequireGlobalAdmin); err != nil {
+	if err := authorizeLogRead(ctx); err != nil {
 		return nil, err
 	}
 

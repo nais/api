@@ -10,6 +10,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
@@ -29,8 +30,12 @@ import (
 	"github.com/nais/api/internal/workload/secret"
 	"github.com/sirupsen/logrus"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
+	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/client-go/dynamic"
+	dynamicfake "k8s.io/client-go/dynamic/fake"
+	k8stesting "k8s.io/client-go/testing"
 )
 
 func TestVerticalSliceEndToEndRESTAndGraphQL(t *testing.T) {
@@ -310,6 +315,49 @@ func TestVerticalSliceEndToEndRESTAndGraphQL(t *testing.T) {
 	}); err != nil {
 		t.Errorf("expected labelWriter update keeping priority=high to succeed: %v", err)
 	}
+
+	t.Run("secret value patch cannot write to a newer version", func(t *testing.T) {
+		client := dynamicClients["dev"].(*dynamicfake.FakeDynamicClient)
+		gvr := schema.GroupVersionResource{Version: "v1", Resource: "secrets"}
+		secrets := client.Resource(gvr).Namespace(payments.String())
+		obj, err := secrets.Get(baseCtx, "sec-high", metav1.GetOptions{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		obj.SetResourceVersion("1")
+		if _, err := secrets.Update(baseCtx, obj, metav1.UpdateOptions{}); err != nil {
+			t.Fatal(err)
+		}
+		client.PrependReactor("patch", "secrets", func(action k8stesting.Action) (bool, runtime.Object, error) {
+			patch := action.(k8stesting.PatchAction)
+			if patch.GetName() != "sec-high" {
+				return false, nil, nil
+			}
+			latest, err := client.Tracker().Get(gvr, patch.GetNamespace(), patch.GetName())
+			if err != nil {
+				return true, nil, err
+			}
+			updated := latest.(*unstructured.Unstructured)
+			labels := updated.GetLabels()
+			labels["priority"] = "low"
+			updated.SetLabels(labels)
+			updated.SetResourceVersion("2")
+			if err := client.Tracker().Update(gvr, updated, patch.GetNamespace()); err != nil {
+				return true, nil, err
+			}
+			return false, nil, nil
+		})
+		if _, err := secret.AddSecretValue(lblCtx, payments, "dev", "sec-high", &secret.SecretValueInput{Name: "new", Value: "test"}); err == nil || !strings.Contains(err.Error(), "test failed") {
+			t.Errorf("expected the version precondition to reject the patch, got %v", err)
+		}
+		live, err := secrets.Get(baseCtx, "sec-high", metav1.GetOptions{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, found, err := unstructured.NestedString(live.Object, "data", "new"); err != nil || found {
+			t.Errorf("secret changed after a failed version check: found=%v err=%v", found, err)
+		}
+	})
 
 	// 4. Advance clock to exact instant T (deadline): devWriter loses access and direct membership!
 	currentNow = deadline

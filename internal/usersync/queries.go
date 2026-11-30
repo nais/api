@@ -8,6 +8,10 @@ import (
 )
 
 func ListLogEntries(ctx context.Context, page *pagination.Pagination) (*UserSyncLogEntryConnection, error) {
+	if err := authorizeLogRead(ctx); err != nil {
+		return nil, err
+	}
+
 	q := db(ctx)
 
 	ret, err := q.ListLogEntries(ctx, usersyncsql.ListLogEntriesParams{

@@ -9,6 +9,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/nais/api/internal/activitylog"
 	"github.com/nais/api/internal/auth/authz"
+	"github.com/nais/api/internal/auth/iam"
 	"github.com/nais/api/internal/deployment/deploymentactivity"
 	"github.com/nais/api/internal/deployment/deploymentsql"
 	"github.com/nais/api/internal/graph/ident"
@@ -142,6 +143,15 @@ func ListForWorkload(ctx context.Context, teamSlug slug.Slug, environmentName, w
 }
 
 func KeyForTeam(ctx context.Context, teamSlug slug.Slug) (*DeploymentKey, error) {
+	req, err := DeployKeyCheck(PermissionDeployKeyRead, teamSlug)
+	if err != nil {
+		return nil, err
+	}
+	ctx, err = iam.CheckOrLegacy(ctx, req, func(ctx context.Context) error { return authz.CanReadDeployKey(ctx, teamSlug) })
+	if err != nil {
+		return nil, err
+	}
+
 	dk, err := fromContext(ctx).client.DeployKey(ctx, teamSlug.String())
 	if err != nil {
 		if errors.Is(err, hookd.ErrNotFound) {
@@ -154,6 +164,15 @@ func KeyForTeam(ctx context.Context, teamSlug slug.Slug) (*DeploymentKey, error)
 }
 
 func ChangeDeploymentKey(ctx context.Context, teamSlug slug.Slug) (*DeploymentKey, error) {
+	req, err := DeployKeyCheck(PermissionDeployKeyUpdate, teamSlug)
+	if err != nil {
+		return nil, err
+	}
+	ctx, err = iam.CheckOrLegacy(ctx, req, func(ctx context.Context) error { return authz.CanUpdateDeployKey(ctx, teamSlug) })
+	if err != nil {
+		return nil, err
+	}
+
 	dk, err := fromContext(ctx).client.ChangeDeployKey(ctx, teamSlug.String())
 	if err != nil {
 		return nil, err
@@ -176,10 +195,6 @@ func ChangeDeploymentKey(ctx context.Context, teamSlug slug.Slug) (*DeploymentKe
 func getDeploymentKeyByIdent(ctx context.Context, id ident.Ident) (*DeploymentKey, error) {
 	teamSlug, err := parseDeploymentKeyIdent(id)
 	if err != nil {
-		return nil, err
-	}
-	// We ensure that the authenticated user has access to the deployment key first
-	if err := authz.CanReadDeployKey(ctx, teamSlug); err != nil {
 		return nil, err
 	}
 	return KeyForTeam(ctx, teamSlug)

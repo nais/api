@@ -6,6 +6,7 @@ import (
 	activitylog "github.com/nais/api/internal/activitylog"
 	alerts "github.com/nais/api/internal/alerts"
 	authz "github.com/nais/api/internal/auth/authz"
+	iam "github.com/nais/api/internal/auth/iam"
 	deployment "github.com/nais/api/internal/deployment"
 	repository "github.com/nais/api/internal/github/repository"
 	pagination "github.com/nais/api/internal/graph/pagination"
@@ -138,6 +139,15 @@ func NewComplexityRoot() ComplexityRoot {
 		return cursorComplexity(first, last) * childComplexity
 	}
 	c.Postgres.Workloads = func(childComplexity int, first *int, after *pagination.Cursor, last *int, before *pagination.Cursor) int {
+		return cursorComplexity(first, last) * childComplexity
+	}
+	c.Query.AccessGrants = func(childComplexity int, filter *iam.AccessGrantFilter, first *int, after *pagination.Cursor, last *int, before *pagination.Cursor) int {
+		return cursorComplexity(first, last) * childComplexity
+	}
+	c.Query.AccessPermissions = func(childComplexity int, first *int, after *pagination.Cursor, last *int, before *pagination.Cursor) int {
+		return cursorComplexity(first, last) * childComplexity
+	}
+	c.Query.AccessRoles = func(childComplexity int, filter *iam.AccessRoleFilter, first *int, after *pagination.Cursor, last *int, before *pagination.Cursor) int {
 		return cursorComplexity(first, last) * childComplexity
 	}
 	c.Query.ActivityLog = func(childComplexity int, first *int, after *pagination.Cursor, last *int, before *pagination.Cursor, filter *activitylog.TenantActivityLogFilter) int {

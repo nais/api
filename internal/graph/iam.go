@@ -2,12 +2,14 @@ package graph
 
 import (
 	"context"
+	"errors"
 	"strings"
 
 	"github.com/nais/api/internal/activitylog/webhook"
 	"github.com/nais/api/internal/auth/iam"
 	"github.com/nais/api/internal/deployment"
 	"github.com/nais/api/internal/github/repository"
+	"github.com/nais/api/internal/graph/apierror"
 	"github.com/nais/api/internal/graph/ident"
 	"github.com/nais/api/internal/graph/model"
 	"github.com/nais/api/internal/persistence/kafkatopic"
@@ -20,12 +22,64 @@ import (
 	"github.com/nais/api/internal/team"
 	"github.com/nais/api/internal/tunnel"
 	"github.com/nais/api/internal/unleash"
+	"github.com/nais/api/internal/user"
 	"github.com/nais/api/internal/usersync"
 	"github.com/nais/api/internal/workload/application"
 	"github.com/nais/api/internal/workload/config"
 	"github.com/nais/api/internal/workload/job"
 	"github.com/nais/api/internal/workload/secret"
 )
+
+func accessManagementActor(ctx context.Context) (iam.Principal, error) {
+	if !iam.IsEnforcing(ctx) {
+		return iam.Principal{}, apierror.Errorf("Access management is not enabled for this tenant.")
+	}
+	return iam.PrincipalFromContext(ctx)
+}
+
+func accessPermissions(names []string) []iam.Permission {
+	permissions := make([]iam.Permission, len(names))
+	for i, name := range names {
+		permissions[i] = iam.Permission(name)
+	}
+	return permissions
+}
+
+func accessManagementError(err error) error {
+	switch {
+	case errors.Is(err, iam.ErrPermissionDenied), errors.Is(err, iam.ErrGrantManagementDenied):
+		return apierror.Errorf("You do not have permission to manage access in this scope.")
+	case errors.Is(err, iam.ErrRoleNotFound), errors.Is(err, iam.ErrBindingNotFound):
+		return apierror.ErrNotFound
+	case errors.Is(err, iam.ErrInvalidTarget), errors.Is(err, iam.ErrRoleVisibility),
+		errors.Is(err, iam.ErrRoleAlreadyExists), errors.Is(err, iam.ErrPredefinedRole),
+		errors.Is(err, iam.ErrExpiredDeadline), errors.Is(err, iam.ErrBindingChanged),
+		errors.Is(err, iam.ErrManagedBinding), errors.Is(err, iam.ErrInvalidCondition):
+		return apierror.Errorf("%s", err)
+	default:
+		return err
+	}
+}
+
+func resolveAccessRecipient(ctx context.Context, id ident.Ident) (iam.Principal, error) {
+	node, err := ident.GetByIdent(ctx, id)
+	if err != nil {
+		return iam.Principal{}, err
+	}
+	switch recipient := node.(type) {
+	case *user.User:
+		return iam.UserPrincipal(recipient.UUID, recipient.Email), nil
+	case *serviceaccount.ServiceAccount:
+		return iam.ServiceAccountPrincipal(recipient.UUID, recipient.Name), nil
+	case *repository.Repository:
+		if recipient.RepositoryID != nil && *recipient.RepositoryID != "" {
+			return iam.GitHubRepositoryPrincipal(recipient.Name, *recipient.RepositoryID), nil
+		}
+		return iam.Principal{}, apierror.Errorf("The repository must be verified before it can receive an access grant.")
+	default:
+		return iam.Principal{}, apierror.Errorf("Choose a user, service account, or repository to receive the grant.")
+	}
+}
 
 func buildPreflightCheck(ctx context.Context, spec iam.PermissionSpec, chk *iam.ViewerAccessCheckInput) (iam.CheckRequest, *iam.ViewerAccessStatus) {
 	permStr := strings.TrimSpace(chk.Permission)
@@ -48,6 +102,17 @@ func buildPreflightCheck(ctx context.Context, spec iam.PermissionSpec, chk *iam.
 		return buildExistingNodePreflightCheck(ctx, spec, chk, denied)
 	}
 
+	if spec.TargetKind == deployment.TargetKindDeployKey {
+		if chk.TeamSlug == nil || *chk.TeamSlug == "" {
+			return unresolved()
+		}
+		req, err := deployment.DeployKeyCheck(spec.Permission, *chk.TeamSlug)
+		if err != nil {
+			return denied()
+		}
+		return req, nil
+	}
+
 	if !spec.SupportsScope(iam.ScopeTeam) {
 		return iam.TenantTargetCheck(spec.Permission), nil
 	}
@@ -60,11 +125,9 @@ func buildPreflightCheck(ctx context.Context, spec iam.PermissionSpec, chk *iam.
 	}
 
 	teamSlug := *chk.TeamSlug
-	resName := "prospective"
-	hasExplicitName := false
-	if chk.ResourceName != nil && strings.TrimSpace(*chk.ResourceName) != "" {
+	resName := ""
+	if chk.ResourceName != nil {
 		resName = strings.TrimSpace(*chk.ResourceName)
-		hasExplicitName = true
 	}
 
 	if !spec.SupportsEnvAttr {
@@ -80,10 +143,11 @@ func buildPreflightCheck(ctx context.Context, spec iam.PermissionSpec, chk *iam.
 	}
 	envName := strings.TrimSpace(*chk.EnvironmentName)
 
+	if resName == "" {
+		return unresolved()
+	}
+
 	if spec.TwoStateUpdate {
-		if !hasExplicitName {
-			return unresolved()
-		}
 		existingLabels, found := lookupExistingLabelsByCoordinates(ctx, spec.TargetKind, teamSlug, envName, resName)
 		if !found {
 			return denied()
@@ -192,6 +256,13 @@ func buildExistingNodePreflightCheck(
 		ts := slug.Slug(n.TeamSlug)
 		teamSlug, envName, resName, labels = &ts, n.Environment, n.Name, map[string]string{}
 	case *team.Team:
+		if spec.TargetKind == deployment.TargetKindDeployKey {
+			req, err := deployment.DeployKeyCheck(spec.Permission, n.Slug)
+			if err != nil {
+				return denied()
+			}
+			return req, nil
+		}
 		kind = team.TargetKindTeam
 		ts := n.Slug
 		teamSlug, resName, labels = &ts, n.Slug.String(), map[string]string{}
@@ -211,9 +282,14 @@ func buildExistingNodePreflightCheck(
 		ts := n.TeamSlug
 		teamSlug, resName, labels = &ts, n.Name, map[string]string{}
 	case *deployment.DeploymentKey:
-		kind = deployment.TargetKindDeployKey
-		ts := n.TeamSlug
-		teamSlug, resName, labels = &ts, "deploy-key", map[string]string{}
+		if spec.TargetKind != deployment.TargetKindDeployKey {
+			return denied()
+		}
+		req, err := deployment.DeployKeyCheck(spec.Permission, n.TeamSlug)
+		if err != nil {
+			return denied()
+		}
+		return req, nil
 	case *serviceaccount.ServiceAccount:
 		kind = serviceaccount.TargetKindServiceAccount
 		teamSlug, resName, labels = n.TeamSlug, n.Name, map[string]string{}

@@ -48,18 +48,20 @@ func (e ViewerAccessDecision) MarshalGQL(w io.Writer) {
 }
 
 type ViewerAccessCheckInput struct {
-	Permission      string                 `json:"permission"`
-	TargetID        *ident.Ident           `json:"targetID,omitempty"`
-	TeamSlug        *slug.Slug             `json:"teamSlug,omitempty"`
-	EnvironmentName *string                `json:"environmentName,omitempty"`
-	ResourceName    *string                `json:"resourceName,omitempty"`
-	ProposedLabels  []*model.ResourceLabel `json:"proposedLabels,omitempty"`
+	Permission             string                 `json:"permission"`
+	TargetID               *ident.Ident           `json:"targetID,omitempty"`
+	TeamSlug               *slug.Slug             `json:"teamSlug,omitempty"`
+	EnvironmentName        *string                `json:"environmentName,omitempty"`
+	ResourceName           *string                `json:"resourceName,omitempty"`
+	ProposedLabels         []*model.ResourceLabel `json:"proposedLabels,omitempty"`
+	RequireDirectTeamGrant bool                   `json:"requireDirectTeamGrant"`
 }
 
 type ViewerAccessStatus struct {
 	Permission string               `json:"permission"`
 	Allowed    bool                 `json:"allowed"`
 	Decision   ViewerAccessDecision `json:"decision"`
+	Preview    bool                 `json:"preview"`
 }
 
 func DecisionToViewerStatus(perm string, dec Decision) *ViewerAccessStatus {

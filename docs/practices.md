@@ -76,6 +76,14 @@ Administrative bindings are for users and cannot have CEL conditions. A Grant Ad
 
 A binding authorizes only permissions both recorded at issuance and still present in the role. Removing a permission from a role takes effect immediately; adding a permission not previously approved for a binding requires an authorized renewal.
 
+Clients use `viewerAccess` to check a batch of permissions for the caller against the targets and proposed changes on the page. A result marked `preview` describes the IAM policy while legacy checks are still in effect; do not use it to replace existing access controls. `UNRESOLVED_ATTRIBUTES` means more target information is needed, not that the action would be allowed. The query checks individual permissions, not operation-specific prerequisites or secondary writes. Every operation must check authorization again when it runs.
+
+For resource apply, send `requireDirectTeamGrant: true` for the create or update permission of each submitted resource. Provide the resource name, environment, team, and proposed labels. Omit proposed labels if they are unknown; send an empty list if no labels are proposed.
+
+The `accessPermissions` catalog describes actions rather than effective access. `accessRoles` and `accessGrants` are for administration, with the latter listing assignments issued at the selected scope, not inherited access. Access management mutations are disabled in shadow mode. Source-managed grants must be changed through their owning source.
+
+Keep production in `SHADOW` until all caller-facing paths enforce scoped grants, their access checks agree with execution, and backfill and ongoing reconciliation are verified. The permission catalog alone does not establish enforcement coverage.
+
 ## Audit logging
 
 All destructive actions as well as actions that changes permissions should be logged.

@@ -25,6 +25,7 @@ var (
 	ErrRoleVisibility        = errors.New("role is not usable in target scope")
 	ErrBindingNotFound       = errors.New("iam binding not found")
 	ErrBindingChanged        = errors.New("iam binding changed; reload it and retry")
+	ErrManagedBinding        = errors.New("grants managed by another source cannot be renewed or revoked here")
 	ErrExpiredDeadline       = errors.New("binding expiry must be in the future")
 	ErrGrantManagementDenied = errors.New("caller is not authorized to manage the requested grant")
 	ErrPermissionDenied      = errors.New("permission denied")

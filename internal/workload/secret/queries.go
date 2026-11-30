@@ -49,6 +49,7 @@ import (
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/apimachinery/pkg/types"
 	"k8s.io/apimachinery/pkg/util/validation"
+	"k8s.io/client-go/dynamic"
 )
 
 func ListForWorkload(ctx context.Context, teamSlug slug.Slug, environmentName string, w workload.Workload, page *pagination.Pagination) (*SecretConnection, error) {
@@ -270,14 +271,8 @@ func AddSecretValue(ctx context.Context, teamSlug slug.Slug, environment, secret
 		}
 	}
 
-	patchBytes, err := json.Marshal(patch)
-	if err != nil {
-		return nil, fmt.Errorf("marshaling patch: %w", err)
-	}
-
-	_, err = client.Namespace(teamSlug.String()).Patch(ctx, secretName, types.JSONPatchType, patchBytes, v1.PatchOptions{})
-	if err != nil {
-		return nil, fmt.Errorf("patching secret: %w", err)
+	if err := patchSecretValues(ctx, client.Namespace(teamSlug.String()), obj, patch); err != nil {
+		return nil, err
 	}
 
 	err = activitylog.Create(ctx, activitylog.CreateInput{
@@ -358,14 +353,8 @@ func UpdateSecretValue(ctx context.Context, teamSlug slug.Slug, environment, sec
 		{"op": "replace", "path": "/metadata/annotations", "value": mergedAnnotations},
 	}
 
-	patchBytes, err := json.Marshal(patch)
-	if err != nil {
-		return nil, fmt.Errorf("marshaling patch: %w", err)
-	}
-
-	_, err = client.Namespace(teamSlug.String()).Patch(ctx, secretName, types.JSONPatchType, patchBytes, v1.PatchOptions{})
-	if err != nil {
-		return nil, fmt.Errorf("patching secret: %w", err)
+	if err := patchSecretValues(ctx, client.Namespace(teamSlug.String()), obj, patch); err != nil {
+		return nil, err
 	}
 
 	err = activitylog.Create(ctx, activitylog.CreateInput{
@@ -437,14 +426,8 @@ func RemoveSecretValue(ctx context.Context, teamSlug slug.Slug, environment, sec
 		{"op": "replace", "path": "/metadata/annotations", "value": mergedAnnotations},
 	}
 
-	patchBytes, err := json.Marshal(patch)
-	if err != nil {
-		return nil, fmt.Errorf("marshaling patch: %w", err)
-	}
-
-	_, err = client.Namespace(teamSlug.String()).Patch(ctx, secretName, types.JSONPatchType, patchBytes, v1.PatchOptions{})
-	if err != nil {
-		return nil, fmt.Errorf("patching secret: %w", err)
+	if err := patchSecretValues(ctx, client.Namespace(teamSlug.String()), obj, patch); err != nil {
+		return nil, err
 	}
 
 	err = activitylog.Create(ctx, activitylog.CreateInput{
@@ -585,8 +568,12 @@ func Delete(ctx context.Context, teamSlug slug.Slug, environment, name string) e
 		return err
 	}
 
+	var opts v1.DeleteOptions
+	if rv := existing.GetResourceVersion(); iam.IsEnforcing(ctx) && rv != "" {
+		opts.Preconditions = &v1.Preconditions{ResourceVersion: &rv}
+	}
 	// Use SystemAuthenticatedClient directly (not watcher.Delete which uses impersonation)
-	if err := client.Namespace(teamSlug.String()).Delete(ctx, name, v1.DeleteOptions{}); err != nil {
+	if err := client.Namespace(teamSlug.String()).Delete(ctx, name, opts); err != nil {
 		return err
 	}
 
@@ -847,6 +834,16 @@ func ViewSecretValues(ctx context.Context, input ViewSecretValuesInput) (*ViewSe
 		return nil, apierror.Errorf("PostgresAccess credentials are only available through postgresAccessConnection")
 	}
 
+	if iam.IsEnforcing(ctx) {
+		req, err := iam.ExistingResourceCheck(PermissionReadValues, input.Team, input.Environment, TargetKindSecret, input.Name, u.GetLabels(), u.GetResourceVersion())
+		if err != nil {
+			return nil, err
+		}
+		if _, err := iam.CheckOrLegacy(ctx, req, func(context.Context) error { return nil }); err != nil {
+			return nil, err
+		}
+	}
+
 	data, _, err := unstructured.NestedStringMap(u.Object, "data")
 	if err != nil {
 		return nil, err
@@ -1012,6 +1009,20 @@ func authorizeMissingSecret(ctx context.Context, perm iam.Permission, teamSlug s
 		func() (map[string]string, string, bool, error) { return nil, "", false, nil },
 		func(context.Context) error { return nil },
 	)
+}
+
+func patchSecretValues(ctx context.Context, client dynamic.ResourceInterface, obj *unstructured.Unstructured, patch []map[string]any) error {
+	if iam.IsEnforcing(ctx) {
+		patch = prependResourceVersionTest(obj.GetResourceVersion(), patch)
+	}
+	patchBytes, err := json.Marshal(patch)
+	if err != nil {
+		return fmt.Errorf("marshaling patch: %w", err)
+	}
+	if _, err := client.Patch(ctx, obj.GetName(), types.JSONPatchType, patchBytes, v1.PatchOptions{}); err != nil {
+		return fmt.Errorf("patching secret: %w", err)
+	}
+	return nil
 }
 
 func prependResourceVersionTest(rv string, ops []map[string]any) []map[string]any {

@@ -18,6 +18,14 @@ var (
 	ErrDisallowedResource = errors.New("resource kind is not allowed")
 )
 
+type invalidLabelTarget struct {
+	err error
+}
+
+func (e invalidLabelTarget) Error() string      { return e.err.Error() }
+func (e invalidLabelTarget) GraphError() string { return e.err.Error() }
+func (e invalidLabelTarget) Unwrap() []error    { return []error{ErrInvalidTarget, e.err} }
+
 type ResourceAttributes struct {
 	Team           slug.Slug
 	Environment    string
@@ -81,7 +89,7 @@ func LabelsMap(visible []*model.ResourceLabel) map[string]string {
 
 func VisibleLabelsFromInput(desired []*model.ResourceLabel) (map[string]string, error) {
 	if err := model.ValidateUserLabels(desired); err != nil {
-		return nil, fmt.Errorf("%w: %w", ErrInvalidTarget, err)
+		return nil, invalidLabelTarget{err: err}
 	}
 	out := make(map[string]string, len(desired))
 	for _, l := range desired {
