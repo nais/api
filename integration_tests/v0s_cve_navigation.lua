@@ -238,6 +238,21 @@ Test.gql("Existing batch assessments are reflected in affected rows and full-sel
 		} } }
 	end
 
+	t.query(string.format([[{
+		vulnerabilityFindings(first: 1,
+			filter: {%s, vulnerabilityIdentifiers: ["GHSA-shared"], packageType: "npm", suppressed: INCLUDE}) {
+			affectedWorkloads { nodes {
+				name
+				suppressed: vulnerabilityOverview(filter: {vulnerabilityIdentifiers: ["GHSA-shared"], packageType: "npm", suppressed: ONLY}) { findingCount }
+				active: vulnerabilityOverview(filter: {vulnerabilityIdentifiers: ["GHSA-shared"], packageType: "npm", suppressed: EXCLUDE}) { findingCount }
+			} }
+		}
+	}]], globalMetadata:sub(2, -2)))
+	t.check { data = { vulnerabilityFindings = { affectedWorkloads = { nodes = {
+		{ name = "alpha", suppressed = { findingCount = 2 }, active = { findingCount = 0 } },
+		{ name = "zeta",  suppressed = { findingCount = 0 }, active = { findingCount = 1 } },
+	} } } } }
+
 	t.query [[mutation {
 		setVulnerabilitySuppressions(input: {team: "v0s-overview", items: [{
 			key: {environment: "dev", workload: "alpha", imageName: "repo/dev/alpha", packageKey: "pkg:npm/first", vulnerabilityIdentifier: "CVE-shared"},
