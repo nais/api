@@ -139,21 +139,21 @@ func workloadSelector(current map[workloadKey]*protoapi.Workload) *protoapi.Work
 }
 
 func Findings(ctx context.Context, input Scope, filter *VulnerabilityFindingFilter, first *int, after *pagination.Cursor, last *int, before *pagination.Cursor, orderBy *VulnerabilityFindingOrder) (*VulnerabilityFindingConnection, error) {
-	return findings(ctx, input, nil, nil, filter, first, after, last, before, orderBy)
+	return findings(ctx, input, nil, nil, filter, first, after, last, before, orderBy, true)
 }
 
 func FindingsForWorkloads(ctx context.Context, input Scope, selected []workload.Workload, filter *VulnerabilityFindingFilter, first *int, after *pagination.Cursor, last *int, before *pagination.Cursor, orderBy *VulnerabilityFindingOrder) (*VulnerabilityFindingConnection, error) {
-	return FindingsForSelection(ctx, input, selected, nil, filter, first, after, last, before, orderBy)
+	return FindingsForSelection(ctx, input, selected, nil, filter, first, after, last, before, orderBy, true)
 }
 
-func FindingsForSelection(ctx context.Context, input Scope, selected []workload.Workload, workloadFilter *VulnerabilityWorkloadFilter, filter *VulnerabilityFindingFilter, first *int, after *pagination.Cursor, last *int, before *pagination.Cursor, orderBy *VulnerabilityFindingOrder) (*VulnerabilityFindingConnection, error) {
+func FindingsForSelection(ctx context.Context, input Scope, selected []workload.Workload, workloadFilter *VulnerabilityWorkloadFilter, filter *VulnerabilityFindingFilter, first *int, after *pagination.Cursor, last *int, before *pagination.Cursor, orderBy *VulnerabilityFindingOrder, includePage bool) (*VulnerabilityFindingConnection, error) {
 	if selected == nil {
 		selected = []workload.Workload{}
 	}
-	return findings(ctx, input, selected, workloadFilter, filter, first, after, last, before, orderBy)
+	return findings(ctx, input, selected, workloadFilter, filter, first, after, last, before, orderBy, includePage)
 }
 
-func findings(ctx context.Context, input Scope, selected []workload.Workload, workloadFilter *VulnerabilityWorkloadFilter, filter *VulnerabilityFindingFilter, first *int, after *pagination.Cursor, last *int, before *pagination.Cursor, orderBy *VulnerabilityFindingOrder) (*VulnerabilityFindingConnection, error) {
+func findings(ctx context.Context, input Scope, selected []workload.Workload, workloadFilter *VulnerabilityWorkloadFilter, filter *VulnerabilityFindingFilter, first *int, after *pagination.Cursor, last *int, before *pagination.Cursor, orderBy *VulnerabilityFindingOrder, includePage bool) (*VulnerabilityFindingConnection, error) {
 	if err := requireRead(ctx); err != nil {
 		return nil, err
 	}
@@ -228,25 +228,29 @@ func findings(ctx context.Context, input Scope, selected []workload.Workload, wo
 		return nil, err
 	}
 	var packageTypes []*protoapi.PackageTypeCount
-	edges, info, err := readPage(ctx, p,
-		func(ctx context.Context, size int32, token string, direction protoapi.PageDirection) ([]*protoapi.Finding, []string, *protoapi.PageInfo, error) {
-			request.PageSize, request.PageToken = size, token
-			request.PageDirection = direction
-			resp, err := l.manager.Vulnerabilities.ListFindings(ctx, request)
-			if err != nil {
-				return nil, nil, nil, backendError("list v0s findings", err)
-			}
-			packageTypes = resp.GetPackageTypeCounts()
-			return resp.GetFindings(), resp.GetCursors(), resp.GetPageInfo(), nil
-		}, func(f *protoapi.Finding) bool {
-			w := f.GetWorkload()
-			active := current[workloadKey{w.GetEnvironment(), w.GetTeam(), w.GetName()}]
-			return active.GetImage() != nil && f.GetImage() != nil &&
-				active.GetImage().GetName() == f.GetImage().GetName() &&
-				active.GetImage().GetDigest() == f.GetImage().GetDigest()
-		})
-	if err != nil {
-		return nil, err
+	var edges []pagination.Edge[*protoapi.Finding]
+	var info pagination.PageInfo
+	if includePage {
+		edges, info, err = readPage(ctx, p,
+			func(ctx context.Context, size int32, token string, direction protoapi.PageDirection) ([]*protoapi.Finding, []string, *protoapi.PageInfo, error) {
+				request.PageSize, request.PageToken = size, token
+				request.PageDirection = direction
+				resp, err := l.manager.Vulnerabilities.ListFindings(ctx, request)
+				if err != nil {
+					return nil, nil, nil, backendError("list v0s findings", err)
+				}
+				packageTypes = resp.GetPackageTypeCounts()
+				return resp.GetFindings(), resp.GetCursors(), resp.GetPageInfo(), nil
+			}, func(f *protoapi.Finding) bool {
+				w := f.GetWorkload()
+				active := current[workloadKey{w.GetEnvironment(), w.GetTeam(), w.GetName()}]
+				return active.GetImage() != nil && f.GetImage() != nil &&
+					active.GetImage().GetName() == f.GetImage().GetName() &&
+					active.GetImage().GetDigest() == f.GetImage().GetDigest()
+			})
+		if err != nil {
+			return nil, err
+		}
 	}
 	grouped := proto.Clone(f).(*protoapi.FindingFilter)
 	grouped.Workload = ""

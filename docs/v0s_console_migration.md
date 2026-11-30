@@ -369,6 +369,34 @@ query GlobalVulnerabilityPage($first: Int, $after: Cursor, $last: Int, $before: 
 }
 ```
 
+### CVE-only request cost
+
+The global query above does not fetch a findings page (`ListFindings`). Adding
+`summary` uses `GetSummary` independently and still does not fetch findings.
+Selecting parent `nodes`, `edges`, `pageInfo` or `facets` keeps the existing
+findings-page loading. In particular, package-type facets need the
+`PackageTypeCounts` from `ListFindings`; they are not replaced with empty facets.
+Aliases, fragments and `@skip`/`@include` follow the effective field selection.
+Scoped findings fields retain their existing loading behavior.
+
+Authorization, current workload/image selection and parent argument/cursor
+validation still run even when the findings page is unused. The nested CVE
+connection retains its own cursor, bidirectional pagination and exact filtered
+total. This optimization requires only an API rollout, with no Console, GraphQL
+or v0s server change and no additional cursor restart.
+
+To measure without tracing, use the same global GraphiQL query, variables and
+page traversal before and after deployment, first without and then with
+`summary`. Record client latency and Grafana counter deltas for
+`ListFindings` and `ListVulnerabilities` over a bounded measurement window:
+compare RPC counts and cumulative duration, not just duration per RPC.
+These requests should contribute zero `ListFindings` calls after rollout;
+`ListVulnerabilities` remains necessary. A mixed query selecting findings/facets
+should still contribute findings calls. Counters aggregate all traffic, so use
+a quiet window and record background traffic; the deltas cannot attribute
+individual calls to GraphiQL. Do not promise a fixed latency reduction or treat
+this as an optimization of `ListVulnerabilities` or workload inventory lookups.
+
 Console can use `endCursor` for Next and `startCursor` for Previous with the same
 filter and order:
 
