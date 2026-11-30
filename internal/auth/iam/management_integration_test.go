@@ -32,8 +32,8 @@ func TestGrantAdministrationScope(t *testing.T) {
 	}
 	if _, err := iam.GrantBinding(ctx, tenantAdmin, iam.GrantBindingInput{
 		Principal: tenantAdmin, RoleID: iam.RoleIDTeamOwner, ScopeType: iam.ScopeTeam, TeamSlug: &payments,
-	}); !errors.Is(err, iam.ErrDelegationDenied) {
-		t.Errorf("tenant administrator appointing themselves as Team owner: got %v, want ErrDelegationDenied", err)
+	}); !errors.Is(err, iam.ErrGrantManagementDenied) {
+		t.Errorf("tenant administrator appointing themselves as Team owner: got %v, want ErrGrantManagementDenied", err)
 	}
 	ownerBinding, err := iam.GrantBinding(ctx, tenantAdmin, iam.GrantBindingInput{
 		Principal: teamOwner, RoleID: iam.RoleIDTeamOwner, ScopeType: iam.ScopeTeam, TeamSlug: &payments,
@@ -51,8 +51,8 @@ func TestGrantAdministrationScope(t *testing.T) {
 	managerGrant := iam.GrantBindingInput{
 		Principal: teamManager, RoleID: iam.RoleIDGrantAdmin, ScopeType: iam.ScopeTeam, TeamSlug: &payments,
 	}
-	if _, err := iam.GrantBinding(ctx, tenantAdmin, managerGrant); !errors.Is(err, iam.ErrDelegationDenied) {
-		t.Errorf("appointing team Grant administrator without a direct team root: got %v, want ErrDelegationDenied", err)
+	if _, err := iam.GrantBinding(ctx, tenantAdmin, managerGrant); !errors.Is(err, iam.ErrGrantManagementDenied) {
+		t.Errorf("appointing team Grant administrator without a direct team root: got %v, want ErrGrantManagementDenied", err)
 	}
 	invalidManager := managerGrant
 	invalidManager.ConditionCEL = new(`resource.environment == "dev"`)
@@ -106,22 +106,22 @@ func TestGrantAdministrationScope(t *testing.T) {
 		}, nil},
 		{"tenant Grant administrator cannot grant team-only access", tenantManager, iam.GrantBindingInput{
 			RoleID: sensitiveRole.ID, ScopeType: iam.ScopeTeam, TeamSlug: &payments,
-		}, iam.ErrDelegationDenied},
+		}, iam.ErrGrantManagementDenied},
 		{"team admin grants team-only access", teamManager, iam.GrantBindingInput{
 			RoleID: sensitiveRole.ID, ScopeType: iam.ScopeTeam, TeamSlug: &payments,
 		}, nil},
 		{"team admin cannot grant tenant access", teamManager, iam.GrantBindingInput{
 			RoleID: iam.RoleIDApplicationWriter, ScopeType: iam.ScopeTenant,
-		}, iam.ErrDelegationDenied},
+		}, iam.ErrGrantManagementDenied},
 		{"team admin cannot grant access to another team", teamManager, iam.GrantBindingInput{
 			RoleID: iam.RoleIDApplicationWriter, ScopeType: iam.ScopeTeam, TeamSlug: &billing,
-		}, iam.ErrDelegationDenied},
+		}, iam.ErrGrantManagementDenied},
 		{"team admin cannot appoint another grant admin", teamManager, iam.GrantBindingInput{
 			RoleID: iam.RoleIDGrantAdmin, ScopeType: iam.ScopeTeam, TeamSlug: &payments,
-		}, iam.ErrDelegationDenied},
+		}, iam.ErrGrantManagementDenied},
 		{"tenant Grant administrator cannot appoint a team owner", tenantManager, iam.GrantBindingInput{
 			RoleID: iam.RoleIDTeamOwner, ScopeType: iam.ScopeTeam, TeamSlug: &payments,
-		}, iam.ErrDelegationDenied},
+		}, iam.ErrGrantManagementDenied},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			tt.grant.Principal = recipient
@@ -131,8 +131,8 @@ func TestGrantAdministrationScope(t *testing.T) {
 		})
 	}
 
-	if _, err := iam.RevokeBinding(ctx, teamManager, iam.RevokeBindingInput{BindingID: ownerBinding.ID}); !errors.Is(err, iam.ErrDelegationDenied) {
-		t.Errorf("team Grant administrator revoking the Team owner: got %v, want ErrDelegationDenied", err)
+	if _, err := iam.RevokeBinding(ctx, teamManager, iam.RevokeBindingInput{BindingID: ownerBinding.ID}); !errors.Is(err, iam.ErrGrantManagementDenied) {
+		t.Errorf("team Grant administrator revoking the Team owner: got %v, want ErrGrantManagementDenied", err)
 	}
 }
 
@@ -176,8 +176,8 @@ func TestGrantRenewalAndDurability(t *testing.T) {
 	grant := iam.GrantBindingInput{
 		Principal: writer, RoleID: role.ID, ScopeType: iam.ScopeTeam, TeamSlug: &payments, ConditionCEL: &dev,
 	}
-	if _, err := iam.GrantBinding(ctx, manager, grant); !errors.Is(err, iam.ErrDelegationDenied) {
-		t.Errorf("permanent grant from expiring administrator: got %v, want ErrDelegationDenied", err)
+	if _, err := iam.GrantBinding(ctx, manager, grant); !errors.Is(err, iam.ErrGrantManagementDenied) {
+		t.Errorf("permanent grant from expiring administrator: got %v, want ErrGrantManagementDenied", err)
 	}
 	grant.ExpiresAt = &deadline
 	writerBinding, err := iam.GrantBinding(ctx, manager, grant)
@@ -197,8 +197,8 @@ func TestGrantRenewalAndDurability(t *testing.T) {
 		t.Errorf("permission added to the role without renewal: got %v, want ErrPermissionDenied", err)
 	}
 	renew := iam.RenewBindingInput{BindingID: writerBinding.ID, ConditionCEL: &dev, ExpiresAt: &later}
-	if _, err := iam.RenewBinding(ctx, manager, renew); !errors.Is(err, iam.ErrDelegationDenied) {
-		t.Errorf("renewal beyond the administrator's deadline: got %v, want ErrDelegationDenied", err)
+	if _, err := iam.RenewBinding(ctx, manager, renew); !errors.Is(err, iam.ErrGrantManagementDenied) {
+		t.Errorf("renewal beyond the administrator's deadline: got %v, want ErrGrantManagementDenied", err)
 	}
 	renew.ExpiresAt = &deadline
 	if _, err := iam.RenewBinding(ctx, manager, renew); err != nil {
@@ -207,14 +207,14 @@ func TestGrantRenewalAndDurability(t *testing.T) {
 
 	expiredCtx := iam.NewContext(baseCtx, pool, iam.WithClock(func() time.Time { return deadline }))
 	grant.ExpiresAt = &later
-	if _, err := iam.GrantBinding(expiredCtx, manager, grant); !errors.Is(err, iam.ErrDelegationDenied) {
-		t.Errorf("issuing a grant exactly at administrator expiry: got %v, want ErrDelegationDenied", err)
+	if _, err := iam.GrantBinding(expiredCtx, manager, grant); !errors.Is(err, iam.ErrGrantManagementDenied) {
+		t.Errorf("issuing a grant exactly at administrator expiry: got %v, want ErrGrantManagementDenied", err)
 	}
 	if _, err := iam.RevokeBinding(ctx, owner, iam.RevokeBindingInput{BindingID: managerBinding.ID, Reason: "manager rotated off the project"}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := iam.RenewBinding(ctx, manager, renew); !errors.Is(err, iam.ErrDelegationDenied) {
-		t.Errorf("renewal by a revoked administrator: got %v, want ErrDelegationDenied", err)
+	if _, err := iam.RenewBinding(ctx, manager, renew); !errors.Is(err, iam.ErrGrantManagementDenied) {
+		t.Errorf("renewal by a revoked administrator: got %v, want ErrGrantManagementDenied", err)
 	}
 	if _, err := pool.Exec(ctx, `DELETE FROM users WHERE id = $1`, manager.UserID); err != nil {
 		t.Fatal(err)
