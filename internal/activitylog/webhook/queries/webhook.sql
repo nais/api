@@ -35,6 +35,17 @@ SET
 		sqlc.narg(source_team_slugs)::slug[],
 		source_team_slugs
 	),
+	-- Clear legacy timestamps on enabled subscriptions, including when manually disabling one.
+	disabled_at = CASE
+		WHEN enabled
+		OR sqlc.narg(enabled)::BOOLEAN THEN NULL
+		ELSE disabled_at
+	END,
+	consecutive_failures = CASE
+		WHEN NOT enabled
+		AND sqlc.narg(enabled)::BOOLEAN THEN 0
+		ELSE consecutive_failures
+	END,
 	enabled = COALESCE(sqlc.narg(enabled), enabled)
 WHERE
 	id = @id
@@ -147,7 +158,7 @@ ORDER BY
 ;
 
 -- name: RecordDeliveryResult :one
--- Serialize result bookkeeping for each subscription and report an auto-disable transition only once.
+-- Serialize result bookkeeping for each subscription and log each auto-disable transition atomically.
 WITH
 	previous AS (
 		SELECT
@@ -158,34 +169,67 @@ WITH
 		WHERE
 			webhook_subscriptions.id = @id
 		FOR UPDATE
+	),
+	recorded AS (
+		UPDATE webhook_subscriptions AS subscription
+		SET
+			consecutive_failures = CASE
+				WHEN @success::BOOLEAN THEN 0
+				ELSE subscription.consecutive_failures + 1
+			END,
+			enabled = CASE
+				WHEN NOT @success::BOOLEAN
+				AND subscription.consecutive_failures + 1 >= @disable_threshold::INT THEN FALSE
+				ELSE subscription.enabled
+			END,
+			disabled_at = CASE
+				WHEN previous.enabled
+				AND NOT @success::BOOLEAN
+				AND subscription.consecutive_failures + 1 >= @disable_threshold::INT THEN NOW()
+				ELSE subscription.disabled_at
+			END
+		FROM
+			previous
+		WHERE
+			subscription.id = previous.id
+		RETURNING
+			subscription.id,
+			subscription.name,
+			subscription.team_slug,
+			(
+				previous.enabled
+				AND NOT subscription.enabled
+			)::BOOLEAN AS auto_disabled
+	),
+	logged AS (
+		INSERT INTO
+			activity_log_entries (
+				actor,
+				action,
+				resource_type,
+				resource_name,
+				team_slug,
+				data
+			)
+		SELECT
+			'system',
+			'AUTO_DISABLED',
+			'WEBHOOK',
+			recorded.id::TEXT,
+			recorded.team_slug::TEXT,
+			CONVERT_TO(
+				JSONB_BUILD_OBJECT('name', recorded.name)::TEXT,
+				'UTF8'
+			)
+		FROM
+			recorded
+		WHERE
+			recorded.auto_disabled
 	)
-UPDATE webhook_subscriptions AS subscription
-SET
-	consecutive_failures = CASE
-		WHEN @success::BOOLEAN THEN 0
-		ELSE subscription.consecutive_failures + 1
-	END,
-	enabled = CASE
-		WHEN NOT @success::BOOLEAN
-		AND subscription.consecutive_failures + 1 >= @disable_threshold::INT THEN FALSE
-		ELSE subscription.enabled
-	END,
-	disabled_at = CASE
-		WHEN previous.enabled
-		AND NOT @success::BOOLEAN
-		AND subscription.consecutive_failures + 1 >= @disable_threshold::INT THEN NOW()
-		ELSE subscription.disabled_at
-	END
+SELECT
+	recorded.auto_disabled
 FROM
-	previous
-WHERE
-	subscription.id = previous.id
-RETURNING
-	COALESCE(
-		previous.enabled
-		AND NOT subscription.enabled,
-		FALSE
-	)::BOOLEAN AS auto_disabled
+	recorded
 ;
 
 -- name: CreateDelivery :one

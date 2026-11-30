@@ -27,10 +27,10 @@ type WebhookSubscription implements Node {
 	"Whether the webhook is currently enabled."
 	enabled: Boolean!
 
-	"Number of consecutive delivery failures. Resets to 0 on a successful delivery."
+	"Number of consecutive delivery failures. Resets to 0 on a successful delivery or when the webhook is re-enabled."
 	consecutiveFailures: Int!
 
-	"When the webhook was automatically disabled due to repeated failures. Null if not auto-disabled."
+	"When the webhook was automatically disabled due to repeated failures. Null if enabled or manually disabled."
 	disabledAt: Time
 
 	"When the webhook was created."
@@ -370,6 +370,9 @@ extend enum ActivityLogActivityType {
 
 	"A webhook subscription was deleted."
 	WEBHOOK_DELETED
+
+	"A webhook subscription was automatically disabled after repeated delivery failures."
+	WEBHOOK_AUTO_DISABLED
 }
 
 "An activity log entry for creating a webhook subscription."
@@ -466,5 +469,29 @@ type WebhookDeletedActivityLogEntry implements ActivityLogEntry & Node {
 	"The environment associated with the activity, if any."
 	environmentName: String
 	"The webhook name captured when it was deleted."
+	data: WebhookActivityLogEntryData!
+}
+
+"An activity log entry for automatically disabling a webhook subscription after repeated delivery failures."
+type WebhookAutoDisabledActivityLogEntry implements ActivityLogEntry & Node {
+	"The ID of the entry."
+	id: ID!
+	"The system identity that disabled the webhook."
+	actor: String!
+	"GitHub Actions identity claims captured when the action was authenticated by a repository."
+	gitHubActorClaims: GitHubActorClaims
+	"When the entry was created."
+	createdAt: Time!
+	"A summary of the activity."
+	message: String!
+	"The type of resource affected."
+	resourceType: ActivityLogEntryResourceType!
+	"The unique identifier of the webhook subscription."
+	resourceName: String!
+	"The owning team. Null for a global webhook."
+	teamSlug: Slug
+	"The environment associated with the activity, if any."
+	environmentName: String
+	"The webhook name captured when it was automatically disabled."
 	data: WebhookActivityLogEntryData!
 }

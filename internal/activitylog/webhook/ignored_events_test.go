@@ -33,6 +33,7 @@ func TestIgnoredEventTypes(t *testing.T) {
 		{"UNLEASH_INSTANCE_CREATED", "UNLEASH", "CREATED"},
 		{"UNLEASH_INSTANCE_UPDATED", "UNLEASH", "UPDATED"},
 		{"UNLEASH_INSTANCE_DELETED", "UNLEASH", "DELETED"},
+		{"WEBHOOK_AUTO_DISABLED", "WEBHOOK", "AUTO_DISABLED"},
 	} {
 		t.Run(string(tt.activityType)+"/"+tt.resourceType, func(t *testing.T) {
 			if !activitylog.IsIgnoredForWebhook(tt.activityType) {

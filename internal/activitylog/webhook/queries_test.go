@@ -15,6 +15,30 @@ import (
 	"github.com/nais/api/internal/slug"
 )
 
+func TestWebhookDisabledAt(t *testing.T) {
+	disabledAt := time.Date(2026, 11, 17, 15, 0, 0, 0, time.UTC)
+	for _, tt := range []struct {
+		name    string
+		enabled bool
+		stored  bool
+		want    *time.Time
+	}{
+		{name: "auto-disabled", stored: true, want: &disabledAt},
+		{name: "manually disabled"},
+		{name: "enabled with legacy timestamp", enabled: true, stored: true},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			got := toGraphSubscription(&webhooksql.WebhookSubscription{
+				Enabled:    tt.enabled,
+				DisabledAt: pgtype.Timestamptz{Time: disabledAt, Valid: tt.stored},
+			})
+			if diff := cmp.Diff(tt.want, got.DisabledAt); diff != "" {
+				t.Errorf("unexpected disabledAt (-want +got):\n%s", diff)
+			}
+		})
+	}
+}
+
 func TestDeliveryBodyText(t *testing.T) {
 	for _, tt := range []struct {
 		name     string

@@ -42,7 +42,7 @@ type Querier interface {
 	// Prunes outbox events whose deliveries have all reached a terminal state (a delete
 	// cascades to webhook_event_deliveries, so pending and processing rows must be excluded).
 	PruneOldOutboxEvents(ctx context.Context, before pgtype.Timestamptz) error
-	// Serialize result bookkeeping for each subscription and report an auto-disable transition only once.
+	// Serialize result bookkeeping for each subscription and log each auto-disable transition atomically.
 	RecordDeliveryResult(ctx context.Context, arg RecordDeliveryResultParams) (bool, error)
 	RequeueDelivery(ctx context.Context, arg RequeueDeliveryParams) error
 	ReserveTestDelivery(ctx context.Context, id uuid.UUID) (*WebhookSubscription, error)

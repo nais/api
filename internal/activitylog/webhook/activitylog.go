@@ -8,7 +8,10 @@ import (
 	"github.com/nais/api/internal/activitylog"
 )
 
-const ActivityLogEntryResourceTypeWebhook activitylog.ActivityLogEntryResourceType = "WEBHOOK"
+const (
+	ActivityLogEntryResourceTypeWebhook activitylog.ActivityLogEntryResourceType = "WEBHOOK"
+	activityLogEntryActionAutoDisabled  activitylog.ActivityLogEntryAction       = "AUTO_DISABLED"
+)
 
 func init() {
 	activitylog.RegisterTransformer(ActivityLogEntryResourceTypeWebhook, func(entry activitylog.GenericActivityLogEntry) (activitylog.ActivityLogEntry, error) {
@@ -40,6 +43,15 @@ func init() {
 				GenericActivityLogEntry: entry.WithMessage(fmt.Sprintf("Deleted webhook %q", data.Name)),
 				Data:                    data,
 			}, nil
+		case activityLogEntryActionAutoDisabled:
+			data, err := activitylog.UnmarshalData[WebhookActivityLogEntryData](entry)
+			if err != nil {
+				return nil, err
+			}
+			return WebhookAutoDisabledActivityLogEntry{
+				GenericActivityLogEntry: entry.WithMessage(fmt.Sprintf("Automatically disabled webhook %q after repeated delivery failures", data.Name)),
+				Data:                    data,
+			}, nil
 		default:
 			return nil, fmt.Errorf("unsupported webhook activity log entry action: %q", entry.Action)
 		}
@@ -62,6 +74,14 @@ func init() {
 		activitylog.ActivityLogEntryActionDeleted,
 		ActivityLogEntryResourceTypeWebhook,
 		"Triggered when a webhook subscription is deleted.",
+	)
+	// Keep disablement in the activity log without generating more webhook deliveries.
+	activitylog.RegisterActivityType(
+		"WEBHOOK_AUTO_DISABLED",
+		activityLogEntryActionAutoDisabled,
+		ActivityLogEntryResourceTypeWebhook,
+		"Triggered when a webhook subscription is automatically disabled after repeated delivery failures.",
+		activitylog.IgnoreWebhook(),
 	)
 }
 
@@ -91,6 +111,11 @@ type WebhookUpdatedActivityLogEntryDataUpdatedField struct {
 }
 
 type WebhookDeletedActivityLogEntry struct {
+	activitylog.GenericActivityLogEntry
+	Data *WebhookActivityLogEntryData `json:"data"`
+}
+
+type WebhookAutoDisabledActivityLogEntry struct {
 	activitylog.GenericActivityLogEntry
 	Data *WebhookActivityLogEntryData `json:"data"`
 }

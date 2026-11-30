@@ -133,12 +133,15 @@ func TestDispatcherIntegration(t *testing.T) {
 		}
 	})
 
-	t.Run("concurrent delivery results disable once and success does not reenable", func(t *testing.T) {
+	t.Run("concurrent delivery results disable and log once", func(t *testing.T) {
 		pool := getConnection(ctx, t, container, dsn, log)
 		q := webhooksql.New(pool)
+		owner := slug.Slug("team-owner")
+		createTeam(ctx, t, pool, owner.String())
 		sub, err := q.CreateSubscription(ctx, webhooksql.CreateSubscriptionParams{
-			Name: "Test webhook",
-			Url:  "https://subscriber.example.test", Secret: "test-secret",
+			Name:     "Test webhook",
+			TeamSlug: &owner,
+			Url:      "https://subscriber.example.test", Secret: "test-secret",
 			AllEvents: true,
 		})
 		if err != nil {
@@ -204,6 +207,24 @@ func TestDispatcherIntegration(t *testing.T) {
 		if afterSuccess.Enabled || afterSuccess.ConsecutiveFailures != 0 ||
 			!afterSuccess.DisabledAt.Time.Equal(disabled.DisabledAt.Time) {
 			t.Fatalf("success should reset failures but preserve disabled state: %+v", afterSuccess)
+		}
+
+		conn, err := activitylog.ListForResourceAndTeam(activitylog.NewLoaderContext(ctx, pool),
+			ActivityLogEntryResourceTypeWebhook, &owner, sub.ID.String(), nil,
+			&activitylog.ActivityLogFilter{ActivityTypes: []activitylog.ActivityLogActivityType{"WEBHOOK_AUTO_DISABLED"}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		nodes := conn.Nodes()
+		if len(nodes) != 1 {
+			t.Fatalf("got %d auto-disable activity entries, want 1", len(nodes))
+		}
+		entry, ok := nodes[0].(WebhookAutoDisabledActivityLogEntry)
+		if !ok {
+			t.Fatalf("got activity entry type %T, want WebhookAutoDisabledActivityLogEntry", nodes[0])
+		}
+		if entry.Actor != "system" || entry.Data.Name != sub.Name || !entry.CreatedAt.Equal(disabled.DisabledAt.Time) {
+			t.Errorf("unexpected auto-disable activity: actor=%q name=%q createdAt=%v", entry.Actor, entry.Data.Name, entry.CreatedAt)
 		}
 	})
 
@@ -654,6 +675,27 @@ func TestDispatcherIntegration(t *testing.T) {
 		}
 		if !updatedSub.DisabledAt.Valid {
 			t.Error("expected DisabledAt to be set")
+		}
+
+		edited, err := q.UpdateSubscription(ctx, webhooksql.UpdateSubscriptionParams{ID: sub.ID, Name: new("Renamed webhook")})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if edited.Enabled || !edited.DisabledAt.Valid || !edited.DisabledAt.Time.Equal(updatedSub.DisabledAt.Time) || edited.ConsecutiveFailures != disableThreshold {
+			t.Fatal("editing an auto-disabled webhook should not change its health")
+		}
+
+		reenabled, err := q.UpdateSubscription(ctx, webhooksql.UpdateSubscriptionParams{ID: sub.ID, Enabled: new(true)})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !reenabled.Enabled || reenabled.DisabledAt.Valid || reenabled.ConsecutiveFailures != 0 {
+			t.Fatal("re-enabling should clear the disable timestamp and reset the failure count")
+		}
+
+		transitioned, err := q.RecordDeliveryResult(ctx, webhooksql.RecordDeliveryResultParams{ID: sub.ID, DisableThreshold: disableThreshold})
+		if err != nil || transitioned {
+			t.Fatalf("first failure after re-enabling: autoDisabled=%v, error=%v", transitioned, err)
 		}
 	})
 
