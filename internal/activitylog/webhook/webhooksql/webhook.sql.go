@@ -998,47 +998,80 @@ WITH
 		FROM
 			webhook_subscriptions
 		WHERE
-			webhook_subscriptions.id = $3
+			webhook_subscriptions.id = $1
 		FOR UPDATE
+	),
+	recorded AS (
+		UPDATE webhook_subscriptions AS subscription
+		SET
+			consecutive_failures = CASE
+				WHEN $2::BOOLEAN THEN 0
+				ELSE subscription.consecutive_failures + 1
+			END,
+			enabled = CASE
+				WHEN NOT $2::BOOLEAN
+				AND subscription.consecutive_failures + 1 >= $3::INT THEN FALSE
+				ELSE subscription.enabled
+			END,
+			disabled_at = CASE
+				WHEN previous.enabled
+				AND NOT $2::BOOLEAN
+				AND subscription.consecutive_failures + 1 >= $3::INT THEN NOW()
+				ELSE subscription.disabled_at
+			END
+		FROM
+			previous
+		WHERE
+			subscription.id = previous.id
+		RETURNING
+			subscription.id,
+			subscription.name,
+			subscription.team_slug,
+			(
+				previous.enabled
+				AND NOT subscription.enabled
+			)::BOOLEAN AS auto_disabled
+	),
+	logged AS (
+		INSERT INTO
+			activity_log_entries (
+				actor,
+				action,
+				resource_type,
+				resource_name,
+				team_slug,
+				data
+			)
+		SELECT
+			'system',
+			'AUTO_DISABLED',
+			'WEBHOOK',
+			recorded.id::TEXT,
+			recorded.team_slug::TEXT,
+			CONVERT_TO(
+				JSONB_BUILD_OBJECT('name', recorded.name)::TEXT,
+				'UTF8'
+			)
+		FROM
+			recorded
+		WHERE
+			recorded.auto_disabled
 	)
-UPDATE webhook_subscriptions AS subscription
-SET
-	consecutive_failures = CASE
-		WHEN $1::BOOLEAN THEN 0
-		ELSE subscription.consecutive_failures + 1
-	END,
-	enabled = CASE
-		WHEN NOT $1::BOOLEAN
-		AND subscription.consecutive_failures + 1 >= $2::INT THEN FALSE
-		ELSE subscription.enabled
-	END,
-	disabled_at = CASE
-		WHEN previous.enabled
-		AND NOT $1::BOOLEAN
-		AND subscription.consecutive_failures + 1 >= $2::INT THEN NOW()
-		ELSE subscription.disabled_at
-	END
+SELECT
+	recorded.auto_disabled
 FROM
-	previous
-WHERE
-	subscription.id = previous.id
-RETURNING
-	COALESCE(
-		previous.enabled
-		AND NOT subscription.enabled,
-		FALSE
-	)::BOOLEAN AS auto_disabled
+	recorded
 `
 
 type RecordDeliveryResultParams struct {
+	ID               uuid.UUID
 	Success          bool
 	DisableThreshold int32
-	ID               uuid.UUID
 }
 
-// Serialize result bookkeeping for each subscription and report an auto-disable transition only once.
+// Serialize result bookkeeping for each subscription and log each auto-disable transition atomically.
 func (q *Queries) RecordDeliveryResult(ctx context.Context, arg RecordDeliveryResultParams) (bool, error) {
-	row := q.db.QueryRow(ctx, recordDeliveryResult, arg.Success, arg.DisableThreshold, arg.ID)
+	row := q.db.QueryRow(ctx, recordDeliveryResult, arg.ID, arg.Success, arg.DisableThreshold)
 	var auto_disabled bool
 	err := row.Scan(&auto_disabled)
 	return auto_disabled, err
@@ -1138,6 +1171,17 @@ SET
 		$6::slug[],
 		source_team_slugs
 	),
+	-- Clear legacy timestamps on enabled subscriptions, including when manually disabling one.
+	disabled_at = CASE
+		WHEN enabled
+		OR $7::BOOLEAN THEN NULL
+		ELSE disabled_at
+	END,
+	consecutive_failures = CASE
+		WHEN NOT enabled
+		AND $7::BOOLEAN THEN 0
+		ELSE consecutive_failures
+	END,
 	enabled = COALESCE($7, enabled)
 WHERE
 	id = $8

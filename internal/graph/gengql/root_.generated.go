@@ -4292,6 +4292,19 @@ type ComplexityRoot struct {
 		Name func(childComplexity int) int
 	}
 
+	WebhookAutoDisabledActivityLogEntry struct {
+		Actor             func(childComplexity int) int
+		CreatedAt         func(childComplexity int) int
+		Data              func(childComplexity int) int
+		EnvironmentName   func(childComplexity int) int
+		GitHubActorClaims func(childComplexity int) int
+		ID                func(childComplexity int) int
+		Message           func(childComplexity int) int
+		ResourceName      func(childComplexity int) int
+		ResourceType      func(childComplexity int) int
+		TeamSlug          func(childComplexity int) int
+	}
+
 	WebhookCreatedActivityLogEntry struct {
 		Actor             func(childComplexity int) int
 		CreatedAt         func(childComplexity int) int
@@ -23131,6 +23144,76 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 
 		return e.ComplexityRoot.WebhookActivityLogEntryData.Name(childComplexity), true
 
+	case "WebhookAutoDisabledActivityLogEntry.actor":
+		if e.ComplexityRoot.WebhookAutoDisabledActivityLogEntry.Actor == nil {
+			break
+		}
+
+		return e.ComplexityRoot.WebhookAutoDisabledActivityLogEntry.Actor(childComplexity), true
+
+	case "WebhookAutoDisabledActivityLogEntry.createdAt":
+		if e.ComplexityRoot.WebhookAutoDisabledActivityLogEntry.CreatedAt == nil {
+			break
+		}
+
+		return e.ComplexityRoot.WebhookAutoDisabledActivityLogEntry.CreatedAt(childComplexity), true
+
+	case "WebhookAutoDisabledActivityLogEntry.data":
+		if e.ComplexityRoot.WebhookAutoDisabledActivityLogEntry.Data == nil {
+			break
+		}
+
+		return e.ComplexityRoot.WebhookAutoDisabledActivityLogEntry.Data(childComplexity), true
+
+	case "WebhookAutoDisabledActivityLogEntry.environmentName":
+		if e.ComplexityRoot.WebhookAutoDisabledActivityLogEntry.EnvironmentName == nil {
+			break
+		}
+
+		return e.ComplexityRoot.WebhookAutoDisabledActivityLogEntry.EnvironmentName(childComplexity), true
+
+	case "WebhookAutoDisabledActivityLogEntry.gitHubActorClaims":
+		if e.ComplexityRoot.WebhookAutoDisabledActivityLogEntry.GitHubActorClaims == nil {
+			break
+		}
+
+		return e.ComplexityRoot.WebhookAutoDisabledActivityLogEntry.GitHubActorClaims(childComplexity), true
+
+	case "WebhookAutoDisabledActivityLogEntry.id":
+		if e.ComplexityRoot.WebhookAutoDisabledActivityLogEntry.ID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.WebhookAutoDisabledActivityLogEntry.ID(childComplexity), true
+
+	case "WebhookAutoDisabledActivityLogEntry.message":
+		if e.ComplexityRoot.WebhookAutoDisabledActivityLogEntry.Message == nil {
+			break
+		}
+
+		return e.ComplexityRoot.WebhookAutoDisabledActivityLogEntry.Message(childComplexity), true
+
+	case "WebhookAutoDisabledActivityLogEntry.resourceName":
+		if e.ComplexityRoot.WebhookAutoDisabledActivityLogEntry.ResourceName == nil {
+			break
+		}
+
+		return e.ComplexityRoot.WebhookAutoDisabledActivityLogEntry.ResourceName(childComplexity), true
+
+	case "WebhookAutoDisabledActivityLogEntry.resourceType":
+		if e.ComplexityRoot.WebhookAutoDisabledActivityLogEntry.ResourceType == nil {
+			break
+		}
+
+		return e.ComplexityRoot.WebhookAutoDisabledActivityLogEntry.ResourceType(childComplexity), true
+
+	case "WebhookAutoDisabledActivityLogEntry.teamSlug":
+		if e.ComplexityRoot.WebhookAutoDisabledActivityLogEntry.TeamSlug == nil {
+			break
+		}
+
+		return e.ComplexityRoot.WebhookAutoDisabledActivityLogEntry.TeamSlug(childComplexity), true
+
 	case "WebhookCreatedActivityLogEntry.actor":
 		if e.ComplexityRoot.WebhookCreatedActivityLogEntry.Actor == nil {
 			break
@@ -40222,10 +40305,10 @@ type WebhookSubscription implements Node {
 	"Whether the webhook is currently enabled."
 	enabled: Boolean!
 
-	"Number of consecutive delivery failures. Resets to 0 on a successful delivery."
+	"Number of consecutive delivery failures. Resets to 0 on a successful delivery or when the webhook is re-enabled."
 	consecutiveFailures: Int!
 
-	"When the webhook was automatically disabled due to repeated failures. Null if not auto-disabled."
+	"When the webhook was automatically disabled due to repeated failures. Null if enabled or manually disabled."
 	disabledAt: Time
 
 	"When the webhook was created."
@@ -40565,6 +40648,9 @@ extend enum ActivityLogActivityType {
 
 	"A webhook subscription was deleted."
 	WEBHOOK_DELETED
+
+	"A webhook subscription was automatically disabled after repeated delivery failures."
+	WEBHOOK_AUTO_DISABLED
 }
 
 "An activity log entry for creating a webhook subscription."
@@ -40661,6 +40747,30 @@ type WebhookDeletedActivityLogEntry implements ActivityLogEntry & Node {
 	"The environment associated with the activity, if any."
 	environmentName: String
 	"The webhook name captured when it was deleted."
+	data: WebhookActivityLogEntryData!
+}
+
+"An activity log entry for automatically disabling a webhook subscription after repeated delivery failures."
+type WebhookAutoDisabledActivityLogEntry implements ActivityLogEntry & Node {
+	"The ID of the entry."
+	id: ID!
+	"The system identity that disabled the webhook."
+	actor: String!
+	"GitHub Actions identity claims captured when the action was authenticated by a repository."
+	gitHubActorClaims: GitHubActorClaims
+	"When the entry was created."
+	createdAt: Time!
+	"A summary of the activity."
+	message: String!
+	"The type of resource affected."
+	resourceType: ActivityLogEntryResourceType!
+	"The unique identifier of the webhook subscription."
+	resourceName: String!
+	"The owning team. Null for a global webhook."
+	teamSlug: Slug
+	"The environment associated with the activity, if any."
+	environmentName: String
+	"The webhook name captured when it was automatically disabled."
 	data: WebhookActivityLogEntryData!
 }
 `, BuiltIn: false},

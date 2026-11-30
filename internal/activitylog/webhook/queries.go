@@ -381,7 +381,8 @@ func ListDeliveries(ctx context.Context, subscriptionID uuid.UUID, page *paginat
 
 func toGraphSubscription(row *webhooksql.WebhookSubscription) *WebhookSubscription {
 	var disabledAt *time.Time
-	if row.DisabledAt.Valid {
+	// Older rows can still carry a disable timestamp after being re-enabled.
+	if !row.Enabled && row.DisabledAt.Valid {
 		disabledAt = &row.DisabledAt.Time
 	}
 

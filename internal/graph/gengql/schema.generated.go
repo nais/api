@@ -7359,6 +7359,13 @@ func (ec *executionContext) _Node(ctx context.Context, sel ast.SelectionSet, obj
 			return graphql.Null
 		}
 		return ec._WebhookCreatedActivityLogEntry(ctx, sel, obj)
+	case webhook.WebhookAutoDisabledActivityLogEntry:
+		return ec._WebhookAutoDisabledActivityLogEntry(ctx, sel, &obj)
+	case *webhook.WebhookAutoDisabledActivityLogEntry:
+		if obj == nil {
+			return graphql.Null
+		}
+		return ec._WebhookAutoDisabledActivityLogEntry(ctx, sel, obj)
 	case issue.VulnerableImageIssue:
 		return ec._VulnerableImageIssue(ctx, sel, &obj)
 	case *issue.VulnerableImageIssue:

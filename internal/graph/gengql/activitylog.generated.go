@@ -583,6 +583,13 @@ func (ec *executionContext) _ActivityLogEntry(ctx context.Context, sel ast.Selec
 			return graphql.Null
 		}
 		return ec._WebhookCreatedActivityLogEntry(ctx, sel, obj)
+	case webhook.WebhookAutoDisabledActivityLogEntry:
+		return ec._WebhookAutoDisabledActivityLogEntry(ctx, sel, &obj)
+	case *webhook.WebhookAutoDisabledActivityLogEntry:
+		if obj == nil {
+			return graphql.Null
+		}
+		return ec._WebhookAutoDisabledActivityLogEntry(ctx, sel, obj)
 	case vulnerability.VulnerabilityUpdatedActivityLogEntry:
 		return ec._VulnerabilityUpdatedActivityLogEntry(ctx, sel, &obj)
 	case *vulnerability.VulnerabilityUpdatedActivityLogEntry:

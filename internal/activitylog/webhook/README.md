@@ -224,6 +224,9 @@ permission and is limited atomically in PostgreSQL to one test per subscription 
 
 After the initial attempt and 7 failed retries the delivery is marked `failed`. After 10 consecutive failures across
 any deliveries, the subscription is automatically disabled (`enabled = false`, `disabled_at` set).
+Each automatic disablement records a `WEBHOOK_AUTO_DISABLED` activity entry attributed to `system`.
+The entry is not delivered to webhooks. Re-enabling clears the disable timestamp and resets the
+failure counter, but leaves the activity entry in the history.
 Retries and the failure counter are both scoped per subscriber — one broken subscriber
 retrying (and eventually being auto-disabled) has no effect on other subscribers of the
 same events.
