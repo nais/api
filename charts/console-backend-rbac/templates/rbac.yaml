@@ -154,10 +154,17 @@ rules:
     resources:
       - postgresbindings
       - applications
+    verbs:
+      - get
+      - list
+  - apiGroups:
+      - "nais.io"
+    resources:
       - naisjobs
     verbs:
       - get
       - list
+      - update
   - apiGroups:
       - "nais.io"
     resources:
@@ -302,12 +309,20 @@ rules:
   - apiGroups:
       - "nais.io"
     resources:
-      - naisjobs
       - applications
     verbs:
       - get
       - list
       - watch
+  - apiGroups:
+      - "nais.io"
+    resources:
+      - naisjobs
+    verbs:
+      - get
+      - list
+      - watch
+      - update
   - apiGroups:
       - aiven.io
     resources:

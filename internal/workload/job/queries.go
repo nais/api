@@ -303,9 +303,9 @@ func Update(ctx context.Context, input UpdateJobInput) (*UpdateJobPayload, error
 		return nil, fmt.Errorf("converting naisjob to unstructured: %w", err)
 	}
 
-	client, err := w.ImpersonatedClient(ctx, input.EnvironmentName)
+	client, err := w.SystemAuthenticatedClient(ctx, input.EnvironmentName)
 	if err != nil {
-		return nil, fmt.Errorf("creating impersonated client: %w", err)
+		return nil, fmt.Errorf("creating job client: %w", err)
 	}
 
 	if _, err := client.Namespace(input.TeamSlug.String()).Update(ctx, &unstructured.Unstructured{Object: obj}, metav1.UpdateOptions{}); err != nil {
