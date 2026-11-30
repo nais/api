@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"time"
 
@@ -60,9 +61,7 @@ func EvaluateSnapshot(ctx context.Context, principal Principal, reqs []CheckRequ
 	for i := range predefined {
 		roles[predefined[i].ID] = &predefined[i]
 	}
-	for k, v := range snapshot.Roles {
-		roles[k] = v
-	}
+	maps.Copy(roles, snapshot.Roles)
 
 	snap := &loadedPolicySnapshot{
 		now:      snapshot.Now.UTC(),
