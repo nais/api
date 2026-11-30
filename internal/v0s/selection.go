@@ -27,6 +27,33 @@ func normalizedWorkloadMetadata(environments []string, labels []*model.LabelFilt
 	return environments, selectedLabels
 }
 
+func logicalWorkloadSelectionKey(ctx context.Context, scope Scope, filter *VulnerabilityWorkloadFilter) (string, error) {
+	if err := requireRead(ctx); err != nil {
+		return "", err
+	}
+	criteria := struct {
+		Authorization string
+		Scope         Scope
+		Teams         []slug.Slug
+		Environments  []string
+		Labels        []*model.LabelFilter
+	}{Authorization: "authenticated-global-read", Scope: scope}
+	var environments []string
+	var labels []*model.LabelFilter
+	if filter != nil {
+		criteria.Teams = slices.Clone(filter.TeamScope.Resolve(ctx))
+		environments, labels = filter.Environments, filter.Labels
+	}
+	slices.Sort(criteria.Teams)
+	criteria.Teams = slices.Compact(criteria.Teams)
+	criteria.Environments, criteria.Labels = normalizedWorkloadMetadata(environments, labels)
+	data, err := json.Marshal(criteria)
+	if err != nil {
+		return "", fmt.Errorf("encode logical vulnerability workload selection: %w", err)
+	}
+	return "v1." + selectionKey("logical-workload-selection", string(data)), nil
+}
+
 func workloadSelectionBinding(ctx context.Context, selected []workload.Workload, filter *VulnerabilityWorkloadFilter) (string, error) {
 	type identity struct {
 		Environment, Team, Name, Kind, Image string

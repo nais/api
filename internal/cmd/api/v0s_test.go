@@ -14,10 +14,11 @@ func TestV0sManagerLocalFallback(t *testing.T) {
 		endpoint    string
 		wantFake    bool
 		wantEnabled bool
+		liveEnabled bool
 	}{
 		{name: "local without v0s", fakeK8s: true, wantFake: true, wantEnabled: true},
-		{name: "explicit endpoint overrides local fake", fakeK8s: true, endpoint: "localhost:12345", wantEnabled: true},
-		{name: "production with endpoint", endpoint: "localhost:12345", wantEnabled: true},
+		{name: "explicit endpoint overrides local fake", fakeK8s: true, endpoint: "localhost:12345", wantEnabled: true, liveEnabled: true},
+		{name: "production with endpoint", endpoint: "localhost:12345", wantEnabled: true, liveEnabled: true},
 		{name: "production still requires endpoint"},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
@@ -42,6 +43,9 @@ func TestV0sManagerLocalFallback(t *testing.T) {
 			}
 			if !manager.SuppressionsEnabled {
 				t.Error("suppression configuration was not preserved")
+			}
+			if manager.LiveSelectionEnabled != tt.liveEnabled {
+				t.Errorf("live selection = %v, want %v", manager.LiveSelectionEnabled, tt.liveEnabled)
 			}
 		})
 	}

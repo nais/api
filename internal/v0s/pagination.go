@@ -11,6 +11,8 @@ import (
 	"github.com/nais/api/internal/graph/apierror"
 	"github.com/nais/api/internal/graph/pagination"
 	protoapi "github.com/nais/v0s/api/v0s/v1"
+	"github.com/package-url/packageurl-go"
+	"google.golang.org/protobuf/proto"
 )
 
 const maxPageSize = 200
@@ -34,7 +36,50 @@ func selectionKey(operation, filter string) string {
 	return base64.RawURLEncoding.EncodeToString(sum[:])
 }
 
+func liveSelectionBinding(operation, key string, filter *protoapi.FindingFilter, order proto.Message) (string, error) {
+	cloned := proto.Clone(filter).(*protoapi.FindingFilter)
+	if cloned.Package != "" {
+		p, err := packageurl.FromString(cloned.Package)
+		if err != nil {
+			return "", apierror.Errorf("Invalid vulnerability package filter: %s", err)
+		}
+		if p.Version == "" {
+			p.Qualifiers = nil
+			p.Subpath = ""
+		}
+		cloned.Package = p.ToString()
+	}
+	normalizedFilter, err := proto.MarshalOptions{Deterministic: true}.Marshal(cloned)
+	if err != nil {
+		return "", fmt.Errorf("encode live finding filter: %w", err)
+	}
+	normalizedOrder, err := proto.MarshalOptions{Deterministic: true}.Marshal(order)
+	if err != nil {
+		return "", fmt.Errorf("encode live finding order: %w", err)
+	}
+	data, err := json.Marshal(struct {
+		Operation, WorkloadSelectionKey string
+		Filter, Order                   []byte
+	}{operation, key, normalizedFilter, normalizedOrder})
+	if err != nil {
+		return "", fmt.Errorf("encode live selection binding: %w", err)
+	}
+	return selectionKey("live-selection-v1", string(data)), nil
+}
+
 func parsePage(first *int, after *pagination.Cursor, last *int, before *pagination.Cursor, selection string) (*page, error) {
+	return parsePageVersion(first, after, last, before, selection, 1)
+}
+
+func parseSelectionPage(first *int, after *pagination.Cursor, last *int, before *pagination.Cursor, selection string, live bool) (*page, error) {
+	version := 1
+	if live {
+		version = 2
+	}
+	return parsePageVersion(first, after, last, before, selection, version)
+}
+
+func parsePageVersion(first *int, after *pagination.Cursor, last *int, before *pagination.Cursor, selection string, version int) (*page, error) {
 	if first != nil && last != nil {
 		first = nil
 	}
@@ -48,7 +93,7 @@ func parsePage(first *int, after *pagination.Cursor, last *int, before *paginati
 	case after != nil && before != nil:
 		return nil, apierror.Errorf("after and before cannot be used together")
 	}
-	p := &page{size: pagination.DefaultPageSize, cursor: pageCursor{Version: 1, Selection: selection}, direction: protoapi.PageDirection_PAGE_DIRECTION_FORWARD}
+	p := &page{size: pagination.DefaultPageSize, cursor: pageCursor{Version: version, Selection: selection}, direction: protoapi.PageDirection_PAGE_DIRECTION_FORWARD}
 	boundary, name := after, "first"
 	if before != nil {
 		p.direction = protoapi.PageDirection_PAGE_DIRECTION_BACKWARD
@@ -65,8 +110,14 @@ func parsePage(first *int, after *pagination.Cursor, last *int, before *paginati
 	if boundary != nil {
 		data, err := base64.RawURLEncoding.DecodeString(boundary.Keyset)
 		var cursor pageCursor
-		if err != nil || json.Unmarshal(data, &cursor) != nil ||
-			cursor.Version != 1 || cursor.Selection != selection || cursor.Token == "" ||
+		if err == nil {
+			err = json.Unmarshal(data, &cursor)
+		}
+		if err == nil && cursor.Version == 1 && version == 2 {
+			return nil, apierror.Errorf("Cursor was issued in strict selection mode; restart without a cursor")
+		}
+		if err != nil ||
+			cursor.Version != version || cursor.Selection != selection || cursor.Token == "" ||
 			cursor.Offset < 0 || cursor.Offset > math.MaxInt32-maxPageSize {
 			return nil, apierror.Errorf("Cursor does not belong to this vulnerability selection")
 		}
@@ -171,7 +222,7 @@ func readPage[T any](ctx context.Context, p *page,
 	}
 	for i := range edges {
 		position := offset + i
-		end := pageCursor{Version: 1, Selection: p.cursor.Selection, Token: edges[i].Cursor.Keyset, Offset: position}
+		end := pageCursor{Version: p.cursor.Version, Selection: p.cursor.Selection, Token: edges[i].Cursor.Keyset, Offset: position}
 		data, err := json.Marshal(end)
 		if err != nil {
 			return nil, pagination.PageInfo{}, fmt.Errorf("encode vulnerability cursor: %w", err)

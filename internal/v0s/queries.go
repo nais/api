@@ -210,7 +210,20 @@ func findings(ctx context.Context, input Scope, selected []workload.Workload, wo
 			return nil, err
 		}
 	}
-	p, err := parsePage(first, after, last, before, selectionKey("findings", binding+string(data)))
+	selection := selectionKey("findings", binding+string(data))
+	liveKey := ""
+	if l.manager.LiveSelectionEnabled {
+		liveKey, err = logicalWorkloadSelectionKey(ctx, input, workloadFilter)
+		if err != nil {
+			return nil, err
+		}
+		request.WorkloadSelectionKey = &liveKey
+		selection, err = liveSelectionBinding("findings", liveKey, f, order)
+		if err != nil {
+			return nil, err
+		}
+	}
+	p, err := parseSelectionPage(first, after, last, before, selection, l.manager.LiveSelectionEnabled)
 	if err != nil {
 		return nil, err
 	}
@@ -247,7 +260,7 @@ func findings(ctx context.Context, input Scope, selected []workload.Workload, wo
 			return findingFacets(ctx, l, grouped, current, packageTypes)
 		},
 		loadVulnerabilities: func(ctx context.Context, first *int, after *pagination.Cursor, last *int, before *pagination.Cursor, orderBy *VulnerabilityOverviewOrder) (*VulnerabilityOverviewConnection, error) {
-			return vulnerabilityOverviews(ctx, l, f, request.WorkloadSelector, binding, first, after, last, before, orderBy)
+			return vulnerabilityOverviews(ctx, l, f, request.WorkloadSelector, binding, liveKey, first, after, last, before, orderBy)
 		},
 		loadSummary: func(ctx context.Context) (*VulnerabilitySelectionSummary, error) {
 			return selectionSummary(ctx, l, s, f, current, selected)

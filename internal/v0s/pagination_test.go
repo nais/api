@@ -189,7 +189,7 @@ func TestReadPageRejectsUnavailableAndNonAdvancingPagination(t *testing.T) {
 }
 
 func TestParsePageMatchesBidirectionalArgumentRules(t *testing.T) {
-	edges, _, err := readPage(t.Context(), &page{size: 2, cursor: pageCursor{Selection: "selection"}, direction: protoapi.PageDirection_PAGE_DIRECTION_FORWARD}, integerPages([]int{1, 2}), nil)
+	edges, _, err := readPage(t.Context(), &page{size: 2, cursor: pageCursor{Version: 1, Selection: "selection"}, direction: protoapi.PageDirection_PAGE_DIRECTION_FORWARD}, integerPages([]int{1, 2}), nil)
 	if err != nil {
 		t.Fatal(err)
 	}

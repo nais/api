@@ -15,10 +15,11 @@ import (
 )
 
 type Manager struct {
-	Vulnerabilities     protoapi.VulnerabilityServiceClient
-	Suppressions        protoapi.SuppressionServiceClient
-	SuppressionsEnabled bool
-	conn                *grpc.ClientConn
+	Vulnerabilities      protoapi.VulnerabilityServiceClient
+	Suppressions         protoapi.SuppressionServiceClient
+	SuppressionsEnabled  bool
+	LiveSelectionEnabled bool
+	conn                 *grpc.ClientConn
 }
 
 func NewFakeManager(inventory inventoryapi.WorkloadsServer, suppressionsEnabled bool) *Manager {
@@ -46,6 +47,7 @@ func NewManager(endpoint string, suppressionsEnabled bool) (*Manager, error) {
 	m.conn = conn
 	m.Vulnerabilities = protoapi.NewVulnerabilityServiceClient(conn)
 	m.Suppressions = protoapi.NewSuppressionServiceClient(conn)
+	m.LiveSelectionEnabled = true
 	return m, nil
 }
 

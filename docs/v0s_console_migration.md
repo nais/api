@@ -31,6 +31,10 @@ names containing `no-sbom` have missing SBOM coverage. Assessment writes still
 require `V0S_SUPPRESSIONS_ENABLED=true`; fake assessments are lost on restart.
 Non-fake deployments still require `V0S_ENDPOINT`.
 
+Live-selection pagination is automatic for real v0s endpoints. The local fake
+retains strict selection binding because it uses positional cursors, not
+exclusive keyset boundaries.
+
 ## Implementation gaps
 
 | Capability                       | Current implementation                                                                                                    | Required work                                           |
@@ -49,7 +53,7 @@ Non-fake deployments still require `V0S_ENDPOINT`.
 
 - The client and service now live together in
   [nais/v0s](https://github.com/nais/v0s), with the lightweight client module at
-  `github.com/nais/v0s/api`. Nais API pins `v0.12.0`; the old external
+  `github.com/nais/v0s/api`. Nais API pins `v0.13.0`; the old external
   `github.com/nais/v0s-api` module is no longer used.
 - The published contract includes finding ordering, package-type filters/facets,
   paginated unique-vulnerability and workload overviews, shared workload selection,
@@ -237,14 +241,14 @@ identifier ascending, then environment/team/workload/PURL ascending. Identifier
 ordering uses bytewise, case-sensitive collation with the same workload/PURL
 identity tie-breakers. Both fields support ASC and DESC.
 
-Sort the entire selection on the server before limiting it. Cursors bind to
-operation, normalized filter, resolved workload/team selection and effective
-ordering. Reject mismatches; changing filters or ordering starts a new traversal.
+Sort the entire selection on the server before limiting it. In strict mode
+(used by the local fake), cursors bind to operation, normalized filter, resolved workload/team
+selection and effective ordering. Reject mismatches; changing filters or ordering
+starts a new traversal.
 The finding adapter passes an explicit current-workload selector to the backend,
 so package facets exclude removed workloads and stale deployed images before
 pagination. Empty selections remain explicitly empty, not unrestricted.
-Finding and vulnerability-group cursors issued before this integration must be discarded; restart
-without a cursor. Changes to the resolved workload selection also require a restart.
+In strict mode, changes to the resolved workload selection also require a restart.
 Deterministic ordering does not imply a snapshot across concurrent updates.
 Do not fetch all findings in Console or API to emulate sorting or grouping.
 
@@ -265,6 +269,105 @@ on or before the boundary; empty `before` pages report next rows on or after it.
 Deleted boundaries still support seeking. `pageStart`/`pageEnd` retain display
 position bookkeeping from the cursor, not guaranteed absolute ranks across
 live-data changes; neither controls a backend seek.
+
+### Live selection rollout
+
+[nais/v0s#23](https://github.com/nais/v0s/pull/23) is published in client
+`api/v0.13.0`, commit `95d3c0cf41f1fa991223d5970b1d103e7e1cf734`.
+[Release run](https://github.com/nais/v0s/actions/runs/46407773273) passed checks,
+published the client and server/chart `2026-11-30-122302-95d3c0c`, and confirmed
+deployment in `ci-nais`. Other management targets were submitted without waiting;
+this does **not** confirm that all tenant replicas have completed rollout.
+
+Real v0s clients always use live selection; there is no separate activation flag
+or tenant opt-in. The local fake remains in strict mode. Live selection affects
+only paginated findings and nested unique-vulnerability groups.
+There is no GraphQL change and no change to suppressions, `affectedWorkloads`,
+legacy v13s fields or assessment activation.
+
+For real v0s clients, API derives a server-only `v1.` SHA-256/base64url selection key
+from explicit team/environment/workload scope, normalized environment/label
+predicates, and the effective resolved team scope. Authenticated reads remain
+globally permitted; roles matter when resolving `memberOfViewer`. Keys preserve
+the distinction between unrestricted and restricted-empty team scopes and do not
+contain inventory members, workload images, image references or digests.
+
+Each GraphQL request reauthorizes, resolves memberships and rebuilds the selected
+API inventory and its current-image backend selector. Every list/refill/probe
+uses that request's same explicit selector, even when empty. API's version-2
+wrapper binds operation, logical key, normalized finding criteria (including
+explicit scope), and presentation order, in a separate live binding domain.
+Package criteria use the pinned backend's canonical PURL rules when binding:
+versioned PURLs retain qualifiers/subpath; versionless PURLs match the package
+key, excluding qualifiers/subpath. Only a cloned binding filter is normalized;
+the backend request and strict-mode bindings remain unchanged.
+The wrapper is checked before the corresponding backend list RPC. Only its
+unchanged backend token controls exclusive seeking; its offset is display
+bookkeeping. Page size and traversal direction are not bound.
+
+Inventory or image churn with unchanged logical criteria no longer invalidates
+the API wrapper. Changes to effective team scope, metadata, finding criteria or
+order still require restart. Existing strict wrappers produce an explicit
+restart error in live mode; live wrappers are rejected in strict mode. Totals,
+facets and coverage still describe the current full filtered selection. The
+backend uses its per-RPC snapshot, not a snapshot spanning GraphQL pages or
+refill calls. Changed rows or sort values can be skipped or observed again.
+
+Rollout order:
+
+1. Verify the released client and confirm compatible v0s server versions on
+   **every replica reachable through each tenant API endpoint**, including during
+   rolling updates. Older servers may silently ignore the new protobuf field;
+   successful RPCs are not a capability check.
+2. After compatible server rollout is confirmed, deploy this API. Real endpoints
+   immediately use live selection; no subsequent configuration rollout is needed.
+3. Restart existing Console cursor chains without `after`/`before` and measure
+   the traversal below.
+4. To roll back to strict mode, revert to the previous API version and restart
+   cursor chains. Do not rewrite backend tokens or reuse a chain across modes.
+
+Measure the global Console flow after deployment using the query below with
+`filter: {suppressed: INCLUDE}`, severity DESC, and page size 20. Record request
+latency, error rate (especially cursor-binding errors), returned count and
+PageInfo for first page, Next (`after: endCursor`) and Previous
+(`last: 20, before: startCursor`, omitting `first` and `after`). Repeat across
+normal inventory reconciliation/image changes, retaining the original cursor
+and unchanged filters/order; use an approved test workload to force churn if
+needed. Check that removed/out-of-selection workloads are not returned and an
+explicit `teamScope: {teamSlugs: []}` yields no rows. Use a fresh chain for changed
+filters/order. Compare latency and binding-error rate with the strict baseline;
+do not require stable totals, absolute page ranks or exactly-once traversal.
+Deploying this API activates live selection for real endpoints. No production
+deployment is performed as part of preparing this change.
+
+```graphql
+query GlobalVulnerabilityPage($first: Int, $after: Cursor, $last: Int, $before: Cursor) {
+	vulnerabilityFindings(filter: { suppressed: INCLUDE }) {
+		vulnerabilities(
+			first: $first
+			after: $after
+			last: $last
+			before: $before
+			orderBy: { field: SEVERITY, direction: DESC }
+		) {
+			nodes {
+				vulnerabilityIdentifier
+				severity
+				affectedWorkloadCount
+			}
+			pageInfo {
+				totalCount
+				hasNextPage
+				hasPreviousPage
+				startCursor
+				endCursor
+				pageStart
+				pageEnd
+			}
+		}
+	}
+}
+```
 
 Console can use `endCursor` for Next and `startCursor` for Previous with the same
 filter and order:
