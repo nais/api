@@ -47,6 +47,7 @@ func NewManager(endpoint string, suppressionsEnabled bool) (*Manager, error) {
 	m.conn = conn
 	m.Vulnerabilities = protoapi.NewVulnerabilityServiceClient(conn)
 	m.Suppressions = protoapi.NewSuppressionServiceClient(conn)
+	m.LiveSelectionEnabled = true
 	return m, nil
 }
 

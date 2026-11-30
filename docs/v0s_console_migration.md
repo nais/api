@@ -31,9 +31,9 @@ names containing `no-sbom` have missing SBOM coverage. Assessment writes still
 require `V0S_SUPPRESSIONS_ENABLED=true`; fake assessments are lost on restart.
 Non-fake deployments still require `V0S_ENDPOINT`.
 
-Live-selection pagination requires a real v0s endpoint. Enabling
-`V0S_LIVE_SELECTION_ENABLED` with the local fake fallback fails startup because
-the fake uses positional cursors, not exclusive keyset boundaries.
+Live-selection pagination is automatic for real v0s endpoints. The local fake
+retains strict selection binding because it uses positional cursors, not
+exclusive keyset boundaries.
 
 ## Implementation gaps
 
@@ -241,8 +241,8 @@ identifier ascending, then environment/team/workload/PURL ascending. Identifier
 ordering uses bytewise, case-sensitive collation with the same workload/PURL
 identity tie-breakers. Both fields support ASC and DESC.
 
-Sort the entire selection on the server before limiting it. By default (strict
-mode), cursors bind to operation, normalized filter, resolved workload/team
+Sort the entire selection on the server before limiting it. In strict mode
+(used by the local fake), cursors bind to operation, normalized filter, resolved workload/team
 selection and effective ordering. Reject mismatches; changing filters or ordering
 starts a new traversal.
 The finding adapter passes an explicit current-workload selector to the backend,
@@ -279,12 +279,13 @@ published the client and server/chart `2026-11-30-122302-95d3c0c`, and confirmed
 deployment in `ci-nais`. Other management targets were submitted without waiting;
 this does **not** confirm that all tenant replicas have completed rollout.
 
-`V0S_LIVE_SELECTION_ENABLED` (Helm/Fasit `v0s.liveSelectionEnabled`) defaults to
-false. It affects only paginated findings and nested unique-vulnerability groups.
+Real v0s clients always use live selection; there is no separate activation flag
+or tenant opt-in. The local fake remains in strict mode. Live selection affects
+only paginated findings and nested unique-vulnerability groups.
 There is no GraphQL change and no change to suppressions, `affectedWorkloads`,
 legacy v13s fields or assessment activation.
 
-When enabled, API derives a server-only `v1.` SHA-256/base64url selection key
+For real v0s clients, API derives a server-only `v1.` SHA-256/base64url selection key
 from explicit team/environment/workload scope, normalized environment/label
 predicates, and the effective resolved team scope. Authenticated reads remain
 globally permitted; roles matter when resolving `memberOfViewer`. Keys preserve
@@ -318,13 +319,14 @@ Rollout order:
    **every replica reachable through each tenant API endpoint**, including during
    rolling updates. Older servers may silently ignore the new protobuf field;
    successful RPCs are not a capability check.
-2. Deploy this API with the flag false. Strict behavior remains unchanged.
-3. After server support is confirmed, enable per tenant with explicit rollout
-   approval. Restart existing Console cursor chains without `after`/`before`.
-4. To roll back, disable the flag and restart the cursor chain again. Do not
-   rewrite backend tokens or reuse a chain across modes.
+2. After compatible server rollout is confirmed, deploy this API. Real endpoints
+   immediately use live selection; no subsequent configuration rollout is needed.
+3. Restart existing Console cursor chains without `after`/`before` and measure
+   the traversal below.
+4. To roll back to strict mode, revert to the previous API version and restart
+   cursor chains. Do not rewrite backend tokens or reuse a chain across modes.
 
-Measure the global Console flow after activation using the query below with
+Measure the global Console flow after deployment using the query below with
 `filter: {suppressed: INCLUDE}`, severity DESC, and page size 20. Record request
 latency, error rate (especially cursor-binding errors), returned count and
 PageInfo for first page, Next (`after: endCursor`) and Previous
@@ -335,7 +337,8 @@ needed. Check that removed/out-of-selection workloads are not returned and an
 explicit `teamScope: {teamSlugs: []}` yields no rows. Use a fresh chain for changed
 filters/order. Compare latency and binding-error rate with the strict baseline;
 do not require stable totals, absolute page ranks or exactly-once traversal.
-No production activation or deployment is performed by this API change.
+Deploying this API activates live selection for real endpoints. No production
+deployment is performed as part of preparing this change.
 
 ```graphql
 query GlobalVulnerabilityPage($first: Int, $after: Cursor, $last: Int, $before: Cursor) {

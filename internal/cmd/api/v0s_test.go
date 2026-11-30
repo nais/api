@@ -24,7 +24,7 @@ func TestV0sManagerLocalFallback(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			cfg := &Config{
 				Fakes: Fakes{WithFakeKubernetes: tt.fakeK8s},
-				V0s:   v0sConfig{Endpoint: tt.endpoint, SuppressionsEnabled: true, LiveSelectionEnabled: tt.liveEnabled},
+				V0s:   v0sConfig{Endpoint: tt.endpoint, SuppressionsEnabled: true},
 			}
 			manager, err := newV0sManager(cfg, &watchers.Watchers{})
 			if err != nil {
@@ -45,27 +45,7 @@ func TestV0sManagerLocalFallback(t *testing.T) {
 				t.Error("suppression configuration was not preserved")
 			}
 			if manager.LiveSelectionEnabled != tt.liveEnabled {
-				t.Error("live-selection configuration was not preserved")
-			}
-		})
-	}
-}
-
-func TestLiveSelectionRequiresConfiguredClient(t *testing.T) {
-	for _, tt := range []struct {
-		name    string
-		fakeK8s bool
-	}{
-		{name: "unconfigured"},
-		{name: "local fake", fakeK8s: true},
-	} {
-		t.Run(tt.name, func(t *testing.T) {
-			_, err := newV0sManager(&Config{
-				Fakes: Fakes{WithFakeKubernetes: tt.fakeK8s},
-				V0s:   v0sConfig{LiveSelectionEnabled: true},
-			}, &watchers.Watchers{})
-			if err == nil {
-				t.Fatal("live selection enabled without a real v0s endpoint")
+				t.Errorf("live selection = %v, want %v", manager.LiveSelectionEnabled, tt.liveEnabled)
 			}
 		})
 	}
