@@ -104,14 +104,12 @@ WHERE
 	id = @id
 ;
 
--- name: UpsertCustomRolePermission :exec
+-- name: AddCustomRolePermission :exec
 INSERT INTO
-	iam_custom_role_permissions (role_id, permission, can_delegate)
+	iam_custom_role_permissions (role_id, permission)
 VALUES
-	(@role_id, @permission, @can_delegate)
-ON CONFLICT (role_id, permission) DO UPDATE
-SET
-	can_delegate = EXCLUDED.can_delegate
+	(@role_id, @permission)
+ON CONFLICT (role_id, permission) DO NOTHING
 ;
 
 -- name: DeleteCustomRolePermissionsExcept :exec
@@ -163,6 +161,7 @@ INSERT INTO
 		github_repository_name,
 		github_repository_id,
 		role_id,
+		granted_permissions,
 		scope_type,
 		scope_team_slug,
 		condition_cel,
@@ -182,6 +181,7 @@ VALUES
 		sqlc.narg('github_repository_name'),
 		sqlc.narg('github_repository_id'),
 		@role_id,
+		@granted_permissions,
 		@scope_type,
 		sqlc.narg('scope_team_slug'),
 		sqlc.narg('condition_cel'),
@@ -197,55 +197,10 @@ RETURNING
 	*
 ;
 
--- name: InsertBindingLimit :one
-INSERT INTO
-	iam_binding_limits (
-		binding_id,
-		permission,
-		can_delegate,
-		source_binding_id,
-		limit_scope_type,
-		limit_team_slug,
-		limit_condition_cel,
-		max_expires_at
-	)
-VALUES
-	(
-		@binding_id,
-		@permission,
-		@can_delegate,
-		sqlc.narg('source_binding_id'),
-		@limit_scope_type,
-		sqlc.narg('limit_team_slug'),
-		sqlc.narg('limit_condition_cel'),
-		sqlc.narg('max_expires_at')
-	)
-RETURNING
-	*
-;
-
--- name: DeleteBindingLimits :exec
-DELETE FROM iam_binding_limits
-WHERE
-	binding_id = @binding_id
-;
-
--- name: ListLimitsForBindings :many
-SELECT
-	*
-FROM
-	iam_binding_limits
-WHERE
-	binding_id = ANY (@binding_ids::UUID[])
-ORDER BY
-	binding_id ASC,
-	permission ASC,
-	id ASC
-;
-
--- name: UpdateBindingConditionAndExpiry :one
+-- name: RenewBinding :one
 UPDATE iam_bindings
 SET
+	granted_permissions = @granted_permissions,
 	condition_cel = sqlc.narg('condition_cel'),
 	expires_at = sqlc.narg('expires_at'),
 	sync_external = @sync_external,
@@ -256,6 +211,7 @@ SET
 WHERE
 	id = @id
 	AND revoked_at IS NULL
+	AND revision = @expected_revision
 RETURNING
 	*
 ;
@@ -271,6 +227,10 @@ SET
 WHERE
 	id = @id
 	AND revoked_at IS NULL
+	AND (
+		sqlc.narg('expected_revision')::BIGINT IS NULL
+		OR revision = sqlc.narg('expected_revision')::BIGINT
+	)
 RETURNING
 	*
 ;
@@ -330,14 +290,16 @@ WHERE
 -- name: ListApplicablePolicy :many
 SELECT
 	sqlc.embed(iam_bindings),
-	sqlc.embed(iam_binding_limits),
-	(rp.role_id IS NOT NULL)::BOOLEAN AS custom_role_has_permission,
-	COALESCE(rp.can_delegate, FALSE) AS custom_role_can_delegate
+	ARRAY(
+		SELECT
+			rp.permission
+		FROM
+			iam_custom_role_permissions AS rp
+		WHERE
+			rp.role_id = iam_bindings.role_id
+	)::TEXT[] AS custom_role_permissions
 FROM
 	iam_bindings
-	JOIN iam_binding_limits ON iam_binding_limits.binding_id = iam_bindings.id
-	LEFT JOIN iam_custom_role_permissions AS rp ON rp.role_id = iam_bindings.role_id
-	AND rp.permission = iam_binding_limits.permission
 WHERE
 	principal_kind = @principal_kind::TEXT
 	AND revoked_at IS NULL
@@ -377,9 +339,7 @@ WHERE
 	)
 ORDER BY
 	iam_bindings.created_at ASC,
-	iam_bindings.id ASC,
-	iam_binding_limits.permission ASC,
-	iam_binding_limits.id ASC
+	iam_bindings.id ASC
 ;
 
 -- name: ListAllActiveBindingsForUser :many

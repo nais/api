@@ -29,6 +29,7 @@ type IamBinding struct {
 	GithubRepositoryName *string
 	GithubRepositoryID   *string
 	RoleID               uuid.UUID
+	GrantedPermissions   []string
 	ScopeType            string
 	ScopeTeamSlug        *slug.Slug
 	ScopeResourceKind    *string
@@ -50,19 +51,6 @@ type IamBinding struct {
 	UpdatedAt            pgtype.Timestamptz
 }
 
-type IamBindingLimit struct {
-	ID                uuid.UUID
-	BindingID         uuid.UUID
-	Permission        string
-	CanDelegate       bool
-	SourceBindingID   *uuid.UUID
-	LimitScopeType    string
-	LimitTeamSlug     *slug.Slug
-	LimitConditionCel *string
-	MaxExpiresAt      pgtype.Timestamptz
-	CreatedAt         pgtype.Timestamptz
-}
-
 type IamCustomRole struct {
 	ID            uuid.UUID
 	OwnerScope    string
@@ -75,7 +63,6 @@ type IamCustomRole struct {
 }
 
 type IamCustomRolePermission struct {
-	RoleID      uuid.UUID
-	Permission  string
-	CanDelegate bool
+	RoleID     uuid.UUID
+	Permission string
 }

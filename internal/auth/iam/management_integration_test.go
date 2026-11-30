@@ -8,306 +8,264 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/go-cmp/cmp"
 	"github.com/nais/api/internal/auth/iam"
-	"github.com/nais/api/internal/graph/model"
 	"github.com/nais/api/internal/slug"
-	"github.com/nais/api/internal/workload"
 	"github.com/nais/api/internal/workload/application"
-	"github.com/nais/api/internal/workload/job"
 	"github.com/nais/api/internal/workload/secret"
 )
 
-func TestDelegationDurabilityRoleEditAndSuccessorRevocation(t *testing.T) {
-	baseCtx, pool := startIAMTestDatabase(t)
-
-	payments := slug.Slug("payments")
-	tadminID := seedTeamAndUser(t, baseCtx, pool, payments, "tadmin@example.com")
-	ownerOneID := seedTeamAndUser(t, baseCtx, pool, payments, "owner1@example.com")
-	ownerTwoID := seedTeamAndUser(t, baseCtx, pool, payments, "owner2@example.com")
-	devMgrID := seedTeamAndUser(t, baseCtx, pool, payments, "devmgr@example.com")
-	devUserID := seedTeamAndUser(t, baseCtx, pool, payments, "devuser@example.com")
-
-	tadmin := iam.UserPrincipal(tadminID, "tadmin@example.com")
-	ownerOne := iam.UserPrincipal(ownerOneID, "owner1@example.com")
-	ownerTwo := iam.UserPrincipal(ownerTwoID, "owner2@example.com")
-	devMgr := iam.UserPrincipal(devMgrID, "devmgr@example.com")
-	devUser := iam.UserPrincipal(devUserID, "devuser@example.com")
-
-	wednesday := time.Date(2026, 12, 2, 10, 0, 0, 0, time.UTC)
-	thursday := wednesday.Add(24 * time.Hour)
-	friday := wednesday.Add(48 * time.Hour)
-	saturday := wednesday.Add(72 * time.Hour)
-
-	currentNow := wednesday
-	ctx := iam.NewContext(baseCtx, pool, iam.WithClock(func() time.Time { return currentNow }))
-
-	if _, err := iam.BootstrapTenantAdmin(ctx, tadminID, "bootstrap"); err != nil {
-		t.Fatalf("BootstrapTenantAdmin: %v", err)
+func TestGrantAdministrationScope(t *testing.T) {
+	ctx, pool := startIAMTestDatabase(t)
+	payments, billing := slug.Slug("payments"), slug.Slug("billing")
+	newUser := func(team slug.Slug, email string) iam.Principal {
+		return iam.UserPrincipal(seedTeamAndUser(t, ctx, pool, team, email), email)
 	}
+	tenantAdmin := newUser("", "tenant-admin@example.com")
+	tenantManager := newUser("", "tenant-manager@example.com")
+	teamOwner := newUser(payments, "team-owner@example.com")
+	teamManager := newUser(payments, "team-manager@example.com")
+	recipient := newUser(billing, "recipient@example.com")
 
-	// Tenant admin CANNOT self-grant Team owner (which includes team-strict sensitive permissions like secrets.read_values).
-	if _, err := iam.GrantBinding(ctx, tadmin, iam.GrantBindingInput{
-		Principal: tadmin,
-		RoleID:    iam.RoleIDTeamOwner,
-		ScopeType: iam.ScopeTeam,
-		TeamSlug:  &payments,
+	if _, err := iam.BootstrapTenantAdmin(ctx, tenantAdmin.UserID, "initial setup"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := iam.GrantBinding(ctx, tenantAdmin, iam.GrantBindingInput{
+		Principal: tenantAdmin, RoleID: iam.RoleIDTeamOwner, ScopeType: iam.ScopeTeam, TeamSlug: &payments,
 	}); !errors.Is(err, iam.ErrDelegationDenied) {
-		t.Errorf("expected ErrDelegationDenied when tenant admin attempts to self-grant Team owner, got %v", err)
+		t.Errorf("tenant administrator appointing themselves as Team owner: got %v, want ErrDelegationDenied", err)
 	}
-
-	// Tenant admin grants Team owner to ownerOne and ownerTwo on payments (unscoped, syncExternal=true).
-	if _, err := iam.GrantBinding(ctx, tadmin, iam.GrantBindingInput{
-		Principal:    ownerOne,
-		RoleID:       iam.RoleIDTeamOwner,
-		ScopeType:    iam.ScopeTeam,
-		TeamSlug:     &payments,
+	ownerBinding, err := iam.GrantBinding(ctx, tenantAdmin, iam.GrantBindingInput{
+		Principal: teamOwner, RoleID: iam.RoleIDTeamOwner, ScopeType: iam.ScopeTeam, TeamSlug: &payments,
 		SyncExternal: true,
+	})
+	if err != nil {
+		t.Fatalf("tenant administrator appointing another user as Team owner: %v", err)
+	}
+	if _, err := iam.GrantBinding(ctx, tenantAdmin, iam.GrantBindingInput{
+		Principal: tenantManager, RoleID: iam.RoleIDGrantAdmin, ScopeType: iam.ScopeTenant,
 	}); err != nil {
-		t.Fatalf("grant ownerOne: %v", err)
+		t.Fatalf("appoint tenant Grant administrator: %v", err)
 	}
-	ownerTwoBinding, err := iam.GrantBinding(ctx, tadmin, iam.GrantBindingInput{
-		Principal:    ownerTwo,
-		RoleID:       iam.RoleIDTeamOwner,
-		ScopeType:    iam.ScopeTeam,
-		TeamSlug:     &payments,
-		SyncExternal: true,
+
+	managerGrant := iam.GrantBindingInput{
+		Principal: teamManager, RoleID: iam.RoleIDGrantAdmin, ScopeType: iam.ScopeTeam, TeamSlug: &payments,
+	}
+	if _, err := iam.GrantBinding(ctx, tenantAdmin, managerGrant); !errors.Is(err, iam.ErrDelegationDenied) {
+		t.Errorf("appointing team Grant administrator without a direct team root: got %v, want ErrDelegationDenied", err)
+	}
+	invalidManager := managerGrant
+	invalidManager.ConditionCEL = new(`resource.environment == "dev"`)
+	if _, err := iam.GrantBinding(ctx, teamOwner, invalidManager); !errors.Is(err, iam.ErrInvalidTarget) {
+		t.Errorf("conditional administrator binding: got %v, want ErrInvalidTarget", err)
+	}
+	invalidManager = managerGrant
+	invalidManager.SyncExternal = true
+	if _, err := iam.GrantBinding(ctx, teamOwner, invalidManager); !errors.Is(err, iam.ErrInvalidTarget) {
+		t.Errorf("external sync for Grant administrator: got %v, want ErrInvalidTarget", err)
+	}
+	if _, err := iam.GrantBinding(ctx, teamOwner, managerGrant); err != nil {
+		t.Fatalf("appoint team Grant administrator: %v", err)
+	}
+
+	appUpdate, err := iam.UpdateResourceCheck(application.PermissionUpdate, payments, "dev", application.TargetKindApplication, "checkout", nil, nil, "1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := iam.AuthorizePrincipal(ctx, teamManager, appUpdate); !errors.Is(err, iam.ErrPermissionDenied) {
+		t.Errorf("Grant administrator without a resource binding: got %v, want ErrPermissionDenied", err)
+	}
+
+	sensitiveRole, err := iam.CreateRole(ctx, teamOwner, iam.CreateRoleInput{
+		OwnerScope: iam.RoleOwnerTeam, OwnerTeamSlug: &payments, Name: "Secret reader",
+		Permissions: []iam.Permission{secret.PermissionReadValues},
 	})
 	if err != nil {
-		t.Fatalf("grant ownerTwo: %v", err)
+		t.Fatal(err)
 	}
-
-	// ownerOne creates a team custom role "App Delegator" allowing devMgr to manage bindings & roles
-	// and delegate Application writer permissions.
-	delegatorRole, err := iam.CreateRole(ctx, ownerOne, iam.CreateRoleInput{
-		OwnerScope:    iam.RoleOwnerTeam,
-		OwnerTeamSlug: &payments,
-		Name:          "App Delegator",
-		Description:   "Delegates application permissions",
-		Permissions: []iam.RolePermissionEntry{
-			{Permission: iam.PermissionIAMBindingsManage},
-			{Permission: iam.PermissionIAMBindingsRead},
-			{Permission: iam.PermissionIAMRolesUpdate},
-			{Permission: application.PermissionCreate, CanDelegate: true},
-			{Permission: application.PermissionUpdate, CanDelegate: true},
-			{Permission: application.PermissionDelete, CanDelegate: true},
-			{Permission: application.PermissionRestart, CanDelegate: true},
-			{Permission: workload.PermissionImageCreate, CanDelegate: true},
-			{Permission: workload.PermissionImageUpdate, CanDelegate: true},
-			{Permission: job.PermissionUpdate},
-		},
-	})
-	if err != nil {
-		t.Fatalf("CreateRole(App Delegator): %v", err)
-	}
-
-	// ownerOne grants App Delegator to devMgr restricted to dev, expiring Friday!
-	devCond := `resource.environment == "dev"`
-	devMgrBinding, err := iam.GrantBinding(ctx, ownerOne, iam.GrantBindingInput{
-		Principal:    devMgr,
-		RoleID:       delegatorRole.ID,
-		ScopeType:    iam.ScopeTeam,
-		TeamSlug:     &payments,
-		ConditionCEL: &devCond,
-		ExpiresAt:    &friday,
-	})
-	if err != nil {
-		t.Fatalf("grant devMgr: %v", err)
-	}
-
-	// 1. devMgr CANNOT grant Secret writer (lacks delegation authority for secrets).
-	if _, err := iam.GrantBinding(ctx, devMgr, iam.GrantBindingInput{
-		Principal:    devUser,
-		RoleID:       iam.RoleIDSecretWriter,
-		ScopeType:    iam.ScopeTeam,
-		TeamSlug:     &payments,
-		ConditionCEL: &devCond,
-		ExpiresAt:    &friday,
-	}); !errors.Is(err, iam.ErrDelegationDenied) {
-		t.Errorf("expected ErrDelegationDenied for Secret writer, got %v", err)
-	}
-
-	// 2. devMgr CANNOT grant Application writer without an expiry, or expiring Saturday (after Friday).
-	if _, err := iam.GrantBinding(ctx, devMgr, iam.GrantBindingInput{
-		Principal:    devUser,
-		RoleID:       iam.RoleIDApplicationWriter,
-		ScopeType:    iam.ScopeTeam,
-		TeamSlug:     &payments,
-		ConditionCEL: &devCond,
-		ExpiresAt:    nil,
-	}); !errors.Is(err, iam.ErrDelegationDenied) {
-		t.Errorf("expected ErrDelegationDenied for permanent grant from expiring delegator, got %v", err)
-	}
-	if _, err := iam.GrantBinding(ctx, devMgr, iam.GrantBindingInput{
-		Principal:    devUser,
-		RoleID:       iam.RoleIDApplicationWriter,
-		ScopeType:    iam.ScopeTeam,
-		TeamSlug:     &payments,
-		ConditionCEL: &devCond,
-		ExpiresAt:    &saturday,
-	}); !errors.Is(err, iam.ErrDelegationDenied) {
-		t.Errorf("expected ErrDelegationDenied for Saturday grant from Friday delegator, got %v", err)
-	}
-
-	// 3. devMgr CANNOT grant unconditional Application writer or prod Application writer.
-	if _, err := iam.GrantBinding(ctx, devMgr, iam.GrantBindingInput{
-		Principal:    devUser,
-		RoleID:       iam.RoleIDApplicationWriter,
-		ScopeType:    iam.ScopeTeam,
-		TeamSlug:     &payments,
-		ConditionCEL: nil,
-		ExpiresAt:    &friday,
-	}); !errors.Is(err, iam.ErrDelegationDenied) {
-		t.Errorf("expected ErrDelegationDenied for unconditional grant from dev delegator, got %v", err)
-	}
-	prodCond := `resource.environment == "prod"`
-	if _, err := iam.GrantBinding(ctx, devMgr, iam.GrantBindingInput{
-		Principal:    devUser,
-		RoleID:       iam.RoleIDApplicationWriter,
-		ScopeType:    iam.ScopeTeam,
-		TeamSlug:     &payments,
-		ConditionCEL: &prodCond,
-		ExpiresAt:    &friday,
-	}); !errors.Is(err, iam.ErrDelegationDenied) {
-		t.Errorf("expected ErrDelegationDenied for prod grant from dev delegator, got %v", err)
-	}
-
-	// 4. devMgr CAN grant Application writer in dev expiring Friday!
-	devUserBinding, err := iam.GrantBinding(ctx, devMgr, iam.GrantBindingInput{
-		Principal:    devUser,
-		RoleID:       iam.RoleIDApplicationWriter,
-		ScopeType:    iam.ScopeTeam,
-		TeamSlug:     &payments,
-		ConditionCEL: &devCond,
-		ExpiresAt:    &friday,
-	})
-	if err != nil {
-		t.Fatalf("valid dev grant failed: %v", err)
-	}
-
-	// devMgr (conditional dev manager) CANNOT revoke unconditional Team owner binding!
-	if _, err := iam.RevokeBinding(ctx, devMgr, iam.RevokeBindingInput{
-		BindingID: ownerTwoBinding.ID,
-		Reason:    "attempted privilege disruption",
-	}); !errors.Is(err, iam.ErrPermissionDenied) {
-		t.Errorf("expected conditional devMgr to be denied revoking unconditional Team owner binding, got %v", err)
-	}
-
-	// 5. Self-escalation via custom role edit: devMgr has iam.roles.update in dev, so editing App Delegator
-	// in dev succeeds only if target matches dev (note TeamTargetCheck has env=""), AND even if ownerOne edits
-	// App Delegator to add secrets.delete, devMgr's existing binding does NOT gain secrets.delete!
-	widenedPerms := append(slices.Clone(delegatorRole.Permissions), iam.RolePermissionEntry{
-		Permission:  secret.PermissionDelete,
-		CanDelegate: true,
-	})
-	for i := range widenedPerms {
-		if widenedPerms[i].Permission == job.PermissionUpdate {
-			widenedPerms[i].CanDelegate = true
+	for _, permission := range []iam.Permission{iam.PermissionIAMBindingsManage, iam.PermissionIAMGrantAdminsManage} {
+		if _, err := iam.CreateRole(ctx, teamOwner, iam.CreateRoleInput{
+			OwnerScope: iam.RoleOwnerTeam, OwnerTeamSlug: &payments, Name: "Custom administrator",
+			Permissions: []iam.Permission{permission},
+		}); !errors.Is(err, iam.ErrInvalidTarget) {
+			t.Errorf("putting %s in a custom role: got %v, want ErrInvalidTarget", permission, err)
 		}
 	}
-	if _, err := iam.UpdateRole(ctx, ownerOne, iam.UpdateRoleInput{
-		RoleID:      delegatorRole.ID,
-		Permissions: &widenedPerms,
+
+	for _, tt := range []struct {
+		name  string
+		actor iam.Principal
+		grant iam.GrantBindingInput
+		want  error
+	}{
+		{"tenant Grant administrator grants ordinary tenant access", tenantManager, iam.GrantBindingInput{
+			RoleID: iam.RoleIDJobWriter, ScopeType: iam.ScopeTenant,
+		}, nil},
+		{"tenant Grant administrator grants ordinary team access", tenantManager, iam.GrantBindingInput{
+			RoleID: iam.RoleIDApplicationWriter, ScopeType: iam.ScopeTeam, TeamSlug: &billing,
+		}, nil},
+		{"tenant Grant administrator cannot grant team-only access", tenantManager, iam.GrantBindingInput{
+			RoleID: sensitiveRole.ID, ScopeType: iam.ScopeTeam, TeamSlug: &payments,
+		}, iam.ErrDelegationDenied},
+		{"team admin grants team-only access", teamManager, iam.GrantBindingInput{
+			RoleID: sensitiveRole.ID, ScopeType: iam.ScopeTeam, TeamSlug: &payments,
+		}, nil},
+		{"team admin cannot grant tenant access", teamManager, iam.GrantBindingInput{
+			RoleID: iam.RoleIDApplicationWriter, ScopeType: iam.ScopeTenant,
+		}, iam.ErrDelegationDenied},
+		{"team admin cannot grant access to another team", teamManager, iam.GrantBindingInput{
+			RoleID: iam.RoleIDApplicationWriter, ScopeType: iam.ScopeTeam, TeamSlug: &billing,
+		}, iam.ErrDelegationDenied},
+		{"team admin cannot appoint another grant admin", teamManager, iam.GrantBindingInput{
+			RoleID: iam.RoleIDGrantAdmin, ScopeType: iam.ScopeTeam, TeamSlug: &payments,
+		}, iam.ErrDelegationDenied},
+		{"tenant Grant administrator cannot appoint a team owner", tenantManager, iam.GrantBindingInput{
+			RoleID: iam.RoleIDTeamOwner, ScopeType: iam.ScopeTeam, TeamSlug: &payments,
+		}, iam.ErrDelegationDenied},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			tt.grant.Principal = recipient
+			if _, err := iam.GrantBinding(ctx, tt.actor, tt.grant); !errors.Is(err, tt.want) {
+				t.Errorf("GrantBinding: got %v, want %v", err, tt.want)
+			}
+		})
+	}
+
+	if _, err := iam.RevokeBinding(ctx, teamManager, iam.RevokeBindingInput{BindingID: ownerBinding.ID}); !errors.Is(err, iam.ErrDelegationDenied) {
+		t.Errorf("team Grant administrator revoking the Team owner: got %v, want ErrDelegationDenied", err)
+	}
+}
+
+func TestGrantRenewalAndDurability(t *testing.T) {
+	baseCtx, pool := startIAMTestDatabase(t)
+	payments := slug.Slug("payments")
+	newUser := func(email string) iam.Principal {
+		return iam.UserPrincipal(seedTeamAndUser(t, baseCtx, pool, payments, email), email)
+	}
+	tenantAdmin := newUser("tenant-admin@example.com")
+	owner := newUser("owner@example.com")
+	manager := newUser("manager@example.com")
+	writer := newUser("writer@example.com")
+
+	now := time.Date(2026, 12, 2, 10, 0, 0, 0, time.UTC)
+	deadline := now.Add(time.Hour)
+	later := deadline.Add(time.Second)
+	ctx := iam.NewContext(baseCtx, pool, iam.WithClock(func() time.Time { return now }))
+	if _, err := iam.BootstrapTenantAdmin(ctx, tenantAdmin.UserID, "initial setup"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := iam.GrantBinding(ctx, tenantAdmin, iam.GrantBindingInput{
+		Principal: owner, RoleID: iam.RoleIDTeamOwner, ScopeType: iam.ScopeTeam, TeamSlug: &payments, SyncExternal: true,
 	}); err != nil {
-		t.Fatalf("UpdateRole by ownerOne: %v", err)
+		t.Fatal(err)
 	}
-	secDelCheck, _ := iam.ExistingResourceCheck(secret.PermissionDelete, payments, "dev", secret.TargetKindSecret, "s", nil, "1")
-	if err := iam.AuthorizePrincipal(ctx, devMgr, secDelCheck); !errors.Is(err, iam.ErrPermissionDenied) {
-		t.Errorf("expected devMgr NOT to gain secrets.delete after role edit without binding re-authorization, got %v", err)
-	}
-	jobEditor, err := iam.CreateRole(ctx, ownerOne, iam.CreateRoleInput{
-		OwnerScope:    iam.RoleOwnerTeam,
-		OwnerTeamSlug: &payments,
-		Name:          "Job editor",
-		Permissions:   []iam.RolePermissionEntry{{Permission: job.PermissionUpdate}},
+	managerBinding, err := iam.GrantBinding(ctx, owner, iam.GrantBindingInput{
+		Principal: manager, RoleID: iam.RoleIDGrantAdmin, ScopeType: iam.ScopeTeam, TeamSlug: &payments, ExpiresAt: &deadline,
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	jobUpdate, err := iam.UpdateResourceCheck(job.PermissionUpdate, payments, "dev", job.TargetKindJob, "scheduled-job", nil, nil, "1")
+	role, err := iam.CreateRole(ctx, owner, iam.CreateRoleInput{
+		OwnerScope: iam.RoleOwnerTeam, OwnerTeamSlug: &payments, Name: "Writer",
+		Permissions: []iam.Permission{application.PermissionUpdate},
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := iam.AuthorizePrincipal(ctx, devMgr, jobUpdate); err != nil {
-		t.Errorf("existing use-only Job update should still be allowed: %v", err)
+	dev := `resource.environment == "dev"`
+	grant := iam.GrantBindingInput{
+		Principal: writer, RoleID: role.ID, ScopeType: iam.ScopeTeam, TeamSlug: &payments, ConditionCEL: &dev,
 	}
-	if _, err := iam.GrantBinding(ctx, devMgr, iam.GrantBindingInput{
-		Principal:    devUser,
-		RoleID:       jobEditor.ID,
-		ScopeType:    iam.ScopeTeam,
-		TeamSlug:     &payments,
-		ConditionCEL: &devCond,
-		ExpiresAt:    &friday,
-	}); !errors.Is(err, iam.ErrDelegationDenied) {
-		t.Errorf("editing a role must not let existing use-only holders delegate Job updates: %v", err)
+	if _, err := iam.GrantBinding(ctx, manager, grant); !errors.Is(err, iam.ErrDelegationDenied) {
+		t.Errorf("permanent grant from expiring administrator: got %v, want ErrDelegationDenied", err)
 	}
-
-	// 6. Durability: on Thursday, ownerOne revokes devMgr's binding AND ownerOne is deleted!
-	// devUser's Friday binding MUST remain active on Thursday!
-	currentNow = thursday
-	if _, err := iam.RevokeBinding(ctx, ownerOne, iam.RevokeBindingInput{
-		BindingID: devMgrBinding.ID,
-		Reason:    "devMgr rotated off project",
-	}); err != nil {
-		t.Fatalf("RevokeBinding(devMgr): %v", err)
-	}
-	if _, err := pool.Exec(ctx, `DELETE FROM users WHERE id = $1`, ownerOneID); err != nil {
-		t.Fatalf("delete ownerOne: %v", err)
+	grant.ExpiresAt = &deadline
+	writerBinding, err := iam.GrantBinding(ctx, manager, grant)
+	if err != nil {
+		t.Fatalf("grant a dev-only writer binding until the administrator's expiry: %v", err)
 	}
 
-	var emptyLabels []*model.ResourceLabel
-	devAppUpdate, _ := iam.UpdateResourceCheck(application.PermissionUpdate, payments, "dev", application.TargetKindApplication, "checkout", nil, &emptyLabels, "1")
-	if err := iam.AuthorizePrincipal(ctx, devUser, devAppUpdate); err != nil {
-		t.Fatalf("expected durable devUser grant to remain valid on Thursday after issuer removal: %v", err)
+	updatedPermissions := []iam.Permission{application.PermissionUpdate, secret.PermissionDelete}
+	if _, err := iam.UpdateRole(ctx, owner, iam.UpdateRoleInput{RoleID: role.ID, Permissions: &updatedPermissions}); err != nil {
+		t.Fatal(err)
+	}
+	secretDelete, err := iam.ExistingResourceCheck(secret.PermissionDelete, payments, "dev", secret.TargetKindSecret, "example", nil, "1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := iam.AuthorizePrincipal(ctx, writer, secretDelete); !errors.Is(err, iam.ErrPermissionDenied) {
+		t.Errorf("permission added to the role without renewal: got %v, want ErrPermissionDenied", err)
+	}
+	renew := iam.RenewBindingInput{BindingID: writerBinding.ID, ConditionCEL: &dev, ExpiresAt: &later}
+	if _, err := iam.RenewBinding(ctx, manager, renew); !errors.Is(err, iam.ErrDelegationDenied) {
+		t.Errorf("renewal beyond the administrator's deadline: got %v, want ErrDelegationDenied", err)
+	}
+	renew.ExpiresAt = &deadline
+	if _, err := iam.RenewBinding(ctx, manager, renew); err != nil {
+		t.Fatalf("renew dev-only writer binding: %v", err)
 	}
 
-	// devMgr (whose authority was revoked) CANNOT renew devUser's binding.
-	laterThursday := thursday.Add(2 * time.Hour)
-	if _, err := iam.RenewBinding(ctx, devMgr, iam.RenewBindingInput{
-		BindingID:    devUserBinding.ID,
-		ConditionCEL: &devCond,
-		ExpiresAt:    &laterThursday,
-	}); err == nil {
-		t.Error("expected revoked devMgr to fail renewing devUser binding")
+	expiredCtx := iam.NewContext(baseCtx, pool, iam.WithClock(func() time.Time { return deadline }))
+	grant.ExpiresAt = &later
+	if _, err := iam.GrantBinding(expiredCtx, manager, grant); !errors.Is(err, iam.ErrDelegationDenied) {
+		t.Errorf("issuing a grant exactly at administrator expiry: got %v, want ErrDelegationDenied", err)
+	}
+	if _, err := iam.RevokeBinding(ctx, owner, iam.RevokeBindingInput{BindingID: managerBinding.ID, Reason: "manager rotated off the project"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := iam.RenewBinding(ctx, manager, renew); !errors.Is(err, iam.ErrDelegationDenied) {
+		t.Errorf("renewal by a revoked administrator: got %v, want ErrDelegationDenied", err)
+	}
+	if _, err := pool.Exec(ctx, `DELETE FROM users WHERE id = $1`, manager.UserID); err != nil {
+		t.Fatal(err)
+	}
+	if err := iam.AuthorizePrincipal(ctx, writer, secretDelete); err != nil {
+		t.Errorf("renewed permission must survive the removal of its issuer: %v", err)
+	}
+	prodDelete, err := iam.ExistingResourceCheck(secret.PermissionDelete, payments, "prod", secret.TargetKindSecret, "example", nil, "1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := iam.AuthorizePrincipal(ctx, writer, prodDelete); !errors.Is(err, iam.ErrPermissionDenied) {
+		t.Errorf("renewed dev-only binding authorizing prod: got %v, want ErrPermissionDenied", err)
 	}
 
-	// Roster check on Thursday: ownerTwo (SyncExternal=true) and devUser (SyncExternal=false) are direct members;
-	// revoked devMgr is no longer in active roster, and remains visible in historical bindings!
 	roster, err := iam.ListTeamRoster(ctx, payments)
 	if err != nil {
-		t.Fatalf("ListTeamRoster: %v", err)
+		t.Fatal(err)
 	}
-	if len(roster) != 2 {
-		t.Fatalf("expected 2 active roster members (ownerTwo + devUser), got %+v", roster)
+	gotSync := make(map[string]bool)
+	for _, member := range roster {
+		gotSync[member.Email] = member.SyncExternal
 	}
-	for _, m := range roster {
-		if m.UserID == devUserID && m.SyncExternal {
-			t.Error("scoped devUser binding must have SyncExternal=false")
-		}
-		if m.UserID == ownerTwoID && !m.SyncExternal {
-			t.Error("unscoped ownerTwo binding must have SyncExternal=true")
-		}
+	if diff := cmp.Diff(map[string]bool{owner.Identity: true, writer.Identity: false}, gotSync); diff != "" {
+		t.Errorf("active roster external sync (-want +got):\n%s", diff)
 	}
 
-	activeBindings, err := iam.ListBindings(ctx, ownerTwo, iam.ScopeTeam, &payments, false)
-	if err != nil {
-		t.Fatalf("ListBindings(active): %v", err)
+	if _, err := iam.RevokeBinding(ctx, owner, iam.RevokeBindingInput{BindingID: writerBinding.ID, Reason: "access no longer needed"}); err != nil {
+		t.Fatal(err)
 	}
-	historicalBindings, err := iam.ListBindings(ctx, ownerTwo, iam.ScopeTeam, &payments, true)
-	if err != nil {
-		t.Fatalf("ListBindings(historical): %v", err)
+	if err := iam.AuthorizePrincipal(ctx, writer, secretDelete); !errors.Is(err, iam.ErrPermissionDenied) {
+		t.Errorf("authorize after revocation: got %v, want ErrPermissionDenied", err)
 	}
-	if len(historicalBindings) <= len(activeBindings) {
-		t.Errorf("expected historical bindings (%d) > active bindings (%d)", len(historicalBindings), len(activeBindings))
+	for _, includeHistorical := range []bool{false, true} {
+		bindings, err := iam.ListBindings(ctx, owner, iam.ScopeTeam, &payments, includeHistorical)
+		if err != nil {
+			t.Fatal(err)
+		}
+		hasWriterBinding := slices.ContainsFunc(bindings, func(b *iam.Binding) bool { return b.ID == writerBinding.ID })
+		if hasWriterBinding != includeHistorical {
+			t.Errorf("listing with includeHistorical=%v returned revoked writer binding: %v", includeHistorical, hasWriterBinding)
+		}
 	}
-
-	// 7. Successor (ownerTwo) can inspect and revoke devUser's durable binding before Friday!
-	if _, err := iam.RevokeBinding(ctx, ownerTwo, iam.RevokeBindingInput{
-		BindingID: devUserBinding.ID,
-		Reason:    "revoked by successor ownerTwo",
-	}); err != nil {
-		t.Fatalf("successor RevokeBinding: %v", err)
+	var auditCount int
+	if err := pool.QueryRow(ctx, `
+		SELECT count(*) FROM iam_audit_entries
+		WHERE target_binding_id = $1 AND action IN ('BINDING_GRANTED', 'BINDING_RENEWED', 'BINDING_REVOKED')
+	`, writerBinding.ID).Scan(&auditCount); err != nil {
+		t.Fatal(err)
 	}
-	if err := iam.AuthorizePrincipal(ctx, devUser, devAppUpdate); !errors.Is(err, iam.ErrPermissionDenied) {
-		t.Errorf("expected devUser access revoked immediately, got %v", err)
+	if auditCount != 3 {
+		t.Errorf("writer binding audit entries: got %d, want 3", auditCount)
 	}
 }

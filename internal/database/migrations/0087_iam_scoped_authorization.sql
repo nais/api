@@ -56,7 +56,6 @@ EXECUTE FUNCTION set_updated_at ()
 CREATE TABLE iam_custom_role_permissions (
 	role_id UUID NOT NULL REFERENCES iam_custom_roles (id) ON DELETE CASCADE,
 	permission TEXT NOT NULL CHECK (BTRIM(permission) <> ''),
-	can_delegate BOOLEAN NOT NULL DEFAULT FALSE,
 	PRIMARY KEY (role_id, permission)
 )
 ;
@@ -71,6 +70,7 @@ CREATE TABLE iam_bindings (
 	github_repository_name TEXT,
 	github_repository_id TEXT,
 	role_id UUID NOT NULL,
+	granted_permissions TEXT[] NOT NULL,
 	scope_type TEXT NOT NULL CHECK (scope_type IN ('TENANT', 'TEAM', 'RESOURCE')),
 	scope_team_slug slug REFERENCES teams (slug) ON DELETE CASCADE,
 	scope_resource_kind TEXT,
@@ -305,36 +305,6 @@ BEFORE DELETE ON iam_custom_roles FOR EACH ROW
 EXECUTE FUNCTION prevent_bound_custom_role_delete ()
 ;
 
-CREATE TABLE iam_binding_limits (
-	id UUID PRIMARY KEY DEFAULT GEN_RANDOM_UUID(),
-	binding_id UUID NOT NULL REFERENCES iam_bindings (id) ON DELETE CASCADE,
-	permission TEXT NOT NULL CHECK (BTRIM(permission) <> ''),
-	can_delegate BOOLEAN NOT NULL DEFAULT FALSE,
-	source_binding_id UUID REFERENCES iam_bindings (id) ON DELETE SET NULL,
-	limit_scope_type TEXT NOT NULL CHECK (limit_scope_type IN ('TENANT', 'TEAM')),
-	limit_team_slug slug REFERENCES teams (slug) ON DELETE CASCADE,
-	limit_condition_cel TEXT CHECK (
-		limit_condition_cel IS NULL
-		OR BTRIM(limit_condition_cel) <> ''
-	),
-	max_expires_at TIMESTAMPTZ,
-	created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-	CONSTRAINT iam_binding_limits_scope_check CHECK (
-		(
-			limit_scope_type = 'TENANT'
-			AND limit_team_slug IS NULL
-		)
-		OR (
-			limit_scope_type = 'TEAM'
-			AND limit_team_slug IS NOT NULL
-		)
-	)
-)
-;
-
-CREATE INDEX idx_iam_binding_limits_binding_perm ON iam_binding_limits (binding_id, permission)
-;
-
 CREATE TABLE iam_audit_entries (
 	id UUID PRIMARY KEY DEFAULT GEN_RANDOM_UUID(),
 	created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
@@ -421,9 +391,6 @@ $$ LANGUAGE plpgsql
 
 -- +goose StatementEnd
 DROP TABLE IF EXISTS iam_audit_entries
-;
-
-DROP TABLE IF EXISTS iam_binding_limits
 ;
 
 DROP TRIGGER IF EXISTS iam_custom_roles_prevent_bound_delete_trigger ON iam_custom_roles

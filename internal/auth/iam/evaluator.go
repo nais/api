@@ -55,10 +55,10 @@ func EvaluateSnapshot(ctx context.Context, principal Principal, reqs []CheckRequ
 		return nil, fmt.Errorf("%w: batch size %d exceeds maximum %d", ErrInvalidTarget, len(reqs), MaxBatchChecks)
 	}
 
-	roles := make(map[uuid.UUID]*RoleDefinition, len(snapshot.Roles)+12)
-	for _, pre := range PredefinedRoles() {
-		r := pre
-		roles[r.ID] = &r
+	predefined := PredefinedRoles()
+	roles := make(map[uuid.UUID]*RoleDefinition, len(snapshot.Roles)+len(predefined))
+	for i := range predefined {
+		roles[predefined[i].ID] = &predefined[i]
 	}
 	for k, v := range snapshot.Roles {
 		roles[k] = v
@@ -212,32 +212,16 @@ func loadPolicySnapshot(ctx context.Context, principal Principal, teams []slug.S
 	}
 
 	snap := &loadedPolicySnapshot{now: now, roles: make(map[uuid.UUID]*RoleDefinition)}
-	bindings := make(map[uuid.UUID]*Binding)
 	for _, row := range rows {
-		b := bindings[row.IamBinding.ID]
-		if b == nil {
-			b = toBindingModel(&row.IamBinding, nil)
-			bindings[b.ID] = b
-			snap.bindings = append(snap.bindings, b)
+		b := toBindingModel(&row.IamBinding)
+		snap.bindings = append(snap.bindings, b)
+		if snap.roles[b.RoleID] != nil {
+			continue
 		}
-		limit := toBindingLimitModel(&row.IamBindingLimit)
-		b.Limits = append(b.Limits, limit)
-
-		role := snap.roles[b.RoleID]
-		if role == nil {
-			if predefined, ok := LookupPredefinedRole(b.RoleID); ok {
-				snap.roles[b.RoleID] = &predefined
-				continue
-			}
-			role = &RoleDefinition{ID: b.RoleID}
-			snap.roles[b.RoleID] = role
-		}
-		if row.CustomRoleHasPermission && !slices.ContainsFunc(role.Permissions, func(p RolePermissionEntry) bool {
-			return p.Permission == limit.Permission
-		}) {
-			role.Permissions = append(role.Permissions, RolePermissionEntry{
-				Permission: limit.Permission, AllowUse: true, CanDelegate: row.CustomRoleCanDelegate,
-			})
+		if predefined, ok := LookupPredefinedRole(b.RoleID); ok {
+			snap.roles[b.RoleID] = &predefined
+		} else {
+			snap.roles[b.RoleID] = &RoleDefinition{ID: b.RoleID, Permissions: toPermissions(row.CustomRolePermissions)}
 		}
 	}
 
@@ -348,18 +332,10 @@ func evaluateState(
 		}
 
 		role := snap.roles[b.RoleID]
-		if role == nil || !roleHasPermission(role, req.Permission) {
+		if role == nil || !slices.Contains(role.Permissions, req.Permission) || !slices.Contains(b.GrantedPermissions, req.Permission) {
 			continue
 		}
-
-		limitOK, limitUnresolved, limitErr := evaluateDelegationLimits(ctx, req.Permission, req.Team, state, now, b.Limits)
-		if limitErr != nil && firstEvalErr == nil {
-			firstEvalErr = limitErr
-		}
-		if limitUnresolved {
-			sawUnresolved = true
-		}
-		if !limitOK {
+		if isGrantManagementPermission(req.Permission) && (!isAdministrativeRole(b.RoleID) || b.ConditionCEL != nil) {
 			continue
 		}
 
@@ -384,43 +360,6 @@ func evaluateState(
 	return matched, sawUnresolved, firstEvalErr
 }
 
-func evaluateDelegationLimits(
-	ctx context.Context,
-	perm Permission,
-	targetTeam *slug.Slug,
-	state ResourceAttributes,
-	now time.Time,
-	limits []BindingLimit,
-) (allowed bool, sawUnresolved bool, firstEvalErr error) {
-	for _, lim := range limits {
-		if lim.Permission != perm {
-			continue
-		}
-		if lim.MaxExpiresAt != nil && !now.Before(*lim.MaxExpiresAt) {
-			continue
-		}
-		if !scopeMatchesTarget(lim.ScopeType, lim.TeamSlug, targetTeam) {
-			continue
-		}
-		if lim.ConditionCEL != nil && *lim.ConditionCEL != "" {
-			ok, err := evalCondition(ctx, *lim.ConditionCEL, state)
-			if err != nil {
-				if errors.Is(err, ErrUnresolvedTarget) {
-					sawUnresolved = true
-				} else if firstEvalErr == nil {
-					firstEvalErr = err
-				}
-				continue
-			}
-			if !ok {
-				continue
-			}
-		}
-		return true, false, nil
-	}
-	return false, sawUnresolved, firstEvalErr
-}
-
 func scopeMatchesTarget(bindingScope ScopeType, bindingTeam *slug.Slug, targetTeam *slug.Slug) bool {
 	switch bindingScope {
 	case ScopeTenant:
@@ -430,17 +369,4 @@ func scopeMatchesTarget(bindingScope ScopeType, bindingTeam *slug.Slug, targetTe
 	default:
 		return false
 	}
-}
-
-func roleHasPermission(role *RoleDefinition, perm Permission) bool {
-	for _, rp := range role.Permissions {
-		if rp.Permission == perm && (rp.AllowUse || !rp.CanDelegate) {
-			return rp.AllowUse || !isDelegateOnlyEntry(rp)
-		}
-	}
-	return false
-}
-
-func isDelegateOnlyEntry(rp RolePermissionEntry) bool {
-	return !rp.AllowUse && rp.CanDelegate
 }

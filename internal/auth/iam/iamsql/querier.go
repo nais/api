@@ -10,9 +10,9 @@ import (
 )
 
 type Querier interface {
+	AddCustomRolePermission(ctx context.Context, arg AddCustomRolePermissionParams) error
 	CreateBinding(ctx context.Context, arg CreateBindingParams) (*IamBinding, error)
 	CreateCustomRole(ctx context.Context, arg CreateCustomRoleParams) (*IamCustomRole, error)
-	DeleteBindingLimits(ctx context.Context, bindingID uuid.UUID) error
 	DeleteCustomRole(ctx context.Context, id uuid.UUID) (int64, error)
 	DeleteCustomRolePermissionsExcept(ctx context.Context, arg DeleteCustomRolePermissionsExceptParams) error
 	FindActiveAutomatedBinding(ctx context.Context, arg FindActiveAutomatedBindingParams) (*IamBinding, error)
@@ -22,7 +22,6 @@ type Querier interface {
 	GetTenantCustomRoleByName(ctx context.Context, name string) (*IamCustomRole, error)
 	HasActiveDirectTeamAccess(ctx context.Context, arg HasActiveDirectTeamAccessParams) (bool, error)
 	InsertAuditEntry(ctx context.Context, arg InsertAuditEntryParams) (*IamAuditEntry, error)
-	InsertBindingLimit(ctx context.Context, arg InsertBindingLimitParams) (*IamBindingLimit, error)
 	ListAllActiveBindingsForServiceAccount(ctx context.Context, arg ListAllActiveBindingsForServiceAccountParams) ([]*IamBinding, error)
 	ListAllActiveBindingsForUser(ctx context.Context, arg ListAllActiveBindingsForUserParams) ([]*IamBinding, error)
 	ListApplicablePolicy(ctx context.Context, arg ListApplicablePolicyParams) ([]*ListApplicablePolicyRow, error)
@@ -30,15 +29,13 @@ type Querier interface {
 	ListBindingsInScope(ctx context.Context, arg ListBindingsInScopeParams) ([]*IamBinding, error)
 	ListCustomRolePermissions(ctx context.Context, roleID uuid.UUID) ([]*IamCustomRolePermission, error)
 	ListDistinctDirectTeamMemberUsers(ctx context.Context, arg ListDistinctDirectTeamMemberUsersParams) ([]*ListDistinctDirectTeamMemberUsersRow, error)
-	ListLimitsForBindings(ctx context.Context, bindingIds []uuid.UUID) ([]*IamBindingLimit, error)
 	ListPermissionsForCustomRoles(ctx context.Context, roleIds []uuid.UUID) ([]*IamCustomRolePermission, error)
 	ListVisibleCustomRoles(ctx context.Context, teamSlug *slug.Slug) ([]*IamCustomRole, error)
 	PinRepositoryIDOnBindings(ctx context.Context, arg PinRepositoryIDOnBindingsParams) error
+	RenewBinding(ctx context.Context, arg RenewBindingParams) (*IamBinding, error)
 	RevokeAutomatedUserBindingsNotInSet(ctx context.Context, arg RevokeAutomatedUserBindingsNotInSetParams) ([]*RevokeAutomatedUserBindingsNotInSetRow, error)
 	RevokeBinding(ctx context.Context, arg RevokeBindingParams) (*IamBinding, error)
-	UpdateBindingConditionAndExpiry(ctx context.Context, arg UpdateBindingConditionAndExpiryParams) (*IamBinding, error)
 	UpdateCustomRole(ctx context.Context, arg UpdateCustomRoleParams) (*IamCustomRole, error)
-	UpsertCustomRolePermission(ctx context.Context, arg UpsertCustomRolePermissionParams) error
 }
 
 var _ Querier = (*Queries)(nil)
