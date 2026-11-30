@@ -11,6 +11,7 @@ import (
 	"github.com/nais/api/internal/graph/apierror"
 	"github.com/nais/api/internal/graph/pagination"
 	protoapi "github.com/nais/v0s/api/v0s/v1"
+	"github.com/package-url/packageurl-go"
 	"google.golang.org/protobuf/proto"
 )
 
@@ -36,7 +37,19 @@ func selectionKey(operation, filter string) string {
 }
 
 func liveSelectionBinding(operation, key string, filter *protoapi.FindingFilter, order proto.Message) (string, error) {
-	normalizedFilter, err := proto.MarshalOptions{Deterministic: true}.Marshal(filter)
+	cloned := proto.Clone(filter).(*protoapi.FindingFilter)
+	if cloned.Package != "" {
+		p, err := packageurl.FromString(cloned.Package)
+		if err != nil {
+			return "", apierror.Errorf("Invalid vulnerability package filter: %s", err)
+		}
+		if p.Version == "" {
+			p.Qualifiers = nil
+			p.Subpath = ""
+		}
+		cloned.Package = p.ToString()
+	}
+	normalizedFilter, err := proto.MarshalOptions{Deterministic: true}.Marshal(cloned)
 	if err != nil {
 		return "", fmt.Errorf("encode live finding filter: %w", err)
 	}

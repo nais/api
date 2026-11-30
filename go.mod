@@ -47,6 +47,7 @@ require (
 	github.com/nais/unleasherator v0.0.0-20251216221129-efebc54203fe
 	github.com/nais/v0s/api v0.13.0
 	github.com/nais/v13s/pkg/api v0.0.0-20261113094404-2de997d36d8d
+	github.com/package-url/packageurl-go v0.1.7
 	github.com/patrickmn/go-cache v2.1.0+incompatible
 	github.com/pressly/goose/v3 v3.27.0
 	github.com/prometheus/client_golang v1.24.0

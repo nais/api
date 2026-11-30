@@ -12,6 +12,9 @@ func newV0sManager(cfg *Config, watchers *watchers.Watchers) (*v0s.Manager, erro
 	var manager *v0s.Manager
 	var err error
 	if cfg.Fakes.WithFakeKubernetes && cfg.V0s.Endpoint == "" {
+		if cfg.V0s.LiveSelectionEnabled {
+			return nil, fmt.Errorf("V0S_LIVE_SELECTION_ENABLED requires a real v0s endpoint; the local fake uses positional pagination")
+		}
 		manager = v0s.NewFakeManager(
 			grpcworkload.NewServer(watchers.AppWatcher, watchers.JobWatcher),
 			cfg.V0s.SuppressionsEnabled,

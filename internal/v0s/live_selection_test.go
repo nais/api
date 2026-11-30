@@ -362,3 +362,65 @@ func TestLiveFindingRefillKeepsRequestSelectionAndRejectsStaleImages(t *testing.
 		}
 	}
 }
+
+func TestLivePackageCriteriaContinuation(t *testing.T) {
+	for _, tt := range []struct {
+		name, first, equivalent, changed string
+	}{
+		{"unversioned", "pkg:npm/d?arch=x#src", "pkg:npm/d", "pkg:npm/other"},
+		{"versioned", "pkg:npm/d@1?b=y&a=x", "pkg:npm/d@1?a=x&b=y", "pkg:npm/d@1?a=x&b=z"},
+		{"versioned subpath", "pkg:npm/d@1?b=y&a=x#src", "pkg:npm/d@1?a=x&b=y#src", "pkg:npm/d@1?a=x&b=y#other"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			c := &liveSelectionClient{rows: liveRows()}
+			ctx := c.context(t, true)
+			firstFilter := &VulnerabilityFindingFilter{Package: new(tt.first)}
+			first, err := FindingsForSelection(ctx, Scope{}, liveWorkloads("a", "b"), nil, firstFilter, new(1), nil, nil, nil, nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			groups, err := first.Vulnerabilities(ctx, new(1), nil, nil, nil, nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if c.findings[0].Filter.Package != tt.first || c.groups[0].Filter.Package != tt.first || *firstFilter.Package != tt.first {
+				t.Fatal("binding normalization mutated the request filter")
+			}
+			next, err := FindingsForSelection(ctx, Scope{}, liveWorkloads("a", "b"), nil, &VulnerabilityFindingFilter{Package: new(tt.equivalent)}, new(1), first.PageInfo.EndCursor, nil, nil, nil)
+			if err != nil || len(next.Edges) != 1 || next.Edges[0].Node.VulnerabilityIdentifier != "CVE-2" {
+				t.Fatalf("equivalent package continuation: %+v, %v", next, err)
+			}
+			nextGroups, err := next.Vulnerabilities(ctx, new(1), groups.PageInfo.EndCursor, nil, nil, nil)
+			if err != nil || len(nextGroups.Edges) != 1 || nextGroups.Edges[0].Node.VulnerabilityIdentifier != "CVE-2" {
+				t.Fatalf("equivalent package group continuation: %+v, %v", nextGroups, err)
+			}
+			calls := len(c.findings)
+			changed := &VulnerabilityFindingFilter{Package: new(tt.changed)}
+			if _, err := FindingsForSelection(ctx, Scope{}, liveWorkloads("a", "b"), nil, changed, new(1), first.PageInfo.EndCursor, nil, nil, nil); err == nil {
+				t.Fatal("different package criterion accepted")
+			}
+			if len(c.findings) != calls {
+				t.Fatal("changed package reached backend list")
+			}
+			parent, err := FindingsForSelection(ctx, Scope{}, liveWorkloads("a", "b"), nil, changed, nil, nil, nil, nil, nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			groupCalls := len(c.groups)
+			if _, err := parent.Vulnerabilities(ctx, new(1), groups.PageInfo.EndCursor, nil, nil, nil); err == nil {
+				t.Fatal("different group package criterion accepted")
+			}
+			if len(c.groups) != groupCalls {
+				t.Fatal("changed group package reached backend list")
+			}
+			strictCtx := c.context(t, false)
+			strict, err := FindingsForSelection(strictCtx, Scope{}, liveWorkloads("a", "b"), nil, firstFilter, new(1), nil, nil, nil, nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := FindingsForSelection(strictCtx, Scope{}, liveWorkloads("a", "b"), nil, &VulnerabilityFindingFilter{Package: new(tt.equivalent)}, new(1), strict.PageInfo.EndCursor, nil, nil, nil); err == nil {
+				t.Fatal("strict package binding was normalized")
+			}
+		})
+	}
+}

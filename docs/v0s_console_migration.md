@@ -31,6 +31,10 @@ names containing `no-sbom` have missing SBOM coverage. Assessment writes still
 require `V0S_SUPPRESSIONS_ENABLED=true`; fake assessments are lost on restart.
 Non-fake deployments still require `V0S_ENDPOINT`.
 
+Live-selection pagination requires a real v0s endpoint. Enabling
+`V0S_LIVE_SELECTION_ENABLED` with the local fake fallback fails startup because
+the fake uses positional cursors, not exclusive keyset boundaries.
+
 ## Implementation gaps
 
 | Capability                       | Current implementation                                                                                                    | Required work                                           |
@@ -292,6 +296,10 @@ API inventory and its current-image backend selector. Every list/refill/probe
 uses that request's same explicit selector, even when empty. API's version-2
 wrapper binds operation, logical key, normalized finding criteria (including
 explicit scope), and presentation order, in a separate live binding domain.
+Package criteria use the pinned backend's canonical PURL rules when binding:
+versioned PURLs retain qualifiers/subpath; versionless PURLs match the package
+key, excluding qualifiers/subpath. Only a cloned binding filter is normalized;
+the backend request and strict-mode bindings remain unchanged.
 The wrapper is checked before the corresponding backend list RPC. Only its
 unchanged backend token controls exclusive seeking; its offset is display
 bookkeeping. Page size and traversal direction are not bound.
