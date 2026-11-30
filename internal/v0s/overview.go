@@ -38,7 +38,7 @@ func vulnerabilityOverviewOrder(input *VulnerabilityOverviewOrder) (*protoapi.Vu
 	return order, nil
 }
 
-func vulnerabilityOverviews(ctx context.Context, l *loaders, filter *protoapi.FindingFilter, selector *protoapi.WorkloadSelector, binding string, first *int, after *pagination.Cursor, last *int, before *pagination.Cursor, orderBy *VulnerabilityOverviewOrder) (*VulnerabilityOverviewConnection, error) {
+func vulnerabilityOverviews(ctx context.Context, l *loaders, filter *protoapi.FindingFilter, selector *protoapi.WorkloadSelector, binding, liveKey string, first *int, after *pagination.Cursor, last *int, before *pagination.Cursor, orderBy *VulnerabilityOverviewOrder) (*VulnerabilityOverviewConnection, error) {
 	if err := requireRead(ctx); err != nil {
 		return nil, err
 	}
@@ -51,7 +51,15 @@ func vulnerabilityOverviews(ctx context.Context, l *loaders, filter *protoapi.Fi
 	if err != nil {
 		return nil, fmt.Errorf("encode v0s vulnerability overview selection: %w", err)
 	}
-	p, err := parsePage(first, after, last, before, selectionKey("vulnerability-overview", binding+string(data)))
+	selection := selectionKey("vulnerability-overview", binding+string(data))
+	if liveKey != "" {
+		req.WorkloadSelectionKey = &liveKey
+		selection, err = liveSelectionBinding("vulnerability-overview", liveKey, filter, order)
+		if err != nil {
+			return nil, err
+		}
+	}
+	p, err := parseSelectionPage(first, after, last, before, selection, liveKey != "")
 	if err != nil {
 		return nil, err
 	}

@@ -199,6 +199,12 @@ values:
     config:
       type: bool
 
+  v0s.liveSelectionEnabled:
+    displayName: Live vulnerability pagination
+    description: Defaults to false. Enable only after every reachable v0s server supports api/v0.13.0 live selection. Existing cursor chains must restart when switching modes.
+    config:
+      type: bool
+
   unleash.enabled:
     displayName: Unleash feature flag
     description: Enable Unleash feature flag
