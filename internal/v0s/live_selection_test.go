@@ -124,7 +124,7 @@ func liveWorkloads(names ...string) []workload.Workload {
 func TestLiveSelectionRebuildsInventoryAndPreservesBackendBoundary(t *testing.T) {
 	c := &liveSelectionClient{rows: liveRows()}
 	ctx := c.context(t, true)
-	first, err := FindingsForSelection(ctx, Scope{}, liveWorkloads("a", "b", "c"), nil, nil, new(2), nil, nil, nil, nil)
+	first, err := FindingsForSelection(ctx, Scope{}, liveWorkloads("a", "b", "c"), nil, nil, new(2), nil, nil, nil, nil, true)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -158,7 +158,7 @@ func TestLiveSelectionRebuildsInventoryAndPreservesBackendBoundary(t *testing.T)
 				after, firstSize = first.PageInfo.EndCursor, new(2)
 			}
 			start := len(c.findings)
-			page, err := FindingsForSelection(ctx, Scope{}, selected, nil, nil, firstSize, after, lastSize, before, nil)
+			page, err := FindingsForSelection(ctx, Scope{}, selected, nil, nil, firstSize, after, lastSize, before, nil, true)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -180,7 +180,7 @@ func TestLiveSelectionRebuildsInventoryAndPreservesBackendBoundary(t *testing.T)
 			if diff := cmp.Diff(want, got); diff != "" {
 				t.Fatalf("findings (-want +got): %s", diff)
 			}
-			parent, err := FindingsForSelection(ctx, Scope{}, selected, nil, nil, nil, nil, nil, nil, nil)
+			parent, err := FindingsForSelection(ctx, Scope{}, selected, nil, nil, nil, nil, nil, nil, nil, true)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -207,7 +207,7 @@ func TestLiveSelectionRebuildsInventoryAndPreservesBackendBoundary(t *testing.T)
 		})
 	}
 	ctx = c.context(t, true)
-	empty, err := FindingsForSelection(ctx, Scope{}, []workload.Workload{}, nil, nil, new(1), first.PageInfo.EndCursor, nil, nil, nil)
+	empty, err := FindingsForSelection(ctx, Scope{}, []workload.Workload{}, nil, nil, new(1), first.PageInfo.EndCursor, nil, nil, nil, true)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -241,7 +241,7 @@ func TestLiveCursorBindsNormalizedCriteriaAndRejectsModeChanges(t *testing.T) {
 		Environments: []string{"dev", "dev"}, Labels: []*model.LabelFilter{{Key: "owner"}, {Key: "owner"}},
 	}
 	filter := &VulnerabilityFindingFilter{PackageType: new("NPM"), VulnerabilityIdentifiers: []string{"CVE-2", "CVE-1", "CVE-1"}}
-	first, err := FindingsForSelection(ctx, Scope{}, liveWorkloads("a", "b"), metadata, filter, new(1), nil, nil, nil, nil)
+	first, err := FindingsForSelection(ctx, Scope{}, liveWorkloads("a", "b"), metadata, filter, new(1), nil, nil, nil, nil, true)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -254,7 +254,7 @@ func TestLiveCursorBindsNormalizedCriteriaAndRejectsModeChanges(t *testing.T) {
 		Environments: []string{"dev"}, Labels: []*model.LabelFilter{{Key: "owner"}},
 	}
 	filterEquivalent := &VulnerabilityFindingFilter{PackageType: new("npm"), VulnerabilityIdentifiers: []string{"CVE-1", "CVE-2"}}
-	parent, err := FindingsForSelection(ctx, Scope{}, liveWorkloads("a", "b"), equivalent, filterEquivalent, new(2), first.PageInfo.EndCursor, nil, nil, nil)
+	parent, err := FindingsForSelection(ctx, Scope{}, liveWorkloads("a", "b"), equivalent, filterEquivalent, new(2), first.PageInfo.EndCursor, nil, nil, nil, true)
 	if err != nil {
 		t.Fatalf("equivalent criteria rejected: %v", err)
 	}
@@ -294,14 +294,14 @@ func TestLiveCursorBindsNormalizedCriteriaAndRejectsModeChanges(t *testing.T) {
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			calls := len(c.findings)
-			if _, err := FindingsForSelection(tt.ctx, tt.scope, liveWorkloads("a"), tt.metadata, tt.filter, new(1), first.PageInfo.EndCursor, nil, nil, tt.order); err == nil {
+			if _, err := FindingsForSelection(tt.ctx, tt.scope, liveWorkloads("a"), tt.metadata, tt.filter, new(1), first.PageInfo.EndCursor, nil, nil, tt.order, true); err == nil {
 				t.Fatal("incompatible cursor accepted")
 			}
 			if len(c.findings) != calls {
 				t.Fatal("wrapper was not validated before listing")
 			}
 			if tt.name != "unauthenticated" {
-				parent, err := FindingsForSelection(tt.ctx, tt.scope, []workload.Workload{}, tt.metadata, tt.filter, nil, nil, nil, nil, nil)
+				parent, err := FindingsForSelection(tt.ctx, tt.scope, []workload.Workload{}, tt.metadata, tt.filter, nil, nil, nil, nil, nil, true)
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -318,17 +318,17 @@ func TestLiveCursorBindsNormalizedCriteriaAndRejectsModeChanges(t *testing.T) {
 		})
 	}
 	strictContext := c.context(t, false)
-	strict, err := FindingsForSelection(strictContext, Scope{}, liveWorkloads("a", "b"), nil, nil, new(1), nil, nil, nil, nil)
+	strict, err := FindingsForSelection(strictContext, Scope{}, liveWorkloads("a", "b"), nil, nil, new(1), nil, nil, nil, nil, true)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := FindingsForSelection(ctx, Scope{}, liveWorkloads("a", "b"), nil, nil, new(1), strict.PageInfo.EndCursor, nil, nil, nil); err == nil || !strings.Contains(err.Error(), "restart without a cursor") {
+	if _, err := FindingsForSelection(ctx, Scope{}, liveWorkloads("a", "b"), nil, nil, new(1), strict.PageInfo.EndCursor, nil, nil, nil, true); err == nil || !strings.Contains(err.Error(), "restart without a cursor") {
 		t.Fatalf("strict cursor requires explicit restart: %v", err)
 	}
-	if _, err := FindingsForSelection(strictContext, Scope{}, liveWorkloads("a"), nil, nil, new(1), strict.PageInfo.EndCursor, nil, nil, nil); err == nil {
+	if _, err := FindingsForSelection(strictContext, Scope{}, liveWorkloads("a"), nil, nil, new(1), strict.PageInfo.EndCursor, nil, nil, nil, true); err == nil {
 		t.Fatal("strict inventory binding changed")
 	}
-	if _, err := FindingsForSelection(strictContext, Scope{}, liveWorkloads("a", "b"), nil, nil, new(2), strict.PageInfo.EndCursor, nil, nil, nil); err != nil {
+	if _, err := FindingsForSelection(strictContext, Scope{}, liveWorkloads("a", "b"), nil, nil, new(2), strict.PageInfo.EndCursor, nil, nil, nil, true); err != nil {
 		t.Fatalf("strict continuation broken: %v", err)
 	}
 	if c.findings[len(c.findings)-1].WorkloadSelectionKey != nil {
@@ -339,7 +339,7 @@ func TestLiveCursorBindsNormalizedCriteriaAndRejectsModeChanges(t *testing.T) {
 func TestLiveFindingRefillKeepsRequestSelectionAndRejectsStaleImages(t *testing.T) {
 	c := &liveSelectionClient{rows: liveRows(), stale: map[int]bool{1: true}}
 	ctx := c.context(t, true)
-	first, err := FindingsForSelection(ctx, Scope{}, liveWorkloads("a", "b", "c"), nil, nil, new(1), nil, nil, nil, nil)
+	first, err := FindingsForSelection(ctx, Scope{}, liveWorkloads("a", "b", "c"), nil, nil, new(1), nil, nil, nil, nil, true)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -349,7 +349,7 @@ func TestLiveFindingRefillKeepsRequestSelectionAndRejectsStaleImages(t *testing.
 	if len(c.findings) != 2 || c.findings[1].PageToken != "opaque/backend:2" {
 		t.Fatalf("expected bounded refill: %v", c.findings)
 	}
-	back, err := FindingsForSelection(ctx, Scope{}, liveWorkloads("a", "b", "c"), nil, nil, nil, nil, new(1), first.PageInfo.StartCursor, nil)
+	back, err := FindingsForSelection(ctx, Scope{}, liveWorkloads("a", "b", "c"), nil, nil, nil, nil, new(1), first.PageInfo.StartCursor, nil, true)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -375,7 +375,7 @@ func TestLivePackageCriteriaContinuation(t *testing.T) {
 			c := &liveSelectionClient{rows: liveRows()}
 			ctx := c.context(t, true)
 			firstFilter := &VulnerabilityFindingFilter{Package: new(tt.first)}
-			first, err := FindingsForSelection(ctx, Scope{}, liveWorkloads("a", "b"), nil, firstFilter, new(1), nil, nil, nil, nil)
+			first, err := FindingsForSelection(ctx, Scope{}, liveWorkloads("a", "b"), nil, firstFilter, new(1), nil, nil, nil, nil, true)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -386,7 +386,7 @@ func TestLivePackageCriteriaContinuation(t *testing.T) {
 			if c.findings[0].Filter.Package != tt.first || c.groups[0].Filter.Package != tt.first || *firstFilter.Package != tt.first {
 				t.Fatal("binding normalization mutated the request filter")
 			}
-			next, err := FindingsForSelection(ctx, Scope{}, liveWorkloads("a", "b"), nil, &VulnerabilityFindingFilter{Package: new(tt.equivalent)}, new(1), first.PageInfo.EndCursor, nil, nil, nil)
+			next, err := FindingsForSelection(ctx, Scope{}, liveWorkloads("a", "b"), nil, &VulnerabilityFindingFilter{Package: new(tt.equivalent)}, new(1), first.PageInfo.EndCursor, nil, nil, nil, true)
 			if err != nil || len(next.Edges) != 1 || next.Edges[0].Node.VulnerabilityIdentifier != "CVE-2" {
 				t.Fatalf("equivalent package continuation: %+v, %v", next, err)
 			}
@@ -396,13 +396,13 @@ func TestLivePackageCriteriaContinuation(t *testing.T) {
 			}
 			calls := len(c.findings)
 			changed := &VulnerabilityFindingFilter{Package: new(tt.changed)}
-			if _, err := FindingsForSelection(ctx, Scope{}, liveWorkloads("a", "b"), nil, changed, new(1), first.PageInfo.EndCursor, nil, nil, nil); err == nil {
+			if _, err := FindingsForSelection(ctx, Scope{}, liveWorkloads("a", "b"), nil, changed, new(1), first.PageInfo.EndCursor, nil, nil, nil, true); err == nil {
 				t.Fatal("different package criterion accepted")
 			}
 			if len(c.findings) != calls {
 				t.Fatal("changed package reached backend list")
 			}
-			parent, err := FindingsForSelection(ctx, Scope{}, liveWorkloads("a", "b"), nil, changed, nil, nil, nil, nil, nil)
+			parent, err := FindingsForSelection(ctx, Scope{}, liveWorkloads("a", "b"), nil, changed, nil, nil, nil, nil, nil, true)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -414,11 +414,11 @@ func TestLivePackageCriteriaContinuation(t *testing.T) {
 				t.Fatal("changed group package reached backend list")
 			}
 			strictCtx := c.context(t, false)
-			strict, err := FindingsForSelection(strictCtx, Scope{}, liveWorkloads("a", "b"), nil, firstFilter, new(1), nil, nil, nil, nil)
+			strict, err := FindingsForSelection(strictCtx, Scope{}, liveWorkloads("a", "b"), nil, firstFilter, new(1), nil, nil, nil, nil, true)
 			if err != nil {
 				t.Fatal(err)
 			}
-			if _, err := FindingsForSelection(strictCtx, Scope{}, liveWorkloads("a", "b"), nil, &VulnerabilityFindingFilter{Package: new(tt.equivalent)}, new(1), strict.PageInfo.EndCursor, nil, nil, nil); err == nil {
+			if _, err := FindingsForSelection(strictCtx, Scope{}, liveWorkloads("a", "b"), nil, &VulnerabilityFindingFilter{Package: new(tt.equivalent)}, new(1), strict.PageInfo.EndCursor, nil, nil, nil, true); err == nil {
 				t.Fatal("strict package binding was normalized")
 			}
 		})

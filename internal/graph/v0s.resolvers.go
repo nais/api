@@ -2,6 +2,7 @@ package graph
 
 import (
 	"context"
+	"strings"
 
 	"github.com/nais/api/internal/graph/gengql"
 	"github.com/nais/api/internal/graph/pagination"
@@ -55,7 +56,17 @@ func (r *queryResolver) VulnerabilityFindings(ctx context.Context, filter *v0s.V
 	if err != nil {
 		return nil, err
 	}
-	return v0s.FindingsForSelection(ctx, v0s.Scope{}, selected, metadata, findings, first, after, last, before, orderBy)
+	includePage := false
+	for _, field := range getPreloads(ctx) {
+		switch field {
+		case "vulnerabilities", "summary", "__typename":
+		default:
+			if !strings.Contains(field, ".") {
+				includePage = true
+			}
+		}
+	}
+	return v0s.FindingsForSelection(ctx, v0s.Scope{}, selected, metadata, findings, first, after, last, before, orderBy, includePage)
 }
 
 func (r *queryResolver) Vulnerability(ctx context.Context, identifier string) (*v0s.Vulnerability, error) {
@@ -76,7 +87,7 @@ func (r *teamResolver) VulnerabilityFindings(ctx context.Context, obj *team.Team
 		metadata = &v0s.VulnerabilityWorkloadFilter{Environments: filter.Environments, Labels: filter.Labels}
 		findings = &filter.VulnerabilityFindingFilter
 	}
-	return v0s.FindingsForSelection(ctx, scope, selectTeamWorkloads(ctx, obj.Slug, workloadFilter), metadata, findings, first, after, last, before, orderBy)
+	return v0s.FindingsForSelection(ctx, scope, selectTeamWorkloads(ctx, obj.Slug, workloadFilter), metadata, findings, first, after, last, before, orderBy, true)
 }
 
 func (r *teamResolver) VulnerabilitySuppressions(ctx context.Context, obj *team.Team, filter *v0s.TeamVulnerabilitySuppressionsFilter, first *int, after *pagination.Cursor, last *int, before *pagination.Cursor) (*pagination.Connection[*v0s.VulnerabilitySuppression], error) {
