@@ -49,7 +49,7 @@ type legacyRepoRow struct {
 }
 
 // BackfillFromLegacy idempotently reconciles legacy admins, user_roles,
-// service_account_roles, and team_repositories into IAM bindings and delegation limits
+// service_account_roles, and team_repositories into IAM bindings
 // without inventing expiry timestamps or modifying MANUAL bindings.
 func BackfillFromLegacy(ctx context.Context, pool *pgxpool.Pool) (*BackfillReport, error) {
 	if !HasContext(ctx) {
@@ -151,21 +151,19 @@ func BackfillFromLegacy(ctx context.Context, pool *pgxpool.Pool) (*BackfillRepor
 			}
 
 			created, err := q.CreateBinding(ctx, iamsql.CreateBindingParams{
-				PrincipalKind:    string(PrincipalUser),
-				UserID:           &uid,
-				RoleID:           roleID,
-				ScopeType:        string(scopeType),
-				ScopeTeamSlug:    ur.teamSlug,
-				SyncExternal:     syncExt,
-				Source:           string(BindingSourceMigrationBackfill),
-				SourceKey:        "legacy_user_roles",
-				IssuedByKind:     string(sys.Kind),
-				IssuedByIdentity: sys.Identity,
+				PrincipalKind:      string(PrincipalUser),
+				UserID:             &uid,
+				RoleID:             roleID,
+				GrantedPermissions: grantablePermissions(&roleDef, scopeType),
+				ScopeType:          string(scopeType),
+				ScopeTeamSlug:      ur.teamSlug,
+				SyncExternal:       syncExt,
+				Source:             string(BindingSourceMigrationBackfill),
+				SourceKey:          "legacy_user_roles",
+				IssuedByKind:       string(sys.Kind),
+				IssuedByIdentity:   sys.Identity,
 			})
 			if err != nil {
-				return err
-			}
-			if _, err := insertUnrestrictedLimitsForRole(ctx, q, created.ID, &roleDef, scopeType, ur.teamSlug, nil, nil, nil); err != nil {
 				return err
 			}
 			keepUserBindingIDs[created.ID] = struct{}{}
@@ -268,21 +266,19 @@ func BackfillFromLegacy(ctx context.Context, pool *pgxpool.Pool) (*BackfillRepor
 			}
 
 			created, err := q.CreateBinding(ctx, iamsql.CreateBindingParams{
-				PrincipalKind:    string(PrincipalServiceAccount),
-				ServiceAccountID: &sid,
-				RoleID:           roleID,
-				ScopeType:        string(scopeType),
-				ScopeTeamSlug:    sr.teamSlug,
-				SyncExternal:     false,
-				Source:           string(BindingSourceMigrationBackfill),
-				SourceKey:        "legacy_sa_roles",
-				IssuedByKind:     string(sys.Kind),
-				IssuedByIdentity: sys.Identity,
+				PrincipalKind:      string(PrincipalServiceAccount),
+				ServiceAccountID:   &sid,
+				RoleID:             roleID,
+				GrantedPermissions: grantablePermissions(&roleDef, scopeType),
+				ScopeType:          string(scopeType),
+				ScopeTeamSlug:      sr.teamSlug,
+				SyncExternal:       false,
+				Source:             string(BindingSourceMigrationBackfill),
+				SourceKey:          "legacy_sa_roles",
+				IssuedByKind:       string(sys.Kind),
+				IssuedByIdentity:   sys.Identity,
 			})
 			if err != nil {
-				return err
-			}
-			if _, err := insertUnrestrictedLimitsForRole(ctx, q, created.ID, &roleDef, scopeType, sr.teamSlug, nil, nil, nil); err != nil {
 				return err
 			}
 			keepSABindingIDs[created.ID] = struct{}{}
@@ -396,15 +392,13 @@ func BackfillFromLegacy(ctx context.Context, pool *pgxpool.Pool) (*BackfillRepor
 				ScopeType:            string(ScopeTeam),
 				ScopeTeamSlug:        &ts,
 				SyncExternal:         false,
+				GrantedPermissions:   grantablePermissions(&ghRoleDef, ScopeTeam),
 				Source:               string(BindingSourceLinkedRepository),
 				SourceKey:            "team_repository",
 				IssuedByKind:         string(sys.Kind),
 				IssuedByIdentity:     sys.Identity,
 			})
 			if err != nil {
-				return err
-			}
-			if _, err := insertUnrestrictedLimitsForRole(ctx, q, created.ID, &ghRoleDef, ScopeTeam, &ts, nil, nil, nil); err != nil {
 				return err
 			}
 			keepRepoBindingIDs[created.ID] = struct{}{}

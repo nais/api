@@ -53,22 +53,18 @@ func TestRawApplyRequiresMatchingTeamGrant(t *testing.T) {
 	payments := slug.Slug("payments")
 	admin := iam.UserPrincipal(uuid.New(), "admin@example.com")
 	tenantGrant := &iam.Binding{
-		ID:        uuid.New(),
-		RoleID:    iam.RoleIDTenantAdmin,
-		ScopeType: iam.ScopeTenant,
-		Limits: []iam.BindingLimit{
-			{Permission: application.PermissionUpdate, ScopeType: iam.ScopeTenant},
-		},
+		ID:                 uuid.New(),
+		RoleID:             iam.RoleIDTenantAdmin,
+		ScopeType:          iam.ScopeTenant,
+		GrantedPermissions: []iam.Permission{application.PermissionUpdate},
 	}
 	devGrant := &iam.Binding{
-		ID:            uuid.New(),
-		RoleID:        iam.RoleIDApplicationWriter,
-		ScopeType:     iam.ScopeTeam,
-		ScopeTeamSlug: &payments,
-		ConditionCEL:  new(`resource.environment == "dev"`),
-		Limits: []iam.BindingLimit{
-			{Permission: application.PermissionUpdate, ScopeType: iam.ScopeTeam, TeamSlug: &payments},
-		},
+		ID:                 uuid.New(),
+		RoleID:             iam.RoleIDApplicationWriter,
+		ScopeType:          iam.ScopeTeam,
+		ScopeTeamSlug:      &payments,
+		ConditionCEL:       new(`resource.environment == "dev"`),
+		GrantedPermissions: []iam.Permission{application.PermissionUpdate},
 	}
 
 	for _, tt := range []struct {
@@ -113,30 +109,15 @@ func TestEvaluatorTwoStateLabelsAdditiveGrantsAndClockBoundary(t *testing.T) {
 
 	devHighBindingID := uuid.New()
 	devHighBinding := &iam.Binding{
-		ID:            devHighBindingID,
-		PrincipalKind: iam.PrincipalUser,
-		UserID:        &alice.UserID,
-		RoleID:        iam.RoleIDApplicationWriter,
-		ScopeType:     iam.ScopeTeam,
-		ScopeTeamSlug: &payments,
-		ConditionCEL:  &cond,
-		ExpiresAt:     &deadlineOslo,
-		Limits: []iam.BindingLimit{
-			{
-				Permission:   application.PermissionUpdate,
-				ScopeType:    iam.ScopeTeam,
-				TeamSlug:     &payments,
-				ConditionCEL: &cond,
-				MaxExpiresAt: &deadlineUTC,
-			},
-			{
-				Permission:   application.PermissionCreate,
-				ScopeType:    iam.ScopeTeam,
-				TeamSlug:     &payments,
-				ConditionCEL: &cond,
-				MaxExpiresAt: &deadlineUTC,
-			},
-		},
+		ID:                 devHighBindingID,
+		PrincipalKind:      iam.PrincipalUser,
+		UserID:             &alice.UserID,
+		RoleID:             iam.RoleIDApplicationWriter,
+		ScopeType:          iam.ScopeTeam,
+		ScopeTeamSlug:      &payments,
+		ConditionCEL:       &cond,
+		ExpiresAt:          &deadlineOslo,
+		GrantedPermissions: []iam.Permission{application.PermissionUpdate, application.PermissionCreate},
 	}
 
 	snapBeforeExpiry := iam.PolicySnapshot{
@@ -242,14 +223,12 @@ func TestEvaluatorTwoStateLabelsAdditiveGrantsAndClockBoundary(t *testing.T) {
 
 	// 6. Additive unconditional tenant grant is NOT reduced by conditional/expired team binding.
 	tenantBinding := &iam.Binding{
-		ID:            uuid.New(),
-		PrincipalKind: iam.PrincipalUser,
-		UserID:        &alice.UserID,
-		RoleID:        iam.RoleIDApplicationWriter,
-		ScopeType:     iam.ScopeTenant,
-		Limits: []iam.BindingLimit{
-			{Permission: application.PermissionUpdate, ScopeType: iam.ScopeTenant},
-		},
+		ID:                 uuid.New(),
+		PrincipalKind:      iam.PrincipalUser,
+		UserID:             &alice.UserID,
+		RoleID:             iam.RoleIDApplicationWriter,
+		ScopeType:          iam.ScopeTenant,
+		GrantedPermissions: []iam.Permission{application.PermissionUpdate},
 	}
 	decs, err = iam.EvaluateSnapshot(ctx, alice, []iam.CheckRequest{prodUpdate, moveOutOfScope}, iam.PolicySnapshot{
 		Now:      deadlineUTC.Add(time.Hour),
@@ -263,33 +242,27 @@ func TestEvaluatorTwoStateLabelsAdditiveGrantsAndClockBoundary(t *testing.T) {
 	}
 }
 
-func TestEvaluatorRoleEditCeilingAndErrorHandling(t *testing.T) {
+func TestEvaluatorIssuedPermissionsAndErrorHandling(t *testing.T) {
 	ctx := context.Background()
 	payments := slug.Slug("payments")
 	alice := iam.UserPrincipal(uuid.New(), "alice@example.com")
 	customRoleID := uuid.New()
 
-	// Custom role was edited after issuance to add secrets.delete, while the binding limit only covers applications.delete.
 	customRole := &iam.RoleDefinition{
 		ID:            customRoleID,
 		OwnerScope:    iam.RoleOwnerTeam,
 		OwnerTeamSlug: &payments,
 		Name:          "Custom",
-		Permissions: []iam.RolePermissionEntry{
-			{Permission: application.PermissionDelete},
-			{Permission: secret.PermissionDelete},
-		},
+		Permissions:   []iam.Permission{application.PermissionDelete, secret.PermissionDelete},
 	}
 	binding := &iam.Binding{
-		ID:            uuid.New(),
-		PrincipalKind: iam.PrincipalUser,
-		UserID:        &alice.UserID,
-		RoleID:        customRoleID,
-		ScopeType:     iam.ScopeTeam,
-		ScopeTeamSlug: &payments,
-		Limits: []iam.BindingLimit{
-			{Permission: application.PermissionDelete, ScopeType: iam.ScopeTeam, TeamSlug: &payments},
-		},
+		ID:                 uuid.New(),
+		PrincipalKind:      iam.PrincipalUser,
+		UserID:             &alice.UserID,
+		RoleID:             customRoleID,
+		ScopeType:          iam.ScopeTeam,
+		ScopeTeamSlug:      &payments,
+		GrantedPermissions: []iam.Permission{application.PermissionDelete},
 	}
 
 	appDel, _ := iam.ExistingResourceCheck(application.PermissionDelete, payments, "dev", application.TargetKindApplication, "app", nil, "1")
@@ -307,11 +280,10 @@ func TestEvaluatorRoleEditCeilingAndErrorHandling(t *testing.T) {
 		t.Error("expected applications.delete to be allowed")
 	}
 	if decs[1].Allowed {
-		t.Error("expected newly added secrets.delete to be blocked by recorded binding ceiling")
+		t.Error("expected newly added secrets.delete to require explicit issuance")
 	}
 
-	// Removing applications.delete from the role must immediately remove access even though limit remains.
-	customRole.Permissions = []iam.RolePermissionEntry{{Permission: secret.PermissionDelete}}
+	customRole.Permissions = []iam.Permission{secret.PermissionDelete}
 	decs, err = iam.EvaluateSnapshot(ctx, alice, []iam.CheckRequest{appDel}, iam.PolicySnapshot{
 		Now:      time.Now(),
 		Bindings: []*iam.Binding{binding},
@@ -327,16 +299,14 @@ func TestEvaluatorRoleEditCeilingAndErrorHandling(t *testing.T) {
 	// Unresolved labels when condition inspects resource.labels (even negated!) must return DecisionUnresolved, NEVER allow.
 	negatedLabelCond := `!("blocked" in resource.labels)`
 	labelBinding := &iam.Binding{
-		ID:            uuid.New(),
-		PrincipalKind: iam.PrincipalUser,
-		UserID:        &alice.UserID,
-		RoleID:        iam.RoleIDApplicationWriter,
-		ScopeType:     iam.ScopeTeam,
-		ScopeTeamSlug: &payments,
-		ConditionCEL:  &negatedLabelCond,
-		Limits: []iam.BindingLimit{
-			{Permission: application.PermissionCreate, ScopeType: iam.ScopeTeam, TeamSlug: &payments},
-		},
+		ID:                 uuid.New(),
+		PrincipalKind:      iam.PrincipalUser,
+		UserID:             &alice.UserID,
+		RoleID:             iam.RoleIDApplicationWriter,
+		ScopeType:          iam.ScopeTeam,
+		ScopeTeamSlug:      &payments,
+		ConditionCEL:       &negatedLabelCond,
+		GrantedPermissions: []iam.Permission{application.PermissionCreate},
 	}
 	unresolvedCreate, _ := iam.UnresolvedLabelsCheck(application.PermissionCreate, payments, "dev", application.TargetKindApplication, "app")
 	decs, err = iam.EvaluateSnapshot(ctx, alice, []iam.CheckRequest{unresolvedCreate}, iam.PolicySnapshot{
@@ -353,16 +323,14 @@ func TestEvaluatorRoleEditCeilingAndErrorHandling(t *testing.T) {
 	// Runtime CEL error (index into missing map key without `in` guard) surfaces ErrEvaluationFailed, never allow.
 	missingKeyCond := `resource.labels["missing"] == "val"`
 	errBinding := &iam.Binding{
-		ID:            uuid.New(),
-		PrincipalKind: iam.PrincipalUser,
-		UserID:        &alice.UserID,
-		RoleID:        iam.RoleIDApplicationWriter,
-		ScopeType:     iam.ScopeTeam,
-		ScopeTeamSlug: &payments,
-		ConditionCEL:  &missingKeyCond,
-		Limits: []iam.BindingLimit{
-			{Permission: application.PermissionDelete, ScopeType: iam.ScopeTeam, TeamSlug: &payments},
-		},
+		ID:                 uuid.New(),
+		PrincipalKind:      iam.PrincipalUser,
+		UserID:             &alice.UserID,
+		RoleID:             iam.RoleIDApplicationWriter,
+		ScopeType:          iam.ScopeTeam,
+		ScopeTeamSlug:      &payments,
+		ConditionCEL:       &missingKeyCond,
+		GrantedPermissions: []iam.Permission{application.PermissionDelete},
 	}
 	_, err = iam.EvaluateSnapshot(ctx, alice, []iam.CheckRequest{appDel}, iam.PolicySnapshot{
 		Now:      time.Now(),

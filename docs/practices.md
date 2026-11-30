@@ -70,7 +70,11 @@ Whenever a `.graphqls` file is changed, run `make generate-graphql` to generate 
 
 Raw REST apply requires a direct IAM grant on the target team that covers the resource's action and attributes. A tenant-wide role alone does not authorize raw manifests, even when it authorizes the corresponding GraphQL operation.
 
-An issued binding records both its permission limits and whether each permission can be delegated. Editing a role does not make an issued use-only grant delegatable; that requires an authorized binding renewal.
+Grant administrators can grant, renew, and revoke ordinary role bindings within their tenant or team scope. A tenant Grant Administrator can also manage ordinary team grants, but permissions available only at team scope require a direct grant administrator or Team owner binding on that team. Grant Administrator does not itself confer resource access or the ability to appoint other grant administrators. Tenant administrators manage tenant Grant Administrators, and Team owners manage their team's Grant Administrators. A tenant administrator can appoint another user as Team owner through an audited grant, but cannot use tenant authority to appoint themselves.
+
+Administrative bindings are for users and cannot have CEL conditions. A Grant Administrator cannot be restricted to dev, but can issue a dev-only writer grant. An expiring administrator binding can authorize grants only up to its own expiry. Grants already issued survive the loss of the issuer's authority.
+
+A binding authorizes only permissions both recorded at issuance and still present in the role. Removing a permission from a role takes effect immediately; adding a permission not previously approved for a binding requires an authorized renewal.
 
 ## Audit logging
 

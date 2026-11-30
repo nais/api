@@ -54,31 +54,22 @@ func TestDatabaseEvaluatorMembershipAndClockExpiry(t *testing.T) {
 	// Grant Alice Application writer on payments with condition resource.environment == "dev" expiring at T.
 	deadline := currentNow.Add(30 * time.Minute)
 	cond := `resource.environment == "dev"`
-	binding, err := q.CreateBinding(ctx, iamsql.CreateBindingParams{
-		PrincipalKind:    string(iam.PrincipalUser),
-		UserID:           &aliceID,
-		RoleID:           iam.RoleIDApplicationWriter,
-		ScopeType:        string(iam.ScopeTeam),
-		ScopeTeamSlug:    &payments,
-		ConditionCel:     &cond,
-		ExpiresAt:        pgtype.Timestamptz{Time: deadline, Valid: true},
-		Source:           string(iam.BindingSourceManual),
-		IssuedByKind:     string(iam.PrincipalUser),
-		IssuedByIdentity: "tadmin@example.com",
-		IssuedByUserID:   &tenantAdminID,
+	_, err = q.CreateBinding(ctx, iamsql.CreateBindingParams{
+		PrincipalKind:      string(iam.PrincipalUser),
+		UserID:             &aliceID,
+		RoleID:             iam.RoleIDApplicationWriter,
+		ScopeType:          string(iam.ScopeTeam),
+		ScopeTeamSlug:      &payments,
+		ConditionCel:       &cond,
+		ExpiresAt:          pgtype.Timestamptz{Time: deadline, Valid: true},
+		GrantedPermissions: []string{string(application.PermissionUpdate)},
+		Source:             string(iam.BindingSourceManual),
+		IssuedByKind:       string(iam.PrincipalUser),
+		IssuedByIdentity:   "tadmin@example.com",
+		IssuedByUserID:     &tenantAdminID,
 	})
 	if err != nil {
 		t.Fatalf("CreateBinding: %v", err)
-	}
-	if _, err := q.InsertBindingLimit(ctx, iamsql.InsertBindingLimitParams{
-		BindingID:         binding.ID,
-		Permission:        string(application.PermissionUpdate),
-		LimitScopeType:    string(iam.ScopeTeam),
-		LimitTeamSlug:     &payments,
-		LimitConditionCel: &cond,
-		MaxExpiresAt:      pgtype.Timestamptz{Time: deadline, Valid: true},
-	}); err != nil {
-		t.Fatalf("InsertBindingLimit: %v", err)
 	}
 
 	var emptyLabels []*model.ResourceLabel

@@ -1,7 +1,6 @@
 package iam
 
 import (
-	"cmp"
 	"slices"
 	"strings"
 
@@ -40,13 +39,8 @@ var (
 	RoleIDSecretWriter        = uuid.MustParse("00000000-0000-4000-8000-00000000000a")
 	RoleIDConfigWriter        = uuid.MustParse("00000000-0000-4000-8000-00000000000b")
 	RoleIDPostgresWriter      = uuid.MustParse("00000000-0000-4000-8000-00000000000c")
+	RoleIDGrantAdmin          = uuid.MustParse("00000000-0000-4000-8000-00000000000d")
 )
-
-type RolePermissionEntry struct {
-	Permission  Permission
-	AllowUse    bool
-	CanDelegate bool
-}
 
 type RoleDefinition struct {
 	ID            uuid.UUID
@@ -55,7 +49,7 @@ type RoleDefinition struct {
 	Name          string
 	Description   string
 	Revision      int64
-	Permissions   []RolePermissionEntry
+	Permissions   []Permission
 }
 
 type predefinedRoleMeta struct {
@@ -73,7 +67,7 @@ var predefinedRoleMetadata = []predefinedRoleMeta{
 	{
 		id:          RoleIDTeamOwner,
 		name:        "Team owner",
-		description: "Grants full team resource, membership, and delegation permissions.",
+		description: "Grants full team resource, membership, and grant administration permissions.",
 	},
 	{
 		id:          RoleIDTeamMember,
@@ -125,53 +119,36 @@ var predefinedRoleMetadata = []predefinedRoleMeta{
 		name:        "Postgres writer",
 		description: "Grants permissions to create, update, and delete Postgres instances.",
 	},
+	{
+		id:          RoleIDGrantAdmin,
+		name:        "Grant administrator",
+		description: "Manages ordinary IAM bindings at tenant or team scope without granting resource access.",
+	},
 }
 
 func PredefinedRoles() []RoleDefinition {
 	specs := AllPermissions()
 
-	byRole := make(map[uuid.UUID][]RolePermissionEntry, len(predefinedRoleMetadata))
+	byRole := make(map[uuid.UUID][]Permission, len(predefinedRoleMetadata))
 	for _, spec := range specs {
 		if spec.SupportsScope(ScopeTenant) {
-			byRole[RoleIDTenantAdmin] = append(byRole[RoleIDTenantAdmin], RolePermissionEntry{
-				Permission:  spec.Permission,
-				AllowUse:    true,
-				CanDelegate: true,
-			})
-		} else if spec.SupportsScope(ScopeTeam) {
-			// Tenant administrator may delegate team-only permissions to other principals
-			// (e.g. assigning a Team owner), but cannot use or self-grant them.
-			byRole[RoleIDTenantAdmin] = append(byRole[RoleIDTenantAdmin], RolePermissionEntry{
-				Permission:  spec.Permission,
-				AllowUse:    false,
-				CanDelegate: true,
-			})
+			byRole[RoleIDTenantAdmin] = append(byRole[RoleIDTenantAdmin], spec.Permission)
 		}
 		if spec.SupportsScope(ScopeTeam) {
-			byRole[RoleIDTeamOwner] = append(byRole[RoleIDTeamOwner], RolePermissionEntry{
-				Permission:  spec.Permission,
-				AllowUse:    true,
-				CanDelegate: true,
-			})
+			byRole[RoleIDTeamOwner] = append(byRole[RoleIDTeamOwner], spec.Permission)
 		}
 		for _, rid := range spec.PredefinedRoleIDs {
 			if rid == RoleIDTenantAdmin || rid == RoleIDTeamOwner {
 				continue
 			}
-			byRole[rid] = append(byRole[rid], RolePermissionEntry{
-				Permission:  spec.Permission,
-				AllowUse:    true,
-				CanDelegate: false,
-			})
+			byRole[rid] = append(byRole[rid], spec.Permission)
 		}
 	}
 
 	out := make([]RoleDefinition, 0, len(predefinedRoleMetadata))
 	for _, meta := range predefinedRoleMetadata {
 		perms := byRole[meta.id]
-		slices.SortFunc(perms, func(a, b RolePermissionEntry) int {
-			return cmp.Compare(a.Permission, b.Permission)
-		})
+		slices.Sort(perms)
 		out = append(out, RoleDefinition{
 			ID:          meta.id,
 			OwnerScope:  RoleOwnerPredefined,
@@ -181,7 +158,12 @@ func PredefinedRoles() []RoleDefinition {
 			Permissions: perms,
 		})
 	}
+
 	return out
+}
+
+func isAdministrativeRole(id uuid.UUID) bool {
+	return id == RoleIDGrantAdmin || id == RoleIDTenantAdmin || id == RoleIDTeamOwner
 }
 
 func LookupPredefinedRole(id uuid.UUID) (RoleDefinition, bool) {

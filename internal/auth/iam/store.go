@@ -1,7 +1,6 @@
 package iam
 
 import (
-	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -25,8 +24,9 @@ var (
 	ErrPredefinedRole     = errors.New("predefined role cannot be modified or deleted")
 	ErrRoleVisibility     = errors.New("role is not usable in target scope")
 	ErrBindingNotFound    = errors.New("iam binding not found")
+	ErrBindingChanged     = errors.New("iam binding changed; reload it and retry")
 	ErrExpiredDeadline    = errors.New("binding expiry must be in the future")
-	ErrDelegationDenied   = errors.New("caller is not authorized to delegate requested permissions or limits")
+	ErrDelegationDenied   = errors.New("caller is not authorized to manage the requested grant")
 	ErrPermissionDenied   = errors.New("permission denied")
 	ErrStoreNotConfigured = errors.New("iam store not configured in context")
 )
@@ -90,18 +90,6 @@ func db(ctx context.Context) (*iamsql.Queries, error) {
 	return st.querier, nil
 }
 
-type BindingLimit struct {
-	ID              uuid.UUID
-	BindingID       uuid.UUID
-	Permission      Permission
-	CanDelegate     bool
-	SourceBindingID *uuid.UUID
-	ScopeType       ScopeType
-	TeamSlug        *slug.Slug
-	ConditionCEL    *string
-	MaxExpiresAt    *time.Time
-}
-
 type Binding struct {
 	ID                   uuid.UUID
 	PrincipalKind        PrincipalKind
@@ -127,7 +115,7 @@ type Binding struct {
 	Revision             int64
 	CreatedAt            time.Time
 	UpdatedAt            time.Time
-	Limits               []BindingLimit
+	GrantedPermissions   []Permission
 }
 
 func toTimestamptz(t *time.Time) pgtype.Timestamptz {
@@ -145,7 +133,7 @@ func fromTimestamptz(ts pgtype.Timestamptz) *time.Time {
 	return &u
 }
 
-func toBindingModel(row *iamsql.IamBinding, limits []BindingLimit) *Binding {
+func toBindingModel(row *iamsql.IamBinding) *Binding {
 	var revokedByKind *PrincipalKind
 	if row.RevokedByKind != nil {
 		k := PrincipalKind(*row.RevokedByKind)
@@ -176,22 +164,16 @@ func toBindingModel(row *iamsql.IamBinding, limits []BindingLimit) *Binding {
 		Revision:             row.Revision,
 		CreatedAt:            row.CreatedAt.Time.UTC(),
 		UpdatedAt:            row.UpdatedAt.Time.UTC(),
-		Limits:               limits,
+		GrantedPermissions:   toPermissions(row.GrantedPermissions),
 	}
 }
 
-func toBindingLimitModel(row *iamsql.IamBindingLimit) BindingLimit {
-	return BindingLimit{
-		ID:              row.ID,
-		BindingID:       row.BindingID,
-		Permission:      Permission(row.Permission),
-		CanDelegate:     row.CanDelegate,
-		SourceBindingID: row.SourceBindingID,
-		ScopeType:       ScopeType(row.LimitScopeType),
-		TeamSlug:        row.LimitTeamSlug,
-		ConditionCEL:    row.LimitConditionCel,
-		MaxExpiresAt:    fromTimestamptz(row.MaxExpiresAt),
+func toPermissions(names []string) []Permission {
+	permissions := make([]Permission, len(names))
+	for i, name := range names {
+		permissions[i] = Permission(name)
 	}
+	return permissions
 }
 
 func GetRole(ctx context.Context, roleID uuid.UUID) (*RoleDefinition, error) {
@@ -217,17 +199,13 @@ func GetRole(ctx context.Context, roleID uuid.UUID) (*RoleDefinition, error) {
 		return nil, err
 	}
 
-	perms := make([]RolePermissionEntry, 0, len(permRows))
+	perms := make([]Permission, 0, len(permRows))
 	for _, pr := range permRows {
 		p := Permission(pr.Permission)
 		if _, ok := LookupPermission(p); !ok {
 			continue
 		}
-		perms = append(perms, RolePermissionEntry{
-			Permission:  p,
-			AllowUse:    true,
-			CanDelegate: pr.CanDelegate,
-		})
+		perms = append(perms, p)
 	}
 
 	return &RoleDefinition{
@@ -264,17 +242,13 @@ func ListVisibleRoles(ctx context.Context, teamSlug *slug.Slug) ([]RoleDefinitio
 	if err != nil {
 		return nil, err
 	}
-	permsByRole := make(map[uuid.UUID][]RolePermissionEntry, len(customRows))
+	permsByRole := make(map[uuid.UUID][]Permission, len(customRows))
 	for _, pr := range permRows {
 		p := Permission(pr.Permission)
 		if _, ok := LookupPermission(p); !ok {
 			continue
 		}
-		permsByRole[pr.RoleID] = append(permsByRole[pr.RoleID], RolePermissionEntry{
-			Permission:  p,
-			AllowUse:    true,
-			CanDelegate: pr.CanDelegate,
-		})
+		permsByRole[pr.RoleID] = append(permsByRole[pr.RoleID], p)
 	}
 
 	out := make([]RoleDefinition, 0, len(predefined)+len(customRows))
@@ -293,43 +267,30 @@ func ListVisibleRoles(ctx context.Context, teamSlug *slug.Slug) ([]RoleDefinitio
 	return out, nil
 }
 
-func validateCustomRolePermissions(ownerScope RoleOwnerScope, entries []RolePermissionEntry) ([]RolePermissionEntry, error) {
-	if len(entries) == 0 {
+func validateCustomRolePermissions(ownerScope RoleOwnerScope, permissions []Permission) ([]Permission, error) {
+	if len(permissions) == 0 {
 		return nil, fmt.Errorf("custom role must contain at least one permission")
 	}
 
-	requiredScope := ScopeTeam
-	if ownerScope == RoleOwnerTenant {
-		requiredScope = ScopeTenant
-	}
-
-	dedup := make(map[Permission]bool, len(entries))
-	for _, entry := range entries {
-		spec, ok := LookupPermission(entry.Permission)
+	for _, permission := range permissions {
+		spec, ok := LookupPermission(permission)
 		if !ok {
-			return nil, fmt.Errorf("unknown permission %q", entry.Permission)
+			return nil, fmt.Errorf("unknown permission %q", permission)
+		}
+		if isGrantManagementPermission(permission) {
+			return nil, fmt.Errorf("permission %q belongs to predefined administration roles", permission)
 		}
 		if ownerScope == RoleOwnerTeam && !spec.SupportsScope(ScopeTeam) {
-			return nil, fmt.Errorf("permission %q is not applicable to team roles", entry.Permission)
+			return nil, fmt.Errorf("permission %q is not applicable to team roles", permission)
 		}
 		if ownerScope == RoleOwnerTenant && !spec.SupportsScope(ScopeTenant) && !spec.SupportsScope(ScopeTeam) {
-			return nil, fmt.Errorf("permission %q is not applicable to %s roles", entry.Permission, requiredScope)
+			return nil, fmt.Errorf("permission %q is not applicable to tenant roles", permission)
 		}
-		dedup[entry.Permission] = dedup[entry.Permission] || entry.CanDelegate
 	}
 
-	normalized := make([]RolePermissionEntry, 0, len(dedup))
-	for perm, canDel := range dedup {
-		normalized = append(normalized, RolePermissionEntry{
-			Permission:  perm,
-			AllowUse:    true,
-			CanDelegate: canDel,
-		})
-	}
-	slices.SortFunc(normalized, func(a, b RolePermissionEntry) int {
-		return cmp.Compare(a.Permission, b.Permission)
-	})
-	return normalized, nil
+	normalized := slices.Clone(permissions)
+	slices.Sort(normalized)
+	return slices.Compact(normalized), nil
 }
 
 func ValidateRoleScopeBinding(role *RoleDefinition, scopeType ScopeType, scopeTeamSlug *slug.Slug) error {
@@ -341,18 +302,8 @@ func ValidateRoleScopeBinding(role *RoleDefinition, scopeType ScopeType, scopeTe
 		if scopeTeamSlug != nil {
 			return fmt.Errorf("tenant binding must not set team slug")
 		}
-		if role.OwnerScope == RoleOwnerTeam {
+		if role.OwnerScope == RoleOwnerTeam || role.ID == RoleIDTeamOwner {
 			return fmt.Errorf("%w: team role %q cannot be bound at tenant scope", ErrRoleVisibility, role.Name)
-		}
-		hasTenantApplicable := false
-		for _, rp := range role.Permissions {
-			if spec, ok := LookupPermission(rp.Permission); ok && spec.SupportsScope(ScopeTenant) {
-				hasTenantApplicable = true
-				break
-			}
-		}
-		if !hasTenantApplicable {
-			return fmt.Errorf("%w: role %q has no permissions applicable at tenant scope", ErrRoleVisibility, role.Name)
 		}
 	case ScopeTeam:
 		if scopeTeamSlug == nil || *scopeTeamSlug == "" {
@@ -363,18 +314,14 @@ func ValidateRoleScopeBinding(role *RoleDefinition, scopeType ScopeType, scopeTe
 				return fmt.Errorf("%w: team role %q belongs to another team", ErrRoleVisibility, role.Name)
 			}
 		}
-		hasTeamApplicable := false
-		for _, rp := range role.Permissions {
-			if spec, ok := LookupPermission(rp.Permission); ok && spec.SupportsScope(ScopeTeam) {
-				hasTeamApplicable = true
-				break
-			}
-		}
-		if !hasTeamApplicable {
-			return fmt.Errorf("%w: role %q has no permissions applicable at team scope", ErrRoleVisibility, role.Name)
+		if role.ID == RoleIDTenantAdmin {
+			return fmt.Errorf("%w: role %q requires tenant scope", ErrRoleVisibility, role.Name)
 		}
 	default:
 		return fmt.Errorf("unsupported binding scope %q", scopeType)
+	}
+	if len(grantablePermissions(role, scopeType)) == 0 {
+		return fmt.Errorf("%w: role %q has no permissions applicable at %s scope", ErrRoleVisibility, role.Name, scopeType)
 	}
 	return nil
 }
@@ -404,32 +351,14 @@ func recordAudit(ctx context.Context, q *iamsql.Queries, actor Principal, action
 	return err
 }
 
-func insertUnrestrictedLimitsForRole(ctx context.Context, q *iamsql.Queries, bindingID uuid.UUID, role *RoleDefinition, scopeType ScopeType, teamSlug *slug.Slug, condition *string, maxExpires *time.Time, sourceBindingID *uuid.UUID) ([]BindingLimit, error) {
-	limits := make([]BindingLimit, 0, len(role.Permissions))
-	for _, rp := range role.Permissions {
-		spec, ok := LookupPermission(rp.Permission)
-		if !ok {
-			continue
+func grantablePermissions(role *RoleDefinition, scope ScopeType) []string {
+	permissions := make([]string, 0, len(role.Permissions))
+	for _, permission := range role.Permissions {
+		if spec, ok := LookupPermission(permission); ok && spec.SupportsScope(scope) {
+			permissions = append(permissions, string(permission))
 		}
-		if !spec.SupportsScope(scopeType) && !rp.CanDelegate {
-			continue
-		}
-		row, err := q.InsertBindingLimit(ctx, iamsql.InsertBindingLimitParams{
-			BindingID:         bindingID,
-			Permission:        string(rp.Permission),
-			CanDelegate:       rp.CanDelegate,
-			SourceBindingID:   sourceBindingID,
-			LimitScopeType:    string(scopeType),
-			LimitTeamSlug:     teamSlug,
-			LimitConditionCel: condition,
-			MaxExpiresAt:      toTimestamptz(maxExpires),
-		})
-		if err != nil {
-			return nil, err
-		}
-		limits = append(limits, toBindingLimitModel(row))
 	}
-	return limits, nil
+	return permissions
 }
 
 // BootstrapTenantAdmin establishes or refreshes an audited BOOTSTRAP binding of the
@@ -465,15 +394,7 @@ func BootstrapTenantAdmin(ctx context.Context, userID uuid.UUID, reason string) 
 			ScopeType:     string(ScopeTenant),
 		})
 		if err == nil {
-			limitRows, lErr := q.ListLimitsForBindings(ctx, []uuid.UUID{existing.ID})
-			if lErr != nil {
-				return lErr
-			}
-			limits := make([]BindingLimit, len(limitRows))
-			for i, lr := range limitRows {
-				limits[i] = toBindingLimitModel(lr)
-			}
-			result = toBindingModel(existing, limits)
+			result = toBindingModel(existing)
 			return nil
 		}
 		if !errors.Is(err, pgx.ErrNoRows) {
@@ -482,21 +403,17 @@ func BootstrapTenantAdmin(ctx context.Context, userID uuid.UUID, reason string) 
 
 		sys := SystemPrincipal("bootstrap")
 		created, err := q.CreateBinding(ctx, iamsql.CreateBindingParams{
-			PrincipalKind:    string(PrincipalUser),
-			UserID:           &userID,
-			RoleID:           RoleIDTenantAdmin,
-			ScopeType:        string(ScopeTenant),
-			SyncExternal:     false,
-			Source:           string(BindingSourceBootstrap),
-			SourceKey:        "tenant_bootstrap",
-			IssuedByKind:     string(sys.Kind),
-			IssuedByIdentity: sys.Identity,
+			PrincipalKind:      string(PrincipalUser),
+			UserID:             &userID,
+			RoleID:             RoleIDTenantAdmin,
+			GrantedPermissions: grantablePermissions(&role, ScopeTenant),
+			ScopeType:          string(ScopeTenant),
+			SyncExternal:       false,
+			Source:             string(BindingSourceBootstrap),
+			SourceKey:          "tenant_bootstrap",
+			IssuedByKind:       string(sys.Kind),
+			IssuedByIdentity:   sys.Identity,
 		})
-		if err != nil {
-			return err
-		}
-
-		limits, err := insertUnrestrictedLimitsForRole(ctx, q, created.ID, &role, ScopeTenant, nil, nil, nil, nil)
 		if err != nil {
 			return err
 		}
@@ -508,7 +425,7 @@ func BootstrapTenantAdmin(ctx context.Context, userID uuid.UUID, reason string) 
 			return err
 		}
 
-		result = toBindingModel(created, limits)
+		result = toBindingModel(created)
 		return nil
 	})
 	return result, err
@@ -590,20 +507,18 @@ func ReconcileDirectoryAdminGroup(ctx context.Context, sourceKey string, adminUs
 			}
 
 			created, err := q.CreateBinding(ctx, iamsql.CreateBindingParams{
-				PrincipalKind:    string(PrincipalUser),
-				UserID:           &u,
-				RoleID:           RoleIDTenantAdmin,
-				ScopeType:        string(ScopeTenant),
-				SyncExternal:     false,
-				Source:           string(BindingSourceDirectorySync),
-				SourceKey:        sourceKey,
-				IssuedByKind:     string(sys.Kind),
-				IssuedByIdentity: sys.Identity,
+				PrincipalKind:      string(PrincipalUser),
+				UserID:             &u,
+				RoleID:             RoleIDTenantAdmin,
+				GrantedPermissions: grantablePermissions(&role, ScopeTenant),
+				ScopeType:          string(ScopeTenant),
+				SyncExternal:       false,
+				Source:             string(BindingSourceDirectorySync),
+				SourceKey:          sourceKey,
+				IssuedByKind:       string(sys.Kind),
+				IssuedByIdentity:   sys.Identity,
 			})
 			if err != nil {
-				return err
-			}
-			if _, err := insertUnrestrictedLimitsForRole(ctx, q, created.ID, &role, ScopeTenant, nil, nil, nil, nil); err != nil {
 				return err
 			}
 			if err := recordAudit(ctx, q, sys, "DIRECTORY_SYNC_GRANT", ScopeTenant, nil, &role.ID, &created.ID, map[string]any{

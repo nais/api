@@ -44,6 +44,6 @@ func init() {
 			iam.HumanAndServiceAccount(),
 			iam.GrantTo(iam.RoleIDServiceAccountOwner),
 			iam.LegacyAuthz("service_accounts:update"),
-			iam.Indirect("Grants permissions to a service account subject to caller delegation authority.")),
+			iam.Indirect("Grants legacy roles to a service account subject to caller role assignment authority.")),
 	)
 }

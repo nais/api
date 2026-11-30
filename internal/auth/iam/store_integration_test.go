@@ -143,7 +143,7 @@ func TestStorageRoleVisibilityAndBindingIntegrity(t *testing.T) {
 	if err != nil {
 		t.Fatalf("create role in team A: %v", err)
 	}
-	if err := q.UpsertCustomRolePermission(ctx, iamsql.UpsertCustomRolePermissionParams{
+	if err := q.AddCustomRolePermission(ctx, iamsql.AddCustomRolePermissionParams{
 		RoleID:     roleA.ID,
 		Permission: "applications.update",
 	}); err != nil {
@@ -179,14 +179,15 @@ func TestStorageRoleVisibilityAndBindingIntegrity(t *testing.T) {
 
 	// Binding team A's role inside team A succeeds.
 	bindingA, err := q.CreateBinding(ctx, iamsql.CreateBindingParams{
-		PrincipalKind:    string(iam.PrincipalUser),
-		UserID:           &aliceID,
-		RoleID:           roleA.ID,
-		ScopeType:        string(iam.ScopeTeam),
-		ScopeTeamSlug:    &teamA,
-		Source:           string(iam.BindingSourceManual),
-		IssuedByKind:     string(iam.PrincipalSystem),
-		IssuedByIdentity: "test",
+		PrincipalKind:      string(iam.PrincipalUser),
+		UserID:             &aliceID,
+		RoleID:             roleA.ID,
+		ScopeType:          string(iam.ScopeTeam),
+		ScopeTeamSlug:      &teamA,
+		GrantedPermissions: []string{"applications.update"},
+		Source:             string(iam.BindingSourceManual),
+		IssuedByKind:       string(iam.PrincipalSystem),
+		IssuedByIdentity:   "test",
 	})
 	if err != nil {
 		t.Fatalf("bind roleA in teamA: %v", err)
@@ -199,27 +200,29 @@ func TestStorageRoleVisibilityAndBindingIntegrity(t *testing.T) {
 
 	// Binding team A's role in team B must fail at database level.
 	if _, err := q.CreateBinding(ctx, iamsql.CreateBindingParams{
-		PrincipalKind:    string(iam.PrincipalUser),
-		UserID:           &aliceID,
-		RoleID:           roleA.ID,
-		ScopeType:        string(iam.ScopeTeam),
-		ScopeTeamSlug:    &teamB,
-		Source:           string(iam.BindingSourceManual),
-		IssuedByKind:     string(iam.PrincipalSystem),
-		IssuedByIdentity: "test",
+		PrincipalKind:      string(iam.PrincipalUser),
+		UserID:             &aliceID,
+		RoleID:             roleA.ID,
+		ScopeType:          string(iam.ScopeTeam),
+		ScopeTeamSlug:      &teamB,
+		GrantedPermissions: []string{"applications.update"},
+		Source:             string(iam.BindingSourceManual),
+		IssuedByKind:       string(iam.PrincipalSystem),
+		IssuedByIdentity:   "test",
 	}); err == nil {
 		t.Error("expected binding teamA custom role in teamB to fail")
 	}
 
 	// Binding team A's role at TENANT scope must fail at database level.
 	if _, err := q.CreateBinding(ctx, iamsql.CreateBindingParams{
-		PrincipalKind:    string(iam.PrincipalUser),
-		UserID:           &aliceID,
-		RoleID:           roleA.ID,
-		ScopeType:        string(iam.ScopeTenant),
-		Source:           string(iam.BindingSourceManual),
-		IssuedByKind:     string(iam.PrincipalSystem),
-		IssuedByIdentity: "test",
+		PrincipalKind:      string(iam.PrincipalUser),
+		UserID:             &aliceID,
+		RoleID:             roleA.ID,
+		ScopeType:          string(iam.ScopeTenant),
+		GrantedPermissions: []string{"applications.update"},
+		Source:             string(iam.BindingSourceManual),
+		IssuedByKind:       string(iam.PrincipalSystem),
+		IssuedByIdentity:   "test",
 	}); err == nil {
 		t.Error("expected binding teamA custom role at TENANT scope to fail")
 	}
@@ -234,14 +237,15 @@ func TestStorageRoleVisibilityAndBindingIntegrity(t *testing.T) {
 		t.Fatalf("insert service account: %v", err)
 	}
 	if _, err := q.CreateBinding(ctx, iamsql.CreateBindingParams{
-		PrincipalKind:    string(iam.PrincipalServiceAccount),
-		ServiceAccountID: &saID,
-		RoleID:           iam.RoleIDApplicationWriter,
-		ScopeType:        string(iam.ScopeTeam),
-		ScopeTeamSlug:    &teamB,
-		Source:           string(iam.BindingSourceManual),
-		IssuedByKind:     string(iam.PrincipalSystem),
-		IssuedByIdentity: "test",
+		PrincipalKind:      string(iam.PrincipalServiceAccount),
+		ServiceAccountID:   &saID,
+		RoleID:             iam.RoleIDApplicationWriter,
+		ScopeType:          string(iam.ScopeTeam),
+		ScopeTeamSlug:      &teamB,
+		GrantedPermissions: []string{},
+		Source:             string(iam.BindingSourceManual),
+		IssuedByKind:       string(iam.PrincipalSystem),
+		IssuedByIdentity:   "test",
 	}); err == nil {
 		t.Error("expected binding teamA service account in teamB to fail")
 	}
@@ -268,20 +272,21 @@ func TestSourceTaggedCoexistenceAndBootstrap(t *testing.T) {
 	if boot1.ID != boot2.ID {
 		t.Errorf("BootstrapTenantAdmin not idempotent: %s != %s", boot1.ID, boot2.ID)
 	}
-	if len(boot1.Limits) == 0 {
-		t.Error("expected bootstrap binding to carry recorded delegation limits")
+	if len(boot1.GrantedPermissions) == 0 {
+		t.Error("expected bootstrap binding to carry issued permissions")
 	}
 
 	// Add a MANUAL Tenant administrator binding on adminTwo.
 	manual, err := q.CreateBinding(ctx, iamsql.CreateBindingParams{
-		PrincipalKind:    string(iam.PrincipalUser),
-		UserID:           &adminTwo,
-		RoleID:           iam.RoleIDTenantAdmin,
-		ScopeType:        string(iam.ScopeTenant),
-		Source:           string(iam.BindingSourceManual),
-		IssuedByKind:     string(iam.PrincipalUser),
-		IssuedByIdentity: "admin1@example.com",
-		IssuedByUserID:   &adminOne,
+		PrincipalKind:      string(iam.PrincipalUser),
+		UserID:             &adminTwo,
+		RoleID:             iam.RoleIDTenantAdmin,
+		ScopeType:          string(iam.ScopeTenant),
+		GrantedPermissions: []string{},
+		Source:             string(iam.BindingSourceManual),
+		IssuedByKind:       string(iam.PrincipalUser),
+		IssuedByIdentity:   "admin1@example.com",
+		IssuedByUserID:     &adminOne,
 	})
 	if err != nil {
 		t.Fatalf("create manual binding: %v", err)
@@ -338,6 +343,7 @@ func TestRepositoryIDFrozenOnFirstOIDCAndUserDeletionTrigger(t *testing.T) {
 		RoleID:               iam.RoleIDGitHubRepository,
 		ScopeType:            string(iam.ScopeTeam),
 		ScopeTeamSlug:        &teamSlug,
+		GrantedPermissions:   []string{},
 		Source:               string(iam.BindingSourceLinkedRepository),
 		SourceKey:            "team_repository",
 		IssuedByKind:         string(iam.PrincipalSystem),
@@ -383,14 +389,15 @@ func TestRepositoryIDFrozenOnFirstOIDCAndUserDeletionTrigger(t *testing.T) {
 		t.Fatalf("insert user_role: %v", err)
 	}
 	if _, err := q.CreateBinding(ctx, iamsql.CreateBindingParams{
-		PrincipalKind:    string(iam.PrincipalUser),
-		UserID:           &uid,
-		RoleID:           iam.RoleIDApplicationWriter,
-		ScopeType:        string(iam.ScopeTeam),
-		ScopeTeamSlug:    &teamSlug,
-		Source:           string(iam.BindingSourceManual),
-		IssuedByKind:     string(iam.PrincipalSystem),
-		IssuedByIdentity: "system",
+		PrincipalKind:      string(iam.PrincipalUser),
+		UserID:             &uid,
+		RoleID:             iam.RoleIDApplicationWriter,
+		ScopeType:          string(iam.ScopeTeam),
+		ScopeTeamSlug:      &teamSlug,
+		GrantedPermissions: []string{},
+		Source:             string(iam.BindingSourceManual),
+		IssuedByKind:       string(iam.PrincipalSystem),
+		IssuedByIdentity:   "system",
 	}); err != nil {
 		t.Fatalf("insert iam_binding for user: %v", err)
 	}
@@ -400,14 +407,15 @@ func TestRepositoryIDFrozenOnFirstOIDCAndUserDeletionTrigger(t *testing.T) {
 		t.Fatalf("insert iam-only-team: %v", err)
 	}
 	if _, err := q.CreateBinding(ctx, iamsql.CreateBindingParams{
-		PrincipalKind:    string(iam.PrincipalUser),
-		UserID:           &uid,
-		RoleID:           iam.RoleIDApplicationWriter,
-		ScopeType:        string(iam.ScopeTeam),
-		ScopeTeamSlug:    &teamOnlyIAM,
-		Source:           string(iam.BindingSourceManual),
-		IssuedByKind:     string(iam.PrincipalSystem),
-		IssuedByIdentity: "system",
+		PrincipalKind:      string(iam.PrincipalUser),
+		UserID:             &uid,
+		RoleID:             iam.RoleIDApplicationWriter,
+		ScopeType:          string(iam.ScopeTeam),
+		ScopeTeamSlug:      &teamOnlyIAM,
+		GrantedPermissions: []string{},
+		Source:             string(iam.BindingSourceManual),
+		IssuedByKind:       string(iam.PrincipalSystem),
+		IssuedByIdentity:   "system",
 	}); err != nil {
 		t.Fatalf("insert iam_binding for iam-only-team: %v", err)
 	}
