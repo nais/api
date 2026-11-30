@@ -126,7 +126,8 @@ func BackfillFromLegacy(ctx context.Context, pool *pgxpool.Pool) (*BackfillRepor
 			if ur.teamSlug != nil {
 				scopeType = ScopeTeam
 			}
-			if err := ValidateRoleScopeBinding(&roleDef, scopeType, ur.teamSlug); err != nil {
+			permissions, err := permissionsForBinding(&roleDef, scopeType, ur.teamSlug)
+			if err != nil {
 				report.UnmappedIdentities = append(report.UnmappedIdentities, fmt.Sprintf("user:%s:invalid_scope:%s:%s", ur.userID, ur.roleName, scopeType))
 				continue
 			}
@@ -154,7 +155,7 @@ func BackfillFromLegacy(ctx context.Context, pool *pgxpool.Pool) (*BackfillRepor
 				PrincipalKind:      string(PrincipalUser),
 				UserID:             &uid,
 				RoleID:             roleID,
-				GrantedPermissions: grantablePermissions(&roleDef, scopeType),
+				GrantedPermissions: permissions,
 				ScopeType:          string(scopeType),
 				ScopeTeamSlug:      ur.teamSlug,
 				SyncExternal:       syncExt,
@@ -242,7 +243,8 @@ func BackfillFromLegacy(ctx context.Context, pool *pgxpool.Pool) (*BackfillRepor
 			if sr.teamSlug != nil {
 				scopeType = ScopeTeam
 			}
-			if err := ValidateRoleScopeBinding(&roleDef, scopeType, sr.teamSlug); err != nil {
+			permissions, err := permissionsForBinding(&roleDef, scopeType, sr.teamSlug)
+			if err != nil {
 				report.UnmappedIdentities = append(report.UnmappedIdentities, fmt.Sprintf("service_account:%s:invalid_scope:%s:%s", sr.saName, sr.roleName, scopeType))
 				continue
 			}
@@ -269,7 +271,7 @@ func BackfillFromLegacy(ctx context.Context, pool *pgxpool.Pool) (*BackfillRepor
 				PrincipalKind:      string(PrincipalServiceAccount),
 				ServiceAccountID:   &sid,
 				RoleID:             roleID,
-				GrantedPermissions: grantablePermissions(&roleDef, scopeType),
+				GrantedPermissions: permissions,
 				ScopeType:          string(scopeType),
 				ScopeTeamSlug:      sr.teamSlug,
 				SyncExternal:       false,

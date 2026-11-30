@@ -19,16 +19,16 @@ import (
 )
 
 var (
-	ErrRoleNotFound       = errors.New("iam role not found")
-	ErrRoleAlreadyExists  = errors.New("iam role with that name already exists in scope")
-	ErrPredefinedRole     = errors.New("predefined role cannot be modified or deleted")
-	ErrRoleVisibility     = errors.New("role is not usable in target scope")
-	ErrBindingNotFound    = errors.New("iam binding not found")
-	ErrBindingChanged     = errors.New("iam binding changed; reload it and retry")
-	ErrExpiredDeadline    = errors.New("binding expiry must be in the future")
-	ErrDelegationDenied   = errors.New("caller is not authorized to manage the requested grant")
-	ErrPermissionDenied   = errors.New("permission denied")
-	ErrStoreNotConfigured = errors.New("iam store not configured in context")
+	ErrRoleNotFound          = errors.New("iam role not found")
+	ErrRoleAlreadyExists     = errors.New("iam role with that name already exists in scope")
+	ErrPredefinedRole        = errors.New("predefined role cannot be modified or deleted")
+	ErrRoleVisibility        = errors.New("role is not usable in target scope")
+	ErrBindingNotFound       = errors.New("iam binding not found")
+	ErrBindingChanged        = errors.New("iam binding changed; reload it and retry")
+	ErrExpiredDeadline       = errors.New("binding expiry must be in the future")
+	ErrGrantManagementDenied = errors.New("caller is not authorized to manage the requested grant")
+	ErrPermissionDenied      = errors.New("permission denied")
+	ErrStoreNotConfigured    = errors.New("iam store not configured in context")
 )
 
 type Clock func() time.Time
@@ -293,37 +293,38 @@ func validateCustomRolePermissions(ownerScope RoleOwnerScope, permissions []Perm
 	return slices.Compact(normalized), nil
 }
 
-func ValidateRoleScopeBinding(role *RoleDefinition, scopeType ScopeType, scopeTeamSlug *slug.Slug) error {
+func permissionsForBinding(role *RoleDefinition, scopeType ScopeType, scopeTeamSlug *slug.Slug) ([]string, error) {
 	if role == nil {
-		return ErrRoleNotFound
+		return nil, ErrRoleNotFound
 	}
 	switch scopeType {
 	case ScopeTenant:
 		if scopeTeamSlug != nil {
-			return fmt.Errorf("tenant binding must not set team slug")
+			return nil, fmt.Errorf("tenant binding must not set team slug")
 		}
 		if role.OwnerScope == RoleOwnerTeam || role.ID == RoleIDTeamOwner {
-			return fmt.Errorf("%w: team role %q cannot be bound at tenant scope", ErrRoleVisibility, role.Name)
+			return nil, fmt.Errorf("%w: team role %q cannot be bound at tenant scope", ErrRoleVisibility, role.Name)
 		}
 	case ScopeTeam:
 		if scopeTeamSlug == nil || *scopeTeamSlug == "" {
-			return fmt.Errorf("team binding requires team slug")
+			return nil, fmt.Errorf("team binding requires team slug")
 		}
 		if role.OwnerScope == RoleOwnerTeam {
 			if role.OwnerTeamSlug == nil || *role.OwnerTeamSlug != *scopeTeamSlug {
-				return fmt.Errorf("%w: team role %q belongs to another team", ErrRoleVisibility, role.Name)
+				return nil, fmt.Errorf("%w: team role %q belongs to another team", ErrRoleVisibility, role.Name)
 			}
 		}
 		if role.ID == RoleIDTenantAdmin {
-			return fmt.Errorf("%w: role %q requires tenant scope", ErrRoleVisibility, role.Name)
+			return nil, fmt.Errorf("%w: role %q requires tenant scope", ErrRoleVisibility, role.Name)
 		}
 	default:
-		return fmt.Errorf("unsupported binding scope %q", scopeType)
+		return nil, fmt.Errorf("unsupported binding scope %q", scopeType)
 	}
-	if len(grantablePermissions(role, scopeType)) == 0 {
-		return fmt.Errorf("%w: role %q has no permissions applicable at %s scope", ErrRoleVisibility, role.Name, scopeType)
+	permissions := grantablePermissions(role, scopeType)
+	if len(permissions) == 0 {
+		return nil, fmt.Errorf("%w: role %q has no permissions applicable at %s scope", ErrRoleVisibility, role.Name, scopeType)
 	}
-	return nil
+	return permissions, nil
 }
 
 func recordAudit(ctx context.Context, q *iamsql.Queries, actor Principal, action string, scope ScopeType, teamSlug *slug.Slug, roleID, bindingID *uuid.UUID, details map[string]any) error {

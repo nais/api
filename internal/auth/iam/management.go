@@ -345,14 +345,14 @@ func GrantBinding(ctx context.Context, actor Principal, input GrantBindingInput)
 	if err != nil {
 		return nil, err
 	}
-	if err := ValidateRoleScopeBinding(role, input.ScopeType, input.TeamSlug); err != nil {
+	permissions, err := permissionsForBinding(role, input.ScopeType, input.TeamSlug)
+	if err != nil {
 		return nil, err
 	}
 
 	if err := validateAdministrativeBinding(role.ID, input.Principal.Kind, condPtr, input.SyncExternal); err != nil {
 		return nil, err
 	}
-	permissions := grantablePermissions(role, input.ScopeType)
 	if err := authorizeBindingManagement(ctx, actor, bindingManagementCheck{
 		scope: input.ScopeType, team: input.TeamSlug, roleID: role.ID, permissions: permissions,
 		self: actor.Kind == PrincipalUser && actor.UserID == input.Principal.UserID, issuing: true, expiresAt: input.ExpiresAt,
@@ -468,14 +468,14 @@ func RenewBinding(ctx context.Context, actor Principal, input RenewBindingInput)
 		return nil, err
 	}
 
-	if err := ValidateRoleScopeBinding(role, scopeType, teamSlug); err != nil {
+	permissions, err := permissionsForBinding(role, scopeType, teamSlug)
+	if err != nil {
 		return nil, err
 	}
 	syncExternal := existingRow.SyncExternal && condPtr == nil && input.ExpiresAt == nil
 	if err := validateAdministrativeBinding(role.ID, PrincipalKind(existingRow.PrincipalKind), condPtr, syncExternal); err != nil {
 		return nil, err
 	}
-	permissions := grantablePermissions(role, scopeType)
 	if err := authorizeBindingManagement(ctx, actor, bindingManagementCheck{
 		scope: scopeType, team: teamSlug, roleID: role.ID, permissions: permissions,
 		self:    actor.Kind == PrincipalUser && existingRow.UserID != nil && actor.UserID == *existingRow.UserID,
@@ -732,7 +732,7 @@ func authorizeBindingManagement(ctx context.Context, actor Principal, check bind
 		return err
 	}
 	if !decision.Allowed {
-		return fmt.Errorf("%w: missing %s at the required scope", ErrDelegationDenied, permission)
+		return fmt.Errorf("%w: missing %s at the required scope", ErrGrantManagementDenied, permission)
 	}
 	if !check.issuing {
 		return nil
@@ -743,7 +743,7 @@ func authorizeBindingManagement(ctx context.Context, actor Principal, check bind
 			return nil
 		}
 	}
-	return fmt.Errorf("%w: requested expiry exceeds grant administrator's deadline", ErrDelegationDenied)
+	return fmt.Errorf("%w: requested expiry exceeds grant administrator's deadline", ErrGrantManagementDenied)
 }
 
 func isUniqueViolation(err error) bool {
