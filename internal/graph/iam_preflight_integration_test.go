@@ -12,6 +12,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -32,6 +33,7 @@ import (
 	"github.com/nais/api/internal/slug"
 	"github.com/nais/api/internal/team"
 	"github.com/nais/api/internal/user"
+	"github.com/nais/api/internal/workload"
 	"github.com/nais/api/internal/workload/application"
 	"github.com/nais/api/internal/workload/secret"
 	"github.com/pressly/goose/v3"
@@ -270,9 +272,10 @@ func TestViewerAccessPreflightBatchHiddenTargetsAndExpiryRace(t *testing.T) {
 		// 7 & 8: Hidden existing webhook vs non-existent webhook -> identical DENIED (no existence leak)!
 		{"permission": "webhooks.update", "targetID": realWebhookIdent},
 		{"permission": "webhooks.update", "targetID": fakeWebhookIdent},
+		{"permission": workload.PermissionImageUpdate, "targetID": checkoutID},
 	}
 	// Pad to a 25-item Console page render batch.
-	for range 16 {
+	for range 15 {
 		checks = append(checks, map[string]any{
 			"permission": "applications.restart",
 			"targetID":   checkoutID,
@@ -298,17 +301,17 @@ func TestViewerAccessPreflightBatchHiddenTargetsAndExpiryRace(t *testing.T) {
 		t.Fatalf("expected 25 preflight results, got %d", len(rawItems))
 	}
 
-	gotFirstNine := make([]iam.ViewerAccessStatus, 9)
-	for i := range 9 {
+	got := make([]iam.ViewerAccessStatus, 10)
+	for i := range got {
 		m := rawItems[i].(map[string]any)
-		gotFirstNine[i] = iam.ViewerAccessStatus{
+		got[i] = iam.ViewerAccessStatus{
 			Permission: m["permission"].(string),
 			Allowed:    m["allowed"].(bool),
 			Decision:   iam.ViewerAccessDecision(m["decision"].(string)),
 		}
 	}
 
-	wantFirstNine := []iam.ViewerAccessStatus{
+	want := []iam.ViewerAccessStatus{
 		{Permission: "applications.update", Allowed: true, Decision: iam.ViewerAccessDecisionAllowed},
 		{Permission: "applications.update", Allowed: false, Decision: iam.ViewerAccessDecisionDenied},
 		{Permission: "applications.create", Allowed: false, Decision: iam.ViewerAccessDecisionUnresolvedAttributes},
@@ -318,9 +321,88 @@ func TestViewerAccessPreflightBatchHiddenTargetsAndExpiryRace(t *testing.T) {
 		{Permission: "applications.create", Allowed: false, Decision: iam.ViewerAccessDecisionDenied},
 		{Permission: "webhooks.update", Allowed: false, Decision: iam.ViewerAccessDecisionDenied},
 		{Permission: "webhooks.update", Allowed: false, Decision: iam.ViewerAccessDecisionDenied},
+		{Permission: string(workload.PermissionImageUpdate), Allowed: false, Decision: iam.ViewerAccessDecisionDenied},
 	}
-	if diff := cmp.Diff(wantFirstNine, gotFirstNine); diff != "" {
+	if diff := cmp.Diff(want, got); diff != "" {
 		t.Errorf("preflight batch mismatch (-want +got):\n%s", diff)
+	}
+
+	missingUpdate := `mutation UpdateMissing($input: UpdateApplicationInput!) {
+		updateApplication(input: $input) { application { name } }
+	}`
+	for _, tt := range []struct {
+		team, wantError string
+	}{
+		{"payments", "Resource not found"},
+		{"vault-team", `you are missing the "applications.update" permission`},
+	} {
+		result := execGQL(devActor, missingUpdate, map[string]any{
+			"input": map[string]any{
+				"name":            "missing",
+				"teamSlug":        tt.team,
+				"environmentName": "dev",
+			},
+		})
+		errs, _ := result["errors"].([]any)
+		if len(errs) != 1 || !strings.Contains(errs[0].(map[string]any)["message"].(string), tt.wantError) {
+			t.Errorf("update missing in %s: expected %q, got %+v", tt.team, tt.wantError, result)
+		}
+	}
+
+	applicationResource := dynamicClients["dev"].Resource(appGVR).Namespace("payments")
+	_, err = applicationResource.Create(baseCtx, &unstructured.Unstructured{
+		Object: map[string]any{
+			"apiVersion": "nais.io/v1alpha1",
+			"kind":       "Application",
+			"metadata": map[string]any{
+				"name": "external-image", "namespace": "payments", "labels": map[string]any{"priority": "high"},
+			},
+		},
+	}, metav1.CreateOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	imageResource := dynamicClients["dev"].Resource(schema.GroupVersionResource{
+		Group: "nais.io", Version: "v1", Resource: "images",
+	}).Namespace("payments")
+	_, err = imageResource.Create(baseCtx, &unstructured.Unstructured{
+		Object: map[string]any{
+			"apiVersion": "nais.io/v1",
+			"kind":       "Image",
+			"metadata": map[string]any{
+				"name": "external-image", "namespace": "payments", "labels": map[string]any{"priority": "low"},
+			},
+			"spec": map[string]any{"image": "example.com/image:v1"},
+		},
+	}, metav1.CreateOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for range 50 {
+		if _, err := appWatcher.Get("dev", "payments", "external-image"); err == nil {
+			break
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	imageDenied := execGQL(devActor, missingUpdate, map[string]any{
+		"input": map[string]any{
+			"name":            "external-image",
+			"teamSlug":        "payments",
+			"environmentName": "dev",
+			"image":           "example.com/image:v2",
+			"replicas":        map[string]int{"min": 2, "max": 3},
+		},
+	})
+	imageErrors, _ := imageDenied["errors"].([]any)
+	if len(imageErrors) != 1 || !strings.Contains(imageErrors[0].(map[string]any)["message"].(string), string(workload.PermissionImageUpdate)) {
+		t.Fatalf("expected Image authorization error, got %+v", imageDenied)
+	}
+	liveApp, err := applicationResource.Get(baseCtx, "external-image", metav1.GetOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if replicas, found, err := unstructured.NestedFieldNoCopy(liveApp.Object, "spec", "replicas"); err != nil || found {
+		t.Errorf("denied Image update changed Application replicas: %v (err: %v)", replicas, err)
 	}
 
 	// Expire grant between preflight render (allowed=true above!) and mutation submit:

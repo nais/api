@@ -309,6 +309,7 @@ CREATE TABLE iam_binding_limits (
 	id UUID PRIMARY KEY DEFAULT GEN_RANDOM_UUID(),
 	binding_id UUID NOT NULL REFERENCES iam_bindings (id) ON DELETE CASCADE,
 	permission TEXT NOT NULL CHECK (BTRIM(permission) <> ''),
+	can_delegate BOOLEAN NOT NULL DEFAULT FALSE,
 	source_binding_id UUID REFERENCES iam_bindings (id) ON DELETE SET NULL,
 	limit_scope_type TEXT NOT NULL CHECK (limit_scope_type IN ('TENANT', 'TEAM')),
 	limit_team_slug slug REFERENCES teams (slug) ON DELETE CASCADE,

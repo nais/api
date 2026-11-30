@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/google/uuid"
@@ -197,73 +198,50 @@ func loadPolicySnapshot(ctx context.Context, principal Principal, teams []slug.S
 	}
 
 	now := nowUTC(ctx)
-	evalTS := pgtype.Timestamptz{Time: now, Valid: true}
-
-	var rows []*iamsql.IamBinding
-	switch principal.Kind {
-	case PrincipalUser:
-		uid := principal.UserID
-		rows, err = q.ListApplicableBindingsForUser(ctx, iamsql.ListApplicableBindingsForUserParams{
-			UserID:    &uid,
-			EvalTime:  evalTS,
-			TeamSlugs: teams,
-		})
-	case PrincipalServiceAccount:
-		sid := principal.ServiceAccount
-		rows, err = q.ListApplicableBindingsForServiceAccount(ctx, iamsql.ListApplicableBindingsForServiceAccountParams{
-			ServiceAccountID: &sid,
-			EvalTime:         evalTS,
-			TeamSlugs:        teams,
-		})
-	case PrincipalGitHubRepository:
-		rows, err = q.ListApplicableBindingsForRepository(ctx, iamsql.ListApplicableBindingsForRepositoryParams{
-			EvalTime:             evalTS,
-			GithubRepositoryID:   principal.RepositoryID,
-			GithubRepositoryName: principal.RepositoryName,
-			TeamSlugs:            teams,
-		})
-	default:
-		return &loadedPolicySnapshot{now: now, roles: map[uuid.UUID]*RoleDefinition{}}, nil
-	}
+	rows, err := q.ListApplicablePolicy(ctx, iamsql.ListApplicablePolicyParams{
+		PrincipalKind:        string(principal.Kind),
+		UserID:               &principal.UserID,
+		ServiceAccountID:     &principal.ServiceAccount,
+		GithubRepositoryID:   principal.RepositoryID,
+		GithubRepositoryName: principal.RepositoryName,
+		EvalTime:             pgtype.Timestamptz{Time: now, Valid: true},
+		TeamSlugs:            teams,
+	})
 	if err != nil {
-		return nil, fmt.Errorf("%w: load bindings: %w", ErrEvaluationFailed, err)
+		return nil, fmt.Errorf("%w: load policy: %w", ErrEvaluationFailed, err)
 	}
 
-	if len(rows) == 0 {
-		return &loadedPolicySnapshot{now: now, roles: map[uuid.UUID]*RoleDefinition{}}, nil
+	snap := &loadedPolicySnapshot{now: now, roles: make(map[uuid.UUID]*RoleDefinition)}
+	bindings := make(map[uuid.UUID]*Binding)
+	for _, row := range rows {
+		b := bindings[row.IamBinding.ID]
+		if b == nil {
+			b = toBindingModel(&row.IamBinding, nil)
+			bindings[b.ID] = b
+			snap.bindings = append(snap.bindings, b)
+		}
+		limit := toBindingLimitModel(&row.IamBindingLimit)
+		b.Limits = append(b.Limits, limit)
+
+		role := snap.roles[b.RoleID]
+		if role == nil {
+			if predefined, ok := LookupPredefinedRole(b.RoleID); ok {
+				snap.roles[b.RoleID] = &predefined
+				continue
+			}
+			role = &RoleDefinition{ID: b.RoleID}
+			snap.roles[b.RoleID] = role
+		}
+		if row.CustomRoleHasPermission && !slices.ContainsFunc(role.Permissions, func(p RolePermissionEntry) bool {
+			return p.Permission == limit.Permission
+		}) {
+			role.Permissions = append(role.Permissions, RolePermissionEntry{
+				Permission: limit.Permission, AllowUse: true, CanDelegate: row.CustomRoleCanDelegate,
+			})
+		}
 	}
 
-	bindingIDs := make([]uuid.UUID, len(rows))
-	roleIDs := make([]uuid.UUID, len(rows))
-	for i, r := range rows {
-		bindingIDs[i] = r.ID
-		roleIDs[i] = r.RoleID
-	}
-
-	limitRows, err := q.ListLimitsForBindings(ctx, bindingIDs)
-	if err != nil {
-		return nil, fmt.Errorf("%w: load binding limits: %w", ErrEvaluationFailed, err)
-	}
-	limitsByBinding := make(map[uuid.UUID][]BindingLimit, len(rows))
-	for _, lr := range limitRows {
-		limitsByBinding[lr.BindingID] = append(limitsByBinding[lr.BindingID], toBindingLimitModel(lr))
-	}
-
-	roles, err := resolveRolesByIDs(ctx, q, roleIDs)
-	if err != nil {
-		return nil, fmt.Errorf("%w: load roles: %w", ErrEvaluationFailed, err)
-	}
-
-	bindings := make([]*Binding, len(rows))
-	for i, r := range rows {
-		bindings[i] = toBindingModel(r, limitsByBinding[r.ID])
-	}
-
-	return &loadedPolicySnapshot{
-		now:      now,
-		bindings: bindings,
-		roles:    roles,
-	}, nil
+	return snap, nil
 }
 
 func evaluateOne(ctx context.Context, principal Principal, req CheckRequest, snap *loadedPolicySnapshot) (Decision, error) {
@@ -360,6 +338,9 @@ func evaluateState(
 			continue
 		}
 		if !spec.SupportsScope(b.ScopeType) {
+			continue
+		}
+		if req.TeamBindingOnly && b.ScopeType != ScopeTeam {
 			continue
 		}
 		if !scopeMatchesTarget(b.ScopeType, b.ScopeTeamSlug, req.Team) {

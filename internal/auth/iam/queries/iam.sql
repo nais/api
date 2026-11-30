@@ -28,17 +28,6 @@ WHERE
 	AND LOWER(name) = LOWER(@name)
 ;
 
--- name: ListCustomRolesByIDs :many
-SELECT
-	*
-FROM
-	iam_custom_roles
-WHERE
-	id = ANY (@role_ids::UUID[])
-ORDER BY
-	id ASC
-;
-
 -- name: ListVisibleCustomRoles :many
 SELECT
 	*
@@ -213,6 +202,7 @@ INSERT INTO
 	iam_binding_limits (
 		binding_id,
 		permission,
+		can_delegate,
 		source_binding_id,
 		limit_scope_type,
 		limit_team_slug,
@@ -223,6 +213,7 @@ VALUES
 	(
 		@binding_id,
 		@permission,
+		@can_delegate,
 		sqlc.narg('source_binding_id'),
 		@limit_scope_type,
 		sqlc.narg('limit_team_slug'),
@@ -336,63 +327,19 @@ WHERE
 	)
 ;
 
--- name: ListApplicableBindingsForUser :many
+-- name: ListApplicablePolicy :many
 SELECT
-	*
+	sqlc.embed(iam_bindings),
+	sqlc.embed(iam_binding_limits),
+	(rp.role_id IS NOT NULL)::BOOLEAN AS custom_role_has_permission,
+	COALESCE(rp.can_delegate, FALSE) AS custom_role_can_delegate
 FROM
 	iam_bindings
+	JOIN iam_binding_limits ON iam_binding_limits.binding_id = iam_bindings.id
+	LEFT JOIN iam_custom_role_permissions AS rp ON rp.role_id = iam_bindings.role_id
+	AND rp.permission = iam_binding_limits.permission
 WHERE
-	principal_kind = 'USER'
-	AND user_id = @user_id
-	AND revoked_at IS NULL
-	AND (
-		expires_at IS NULL
-		OR @eval_time::TIMESTAMPTZ < expires_at
-	)
-	AND (
-		scope_type = 'TENANT'
-		OR (
-			scope_type = 'TEAM'
-			AND scope_team_slug = ANY (@team_slugs::slug[])
-		)
-	)
-ORDER BY
-	created_at ASC,
-	id ASC
-;
-
--- name: ListApplicableBindingsForServiceAccount :many
-SELECT
-	*
-FROM
-	iam_bindings
-WHERE
-	principal_kind = 'SERVICE_ACCOUNT'
-	AND service_account_id = @service_account_id
-	AND revoked_at IS NULL
-	AND (
-		expires_at IS NULL
-		OR @eval_time::TIMESTAMPTZ < expires_at
-	)
-	AND (
-		scope_type = 'TENANT'
-		OR (
-			scope_type = 'TEAM'
-			AND scope_team_slug = ANY (@team_slugs::slug[])
-		)
-	)
-ORDER BY
-	created_at ASC,
-	id ASC
-;
-
--- name: ListApplicableBindingsForRepository :many
-SELECT
-	*
-FROM
-	iam_bindings
-WHERE
-	principal_kind = 'GITHUB_REPOSITORY'
+	principal_kind = @principal_kind::TEXT
 	AND revoked_at IS NULL
 	AND (
 		expires_at IS NULL
@@ -400,12 +347,25 @@ WHERE
 	)
 	AND (
 		(
-			@github_repository_id::TEXT <> ''
-			AND github_repository_id = @github_repository_id::TEXT
+			principal_kind = 'USER'
+			AND user_id = sqlc.narg('user_id')
 		)
 		OR (
-			github_repository_id IS NULL
-			AND LOWER(github_repository_name) = LOWER(@github_repository_name::TEXT)
+			principal_kind = 'SERVICE_ACCOUNT'
+			AND service_account_id = sqlc.narg('service_account_id')
+		)
+		OR (
+			principal_kind = 'GITHUB_REPOSITORY'
+			AND (
+				(
+					@github_repository_id::TEXT <> ''
+					AND github_repository_id = @github_repository_id::TEXT
+				)
+				OR (
+					github_repository_id IS NULL
+					AND LOWER(github_repository_name) = LOWER(@github_repository_name::TEXT)
+				)
+			)
 		)
 	)
 	AND (
@@ -416,8 +376,10 @@ WHERE
 		)
 	)
 ORDER BY
-	created_at ASC,
-	id ASC
+	iam_bindings.created_at ASC,
+	iam_bindings.id ASC,
+	iam_binding_limits.permission ASC,
+	iam_binding_limits.id ASC
 ;
 
 -- name: ListAllActiveBindingsForUser :many

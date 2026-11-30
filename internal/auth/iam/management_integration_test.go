@@ -13,6 +13,7 @@ import (
 	"github.com/nais/api/internal/slug"
 	"github.com/nais/api/internal/workload"
 	"github.com/nais/api/internal/workload/application"
+	"github.com/nais/api/internal/workload/job"
 	"github.com/nais/api/internal/workload/secret"
 )
 
@@ -76,7 +77,7 @@ func TestDelegationDurabilityRoleEditAndSuccessorRevocation(t *testing.T) {
 	}
 
 	// ownerOne creates a team custom role "App Delegator" allowing devMgr to manage bindings & roles
-	// and delegate Application writer permissions ONLY (no secrets!).
+	// and delegate Application writer permissions.
 	delegatorRole, err := iam.CreateRole(ctx, ownerOne, iam.CreateRoleInput{
 		OwnerScope:    iam.RoleOwnerTeam,
 		OwnerTeamSlug: &payments,
@@ -92,6 +93,7 @@ func TestDelegationDurabilityRoleEditAndSuccessorRevocation(t *testing.T) {
 			{Permission: application.PermissionRestart, CanDelegate: true},
 			{Permission: workload.PermissionImageCreate, CanDelegate: true},
 			{Permission: workload.PermissionImageUpdate, CanDelegate: true},
+			{Permission: job.PermissionUpdate},
 		},
 	})
 	if err != nil {
@@ -197,6 +199,11 @@ func TestDelegationDurabilityRoleEditAndSuccessorRevocation(t *testing.T) {
 		Permission:  secret.PermissionDelete,
 		CanDelegate: true,
 	})
+	for i := range widenedPerms {
+		if widenedPerms[i].Permission == job.PermissionUpdate {
+			widenedPerms[i].CanDelegate = true
+		}
+	}
 	if _, err := iam.UpdateRole(ctx, ownerOne, iam.UpdateRoleInput{
 		RoleID:      delegatorRole.ID,
 		Permissions: &widenedPerms,
@@ -206,6 +213,32 @@ func TestDelegationDurabilityRoleEditAndSuccessorRevocation(t *testing.T) {
 	secDelCheck, _ := iam.ExistingResourceCheck(secret.PermissionDelete, payments, "dev", secret.TargetKindSecret, "s", nil, "1")
 	if err := iam.AuthorizePrincipal(ctx, devMgr, secDelCheck); !errors.Is(err, iam.ErrPermissionDenied) {
 		t.Errorf("expected devMgr NOT to gain secrets.delete after role edit without binding re-authorization, got %v", err)
+	}
+	jobEditor, err := iam.CreateRole(ctx, ownerOne, iam.CreateRoleInput{
+		OwnerScope:    iam.RoleOwnerTeam,
+		OwnerTeamSlug: &payments,
+		Name:          "Job editor",
+		Permissions:   []iam.RolePermissionEntry{{Permission: job.PermissionUpdate}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	jobUpdate, err := iam.UpdateResourceCheck(job.PermissionUpdate, payments, "dev", job.TargetKindJob, "scheduled-job", nil, nil, "1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := iam.AuthorizePrincipal(ctx, devMgr, jobUpdate); err != nil {
+		t.Errorf("existing use-only Job update should still be allowed: %v", err)
+	}
+	if _, err := iam.GrantBinding(ctx, devMgr, iam.GrantBindingInput{
+		Principal:    devUser,
+		RoleID:       jobEditor.ID,
+		ScopeType:    iam.ScopeTeam,
+		TeamSlug:     &payments,
+		ConditionCEL: &devCond,
+		ExpiresAt:    &friday,
+	}); !errors.Is(err, iam.ErrDelegationDenied) {
+		t.Errorf("editing a role must not let existing use-only holders delegate Job updates: %v", err)
 	}
 
 	// 6. Durability: on Thursday, ownerOne revokes devMgr's binding AND ownerOne is deleted!

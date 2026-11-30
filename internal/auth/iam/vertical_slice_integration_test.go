@@ -52,6 +52,7 @@ func TestVerticalSliceEndToEndRESTAndGraphQL(t *testing.T) {
 
 	devWriterActor := &user.User{UUID: devWriterID, Email: "devwriter@example.com"}
 	labelWriterActor := &user.User{UUID: labelWriterID, Email: "labelwriter@example.com"}
+	tadminActor := &user.User{UUID: tadminID, Email: "tadmin@example.com", Admin: true}
 
 	t0 := time.Date(2026, 12, 10, 9, 0, 0, 0, time.UTC)
 	deadline := t0.Add(time.Hour)
@@ -99,7 +100,7 @@ func TestVerticalSliceEndToEndRESTAndGraphQL(t *testing.T) {
 		return ctx
 	}
 
-	setupCtx := makeCtx(&user.User{UUID: tadminID, Email: "tadmin@example.com", Admin: true})
+	setupCtx := makeCtx(tadminActor)
 	if _, err := iam.BootstrapTenantAdmin(setupCtx, tadminID, "vertical slice test"); err != nil {
 		t.Fatalf("BootstrapTenantAdmin: %v", err)
 	}
@@ -208,6 +209,27 @@ func TestVerticalSliceEndToEndRESTAndGraphQL(t *testing.T) {
 	if billingRec.Code != http.StatusForbidden {
 		t.Errorf("expected 403 for billing team apply, got %d: %s", billingRec.Code, billingRec.Body.String())
 	}
+	adminRec, _ := postApply(tadminActor, "/api/v1/teams/payments/environments/dev/apply", prodPayload)
+	if adminRec.Code != http.StatusForbidden {
+		t.Errorf("expected 403 for raw apply with only a tenant grant, got %d: %s", adminRec.Code, adminRec.Body.String())
+	}
+	if _, err := iam.GrantBinding(setupCtx, tadmin, iam.GrantBindingInput{
+		Principal:    tadmin,
+		RoleID:       iam.RoleIDApplicationWriter,
+		ScopeType:    iam.ScopeTeam,
+		TeamSlug:     &payments,
+		ConditionCEL: &devCond,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	adminRec, _ = postApply(tadminActor, "/api/v1/teams/payments/environments/dev/apply", prodPayload)
+	if adminRec.Code != http.StatusOK {
+		t.Errorf("expected tenant admin with an action-matching team grant to apply in dev, got %d: %s", adminRec.Code, adminRec.Body.String())
+	}
+	adminRec, _ = postApply(tadminActor, "/api/v1/teams/payments/environments/prod/apply", prodPayload)
+	if adminRec.Code != http.StatusForbidden {
+		t.Errorf("expected tenant admin's dev grant not to allow prod apply, got %d: %s", adminRec.Code, adminRec.Body.String())
+	}
 
 	// Sync newly applied dev Application into appWatcher cache and test GraphQL domain update!
 	appGVR := schema.GroupVersionResource{Group: "nais.io", Version: "v1alpha1", Resource: "applications"}
@@ -260,7 +282,7 @@ func TestVerticalSliceEndToEndRESTAndGraphQL(t *testing.T) {
 
 	// 3. Two-state label enforcement on Secret updates via secret.UpdateLabels!
 	// Seed one matching secret (priority=high) and one non-matching secret (priority=low) managed by console.
-	tadminCtx := makeCtx(&user.User{UUID: tadminID, Email: "tadmin@example.com", Admin: true})
+	tadminCtx := makeCtx(tadminActor)
 	if _, err := secret.Create(tadminCtx, payments, "dev", "sec-low"); err != nil {
 		t.Fatalf("seed sec-low: %v", err)
 	}
