@@ -134,7 +134,11 @@ func (w *Watcher[T]) add(cluster string, obj T) {
 		w.onAdd(cluster, obj)
 	}
 
-	w.resourceCounter.Add(context.TODO(), 1, metric.WithAttributes(attribute.String("type", w.watchedType), attribute.String("action", "add")))
+	w.resourceCounter.Add(context.TODO(), 1, metric.WithAttributes(
+		attribute.String("type", w.watchedType),
+		attribute.String("action", "add"),
+		attribute.String("cluster", cluster),
+	))
 	w.log.WithFields(logrus.Fields{
 		"cluster":   cluster,
 		"name":      obj.GetName(),
@@ -147,7 +151,11 @@ func (w *Watcher[T]) remove(cluster string, obj T) {
 		w.onRemove(cluster, obj)
 	}
 
-	w.resourceCounter.Add(context.TODO(), 1, metric.WithAttributes(attribute.String("type", w.watchedType), attribute.String("action", "remove")))
+	w.resourceCounter.Add(context.TODO(), 1, metric.WithAttributes(
+		attribute.String("type", w.watchedType),
+		attribute.String("action", "remove"),
+		attribute.String("cluster", cluster),
+	))
 	w.log.WithFields(logrus.Fields{
 		"cluster":   cluster,
 		"name":      obj.GetName(),
@@ -160,7 +168,11 @@ func (w *Watcher[T]) update(cluster string, obj T) {
 	if w.onUpdate != nil {
 		w.onUpdate(cluster, obj)
 	}
-	w.resourceCounter.Add(context.TODO(), 1, metric.WithAttributes(attribute.String("type", w.watchedType), attribute.String("action", "update")))
+	w.resourceCounter.Add(context.TODO(), 1, metric.WithAttributes(
+		attribute.String("type", w.watchedType),
+		attribute.String("action", "update"),
+		attribute.String("cluster", cluster),
+	))
 	w.log.WithFields(logrus.Fields{
 		"cluster":   cluster,
 		"name":      obj.GetName(),
