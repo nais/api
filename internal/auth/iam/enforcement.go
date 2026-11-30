@@ -9,6 +9,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/nais/api/internal/graph/apierror"
 	"github.com/nais/api/internal/graph/model"
 	"github.com/nais/api/internal/slug"
 	"go.opentelemetry.io/otel"
@@ -223,14 +224,24 @@ func CheckExistingResourceOrLegacy(
 	if err != nil {
 		return ctx, err
 	}
-	dec, err := Evaluate(ctx, principal, probeReq)
+	denied := &AuthorizationError{Permission: perm, Cause: ErrPermissionDenied}
+	if !spec.AllowsPrincipal(principal.Kind) {
+		return ctx, denied
+	}
+	snap, err := loadPolicySnapshot(ctx, principal, []slug.Slug{teamSlug})
 	if err != nil {
 		return ctx, err
 	}
-	if dec.Status == DecisionDenied {
-		return ctx, &AuthorizationError{Permission: perm, Cause: ErrPermissionDenied}
+	matches, unresolved, err := evaluateState(ctx, probeReq, spec, *probeReq.After, snap)
+	if len(matches) == 0 {
+		if err != nil {
+			return ctx, err
+		}
+		if !unresolved {
+			return ctx, denied
+		}
 	}
-	return WithAuthorizedTeam(ctx, teamSlug), nil
+	return ctx, apierror.ErrNotFound
 }
 
 var (

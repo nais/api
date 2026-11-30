@@ -94,6 +94,7 @@ type BindingLimit struct {
 	ID              uuid.UUID
 	BindingID       uuid.UUID
 	Permission      Permission
+	CanDelegate     bool
 	SourceBindingID *uuid.UUID
 	ScopeType       ScopeType
 	TeamSlug        *slug.Slug
@@ -184,6 +185,7 @@ func toBindingLimitModel(row *iamsql.IamBindingLimit) BindingLimit {
 		ID:              row.ID,
 		BindingID:       row.BindingID,
 		Permission:      Permission(row.Permission),
+		CanDelegate:     row.CanDelegate,
 		SourceBindingID: row.SourceBindingID,
 		ScopeType:       ScopeType(row.LimitScopeType),
 		TeamSlug:        row.LimitTeamSlug,
@@ -237,67 +239,6 @@ func GetRole(ctx context.Context, roleID uuid.UUID) (*RoleDefinition, error) {
 		Revision:      row.Revision,
 		Permissions:   perms,
 	}, nil
-}
-
-func resolveRolesByIDs(ctx context.Context, q *iamsql.Queries, roleIDs []uuid.UUID) (map[uuid.UUID]*RoleDefinition, error) {
-	out := make(map[uuid.UUID]*RoleDefinition, len(roleIDs))
-	var customIDs []uuid.UUID
-	seenCustom := make(map[uuid.UUID]struct{})
-
-	for _, id := range roleIDs {
-		if _, exists := out[id]; exists {
-			continue
-		}
-		if pre, ok := LookupPredefinedRole(id); ok {
-			r := pre
-			out[id] = &r
-			continue
-		}
-		if _, seen := seenCustom[id]; !seen {
-			seenCustom[id] = struct{}{}
-			customIDs = append(customIDs, id)
-		}
-	}
-
-	if len(customIDs) == 0 {
-		return out, nil
-	}
-
-	roleRows, err := q.ListCustomRolesByIDs(ctx, customIDs)
-	if err != nil {
-		return nil, err
-	}
-	permRows, err := q.ListPermissionsForCustomRoles(ctx, customIDs)
-	if err != nil {
-		return nil, err
-	}
-
-	permsByRole := make(map[uuid.UUID][]RolePermissionEntry, len(roleRows))
-	for _, pr := range permRows {
-		p := Permission(pr.Permission)
-		if _, ok := LookupPermission(p); !ok {
-			continue
-		}
-		permsByRole[pr.RoleID] = append(permsByRole[pr.RoleID], RolePermissionEntry{
-			Permission:  p,
-			AllowUse:    true,
-			CanDelegate: pr.CanDelegate,
-		})
-	}
-
-	for _, row := range roleRows {
-		out[row.ID] = &RoleDefinition{
-			ID:            row.ID,
-			OwnerScope:    RoleOwnerScope(row.OwnerScope),
-			OwnerTeamSlug: row.OwnerTeamSlug,
-			Name:          row.Name,
-			Description:   row.Description,
-			Revision:      row.Revision,
-			Permissions:   permsByRole[row.ID],
-		}
-	}
-
-	return out, nil
 }
 
 func ListVisibleRoles(ctx context.Context, teamSlug *slug.Slug) ([]RoleDefinition, error) {
@@ -476,6 +417,7 @@ func insertUnrestrictedLimitsForRole(ctx context.Context, q *iamsql.Queries, bin
 		row, err := q.InsertBindingLimit(ctx, iamsql.InsertBindingLimitParams{
 			BindingID:         bindingID,
 			Permission:        string(rp.Permission),
+			CanDelegate:       rp.CanDelegate,
 			SourceBindingID:   sourceBindingID,
 			LimitScopeType:    string(scopeType),
 			LimitTeamSlug:     teamSlug,

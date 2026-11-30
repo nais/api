@@ -45,6 +45,7 @@ func (a ResourceAttributes) Clone() ResourceAttributes {
 type CheckRequest struct {
 	Permission      Permission
 	Team            *slug.Slug
+	TeamBindingOnly bool
 	Before          *ResourceAttributes
 	After           *ResourceAttributes
 	ResourceVersion string
@@ -226,9 +227,10 @@ func ResolveApplyCheck(routeTeam slug.Slug, routeEnvironment string, before, des
 	t := routeTeam
 	if before == nil {
 		return CheckRequest{
-			Permission: pol.CreatePermission,
-			Team:       &t,
-			After:      &afterAttrs,
+			Permission:      pol.CreatePermission,
+			Team:            &t,
+			TeamBindingOnly: true,
+			After:           &afterAttrs,
 		}, nil
 	}
 
@@ -240,6 +242,7 @@ func ResolveApplyCheck(routeTeam slug.Slug, routeEnvironment string, before, des
 	return CheckRequest{
 		Permission:      pol.UpdatePermission,
 		Team:            &t,
+		TeamBindingOnly: true,
 		Before:          &beforeAttrs,
 		After:           &afterAttrs,
 		ResourceVersion: before.GetResourceVersion(),

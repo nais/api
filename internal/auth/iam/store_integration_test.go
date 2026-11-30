@@ -332,7 +332,7 @@ func TestRepositoryIDFrozenOnFirstOIDCAndUserDeletionTrigger(t *testing.T) {
 	}
 
 	repoName := "nais/payments-app"
-	if _, err := q.CreateBinding(ctx, iamsql.CreateBindingParams{
+	repoBinding, err := q.CreateBinding(ctx, iamsql.CreateBindingParams{
 		PrincipalKind:        string(iam.PrincipalGitHubRepository),
 		GithubRepositoryName: &repoName,
 		RoleID:               iam.RoleIDGitHubRepository,
@@ -342,7 +342,8 @@ func TestRepositoryIDFrozenOnFirstOIDCAndUserDeletionTrigger(t *testing.T) {
 		SourceKey:            "team_repository",
 		IssuedByKind:         string(iam.PrincipalSystem),
 		IssuedByIdentity:     "system",
-	}); err != nil {
+	})
+	if err != nil {
 		t.Fatalf("create unpinned repo binding: %v", err)
 	}
 
@@ -369,17 +370,12 @@ func TestRepositoryIDFrozenOnFirstOIDCAndUserDeletionTrigger(t *testing.T) {
 	if err := iam.PinRepositoryID(ctx, "nais/payments-app", "9999"); err != nil {
 		t.Fatalf("iam.PinRepositoryID(9999): %v", err)
 	}
-	spoofedBindings, err := q.ListApplicableBindingsForRepository(ctx, iamsql.ListApplicableBindingsForRepositoryParams{
-		EvalTime:             databaseTimestamp(time.Now()),
-		GithubRepositoryID:   "9999",
-		GithubRepositoryName: "nais/payments-app",
-		TeamSlugs:            []slug.Slug{teamSlug},
-	})
+	pinnedBinding, err := q.GetBindingByID(ctx, repoBinding.ID)
 	if err != nil {
-		t.Fatalf("ListApplicableBindingsForRepository: %v", err)
+		t.Fatal(err)
 	}
-	if len(spoofedBindings) != 0 {
-		t.Errorf("expected 0 applicable bindings for mismatched repository_id, got %d", len(spoofedBindings))
+	if pinnedBinding.GithubRepositoryID == nil || *pinnedBinding.GithubRepositoryID != "1001" {
+		t.Errorf("expected IAM binding to keep the originally verified repository ID, got %+v", pinnedBinding)
 	}
 
 	// Verify user deletion trigger records TEAM REMOVED activity log for active IAM bindings without duplicating user_roles.

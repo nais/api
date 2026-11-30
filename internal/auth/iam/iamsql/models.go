@@ -54,6 +54,7 @@ type IamBindingLimit struct {
 	ID                uuid.UUID
 	BindingID         uuid.UUID
 	Permission        string
+	CanDelegate       bool
 	SourceBindingID   *uuid.UUID
 	LimitScopeType    string
 	LimitTeamSlug     *slug.Slug

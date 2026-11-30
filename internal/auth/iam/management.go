@@ -423,6 +423,7 @@ func GrantBinding(ctx context.Context, actor Principal, input GrantBindingInput)
 			lr, err := q.InsertBindingLimit(ctx, iamsql.InsertBindingLimitParams{
 				BindingID:         created.ID,
 				Permission:        string(pl.Permission),
+				CanDelegate:       pl.CanDelegate,
 				SourceBindingID:   pl.SourceBindingID,
 				LimitScopeType:    string(pl.ScopeType),
 				LimitTeamSlug:     pl.TeamSlug,
@@ -543,6 +544,7 @@ func RenewBinding(ctx context.Context, actor Principal, input RenewBindingInput)
 			lr, err := q.InsertBindingLimit(ctx, iamsql.InsertBindingLimitParams{
 				BindingID:         updated.ID,
 				Permission:        string(pl.Permission),
+				CanDelegate:       pl.CanDelegate,
 				SourceBindingID:   pl.SourceBindingID,
 				LimitScopeType:    string(pl.ScopeType),
 				LimitTeamSlug:     pl.TeamSlug,
@@ -832,7 +834,7 @@ func ensureActorHasPermissionScope(ctx context.Context, actor Principal, perm Pe
 			continue
 		}
 		for _, lim := range b.Limits {
-			if lim.Permission == perm && (lim.MaxExpiresAt == nil || snap.now.Before(*lim.MaxExpiresAt)) {
+			if lim.Permission == perm && lim.CanDelegate && (lim.MaxExpiresAt == nil || snap.now.Before(*lim.MaxExpiresAt)) {
 				return nil
 			}
 		}
@@ -899,7 +901,7 @@ func computeDelegationLimits(
 			}
 
 			for _, lim := range b.Limits {
-				if lim.Permission != rp.Permission {
+				if lim.Permission != rp.Permission || !lim.CanDelegate {
 					continue
 				}
 				if lim.MaxExpiresAt != nil && !now.Before(*lim.MaxExpiresAt) {
@@ -935,6 +937,7 @@ func computeDelegationLimits(
 				srcID := b.ID
 				permLimits = append(permLimits, BindingLimit{
 					Permission:      rp.Permission,
+					CanDelegate:     rp.CanDelegate,
 					SourceBindingID: &srcID,
 					ScopeType:       targetScope,
 					TeamSlug:        targetTeam,

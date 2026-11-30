@@ -26,6 +26,7 @@ import (
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/apimachinery/pkg/types"
+	"k8s.io/client-go/dynamic"
 	"k8s.io/utils/ptr"
 	"sigs.k8s.io/yaml"
 )
@@ -271,10 +272,8 @@ func Update(ctx context.Context, input UpdateApplicationInput) (*UpdateApplicati
 		return nil, fmt.Errorf("creating impersonated client: %w", err)
 	}
 
-	if _, err := client.Namespace(input.TeamSlug.String()).Update(ctx, &unstructured.Unstructured{Object: obj}, metav1.UpdateOptions{}); err != nil {
-		return nil, fmt.Errorf("updating application: %w", err)
-	}
-
+	var imageResource dynamic.ResourceInterface
+	var imageObj *unstructured.Unstructured
 	if updateImageResource != nil {
 		imageClient, err := w.ImpersonatedClient(ctx, input.EnvironmentName, watcher.WithImpersonatedClientGVR(schema.GroupVersionResource{
 			Group:    "nais.io",
@@ -285,7 +284,8 @@ func Update(ctx context.Context, input UpdateApplicationInput) (*UpdateApplicati
 			return nil, fmt.Errorf("creating image resource client: %w", err)
 		}
 
-		imageObj, err := imageClient.Namespace(input.TeamSlug.String()).Get(ctx, input.Name, metav1.GetOptions{})
+		imageResource = imageClient.Namespace(input.TeamSlug.String())
+		imageObj, err = imageResource.Get(ctx, input.Name, metav1.GetOptions{})
 		if err != nil {
 			if k8serrors.IsNotFound(err) {
 				return nil, apierror.Errorf("Image resource %q not found in %s. The application may not be using the image resource pattern.", input.Name, input.EnvironmentName)
@@ -316,8 +316,14 @@ func Update(ctx context.Context, input UpdateApplicationInput) (*UpdateApplicati
 		if _, err := iam.CheckOrLegacy(ctx, imgReq, func(context.Context) error { return nil }); err != nil {
 			return nil, err
 		}
+	}
 
-		if _, err := imageClient.Namespace(input.TeamSlug.String()).Update(ctx, imageObj, metav1.UpdateOptions{}); err != nil {
+	if _, err := client.Namespace(input.TeamSlug.String()).Update(ctx, &unstructured.Unstructured{Object: obj}, metav1.UpdateOptions{}); err != nil {
+		return nil, fmt.Errorf("updating application: %w", err)
+	}
+
+	if imageResource != nil {
+		if _, err := imageResource.Update(ctx, imageObj, metav1.UpdateOptions{}); err != nil {
 			if k8serrors.IsForbidden(err) {
 				return nil, apierror.Errorf("You do not have permission to update the image resource for %q.", input.Name)
 			}

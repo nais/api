@@ -66,6 +66,12 @@ We have defined a set of practices for the Graph-API in the [graphql_practices.m
 
 Whenever a `.graphqls` file is changed, run `make generate-graphql` to generate the necessary code and documentation.
 
+## Scoped authorization
+
+Raw REST apply requires a direct IAM grant on the target team that covers the resource's action and attributes. A tenant-wide role alone does not authorize raw manifests, even when it authorizes the corresponding GraphQL operation.
+
+An issued binding records both its permission limits and whether each permission can be delegated. Editing a role does not make an issued use-only grant delegatable; that requires an authorized binding renewal.
+
 ## Audit logging
 
 All destructive actions as well as actions that changes permissions should be logged.

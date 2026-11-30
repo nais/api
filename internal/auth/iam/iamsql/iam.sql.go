@@ -553,6 +553,7 @@ INSERT INTO
 	iam_binding_limits (
 		binding_id,
 		permission,
+		can_delegate,
 		source_binding_id,
 		limit_scope_type,
 		limit_team_slug,
@@ -567,15 +568,17 @@ VALUES
 		$4,
 		$5,
 		$6,
-		$7
+		$7,
+		$8
 	)
 RETURNING
-	id, binding_id, permission, source_binding_id, limit_scope_type, limit_team_slug, limit_condition_cel, max_expires_at, created_at
+	id, binding_id, permission, can_delegate, source_binding_id, limit_scope_type, limit_team_slug, limit_condition_cel, max_expires_at, created_at
 `
 
 type InsertBindingLimitParams struct {
 	BindingID         uuid.UUID
 	Permission        string
+	CanDelegate       bool
 	SourceBindingID   *uuid.UUID
 	LimitScopeType    string
 	LimitTeamSlug     *slug.Slug
@@ -587,6 +590,7 @@ func (q *Queries) InsertBindingLimit(ctx context.Context, arg InsertBindingLimit
 	row := q.db.QueryRow(ctx, insertBindingLimit,
 		arg.BindingID,
 		arg.Permission,
+		arg.CanDelegate,
 		arg.SourceBindingID,
 		arg.LimitScopeType,
 		arg.LimitTeamSlug,
@@ -598,6 +602,7 @@ func (q *Queries) InsertBindingLimit(ctx context.Context, arg InsertBindingLimit
 		&i.ID,
 		&i.BindingID,
 		&i.Permission,
+		&i.CanDelegate,
 		&i.SourceBindingID,
 		&i.LimitScopeType,
 		&i.LimitTeamSlug,
@@ -748,50 +753,84 @@ func (q *Queries) ListAllActiveBindingsForUser(ctx context.Context, arg ListAllA
 	return items, nil
 }
 
-const listApplicableBindingsForRepository = `-- name: ListApplicableBindingsForRepository :many
+const listApplicablePolicy = `-- name: ListApplicablePolicy :many
 SELECT
-	id, principal_kind, user_id, service_account_id, github_repository_name, github_repository_id, role_id, scope_type, scope_team_slug, scope_resource_kind, scope_resource_uid, condition_cel, expires_at, sync_external, source, source_key, issued_by_kind, issued_by_identity, issued_by_user_id, revoked_at, revoked_by_kind, revoked_by_identity, revoke_reason, revision, created_at, updated_at
+	iam_bindings.id, iam_bindings.principal_kind, iam_bindings.user_id, iam_bindings.service_account_id, iam_bindings.github_repository_name, iam_bindings.github_repository_id, iam_bindings.role_id, iam_bindings.scope_type, iam_bindings.scope_team_slug, iam_bindings.scope_resource_kind, iam_bindings.scope_resource_uid, iam_bindings.condition_cel, iam_bindings.expires_at, iam_bindings.sync_external, iam_bindings.source, iam_bindings.source_key, iam_bindings.issued_by_kind, iam_bindings.issued_by_identity, iam_bindings.issued_by_user_id, iam_bindings.revoked_at, iam_bindings.revoked_by_kind, iam_bindings.revoked_by_identity, iam_bindings.revoke_reason, iam_bindings.revision, iam_bindings.created_at, iam_bindings.updated_at,
+	iam_binding_limits.id, iam_binding_limits.binding_id, iam_binding_limits.permission, iam_binding_limits.can_delegate, iam_binding_limits.source_binding_id, iam_binding_limits.limit_scope_type, iam_binding_limits.limit_team_slug, iam_binding_limits.limit_condition_cel, iam_binding_limits.max_expires_at, iam_binding_limits.created_at,
+	(rp.role_id IS NOT NULL)::BOOLEAN AS custom_role_has_permission,
+	COALESCE(rp.can_delegate, FALSE) AS custom_role_can_delegate
 FROM
 	iam_bindings
+	JOIN iam_binding_limits ON iam_binding_limits.binding_id = iam_bindings.id
+	LEFT JOIN iam_custom_role_permissions AS rp ON rp.role_id = iam_bindings.role_id
+	AND rp.permission = iam_binding_limits.permission
 WHERE
-	principal_kind = 'GITHUB_REPOSITORY'
+	principal_kind = $1::TEXT
 	AND revoked_at IS NULL
 	AND (
 		expires_at IS NULL
-		OR $1::TIMESTAMPTZ < expires_at
+		OR $2::TIMESTAMPTZ < expires_at
 	)
 	AND (
 		(
-			$2::TEXT <> ''
-			AND github_repository_id = $2::TEXT
+			principal_kind = 'USER'
+			AND user_id = $3
 		)
 		OR (
-			github_repository_id IS NULL
-			AND LOWER(github_repository_name) = LOWER($3::TEXT)
+			principal_kind = 'SERVICE_ACCOUNT'
+			AND service_account_id = $4
+		)
+		OR (
+			principal_kind = 'GITHUB_REPOSITORY'
+			AND (
+				(
+					$5::TEXT <> ''
+					AND github_repository_id = $5::TEXT
+				)
+				OR (
+					github_repository_id IS NULL
+					AND LOWER(github_repository_name) = LOWER($6::TEXT)
+				)
+			)
 		)
 	)
 	AND (
 		scope_type = 'TENANT'
 		OR (
 			scope_type = 'TEAM'
-			AND scope_team_slug = ANY ($4::slug[])
+			AND scope_team_slug = ANY ($7::slug[])
 		)
 	)
 ORDER BY
-	created_at ASC,
-	id ASC
+	iam_bindings.created_at ASC,
+	iam_bindings.id ASC,
+	iam_binding_limits.permission ASC,
+	iam_binding_limits.id ASC
 `
 
-type ListApplicableBindingsForRepositoryParams struct {
+type ListApplicablePolicyParams struct {
+	PrincipalKind        string
 	EvalTime             pgtype.Timestamptz
+	UserID               *uuid.UUID
+	ServiceAccountID     *uuid.UUID
 	GithubRepositoryID   string
 	GithubRepositoryName string
 	TeamSlugs            []slug.Slug
 }
 
-func (q *Queries) ListApplicableBindingsForRepository(ctx context.Context, arg ListApplicableBindingsForRepositoryParams) ([]*IamBinding, error) {
-	rows, err := q.db.Query(ctx, listApplicableBindingsForRepository,
+type ListApplicablePolicyRow struct {
+	IamBinding              IamBinding
+	IamBindingLimit         IamBindingLimit
+	CustomRoleHasPermission bool
+	CustomRoleCanDelegate   bool
+}
+
+func (q *Queries) ListApplicablePolicy(ctx context.Context, arg ListApplicablePolicyParams) ([]*ListApplicablePolicyRow, error) {
+	rows, err := q.db.Query(ctx, listApplicablePolicy,
+		arg.PrincipalKind,
 		arg.EvalTime,
+		arg.UserID,
+		arg.ServiceAccountID,
 		arg.GithubRepositoryID,
 		arg.GithubRepositoryName,
 		arg.TeamSlugs,
@@ -800,192 +839,48 @@ func (q *Queries) ListApplicableBindingsForRepository(ctx context.Context, arg L
 		return nil, err
 	}
 	defer rows.Close()
-	items := []*IamBinding{}
+	items := []*ListApplicablePolicyRow{}
 	for rows.Next() {
-		var i IamBinding
+		var i ListApplicablePolicyRow
 		if err := rows.Scan(
-			&i.ID,
-			&i.PrincipalKind,
-			&i.UserID,
-			&i.ServiceAccountID,
-			&i.GithubRepositoryName,
-			&i.GithubRepositoryID,
-			&i.RoleID,
-			&i.ScopeType,
-			&i.ScopeTeamSlug,
-			&i.ScopeResourceKind,
-			&i.ScopeResourceUid,
-			&i.ConditionCel,
-			&i.ExpiresAt,
-			&i.SyncExternal,
-			&i.Source,
-			&i.SourceKey,
-			&i.IssuedByKind,
-			&i.IssuedByIdentity,
-			&i.IssuedByUserID,
-			&i.RevokedAt,
-			&i.RevokedByKind,
-			&i.RevokedByIdentity,
-			&i.RevokeReason,
-			&i.Revision,
-			&i.CreatedAt,
-			&i.UpdatedAt,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, &i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const listApplicableBindingsForServiceAccount = `-- name: ListApplicableBindingsForServiceAccount :many
-SELECT
-	id, principal_kind, user_id, service_account_id, github_repository_name, github_repository_id, role_id, scope_type, scope_team_slug, scope_resource_kind, scope_resource_uid, condition_cel, expires_at, sync_external, source, source_key, issued_by_kind, issued_by_identity, issued_by_user_id, revoked_at, revoked_by_kind, revoked_by_identity, revoke_reason, revision, created_at, updated_at
-FROM
-	iam_bindings
-WHERE
-	principal_kind = 'SERVICE_ACCOUNT'
-	AND service_account_id = $1
-	AND revoked_at IS NULL
-	AND (
-		expires_at IS NULL
-		OR $2::TIMESTAMPTZ < expires_at
-	)
-	AND (
-		scope_type = 'TENANT'
-		OR (
-			scope_type = 'TEAM'
-			AND scope_team_slug = ANY ($3::slug[])
-		)
-	)
-ORDER BY
-	created_at ASC,
-	id ASC
-`
-
-type ListApplicableBindingsForServiceAccountParams struct {
-	ServiceAccountID *uuid.UUID
-	EvalTime         pgtype.Timestamptz
-	TeamSlugs        []slug.Slug
-}
-
-func (q *Queries) ListApplicableBindingsForServiceAccount(ctx context.Context, arg ListApplicableBindingsForServiceAccountParams) ([]*IamBinding, error) {
-	rows, err := q.db.Query(ctx, listApplicableBindingsForServiceAccount, arg.ServiceAccountID, arg.EvalTime, arg.TeamSlugs)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []*IamBinding{}
-	for rows.Next() {
-		var i IamBinding
-		if err := rows.Scan(
-			&i.ID,
-			&i.PrincipalKind,
-			&i.UserID,
-			&i.ServiceAccountID,
-			&i.GithubRepositoryName,
-			&i.GithubRepositoryID,
-			&i.RoleID,
-			&i.ScopeType,
-			&i.ScopeTeamSlug,
-			&i.ScopeResourceKind,
-			&i.ScopeResourceUid,
-			&i.ConditionCel,
-			&i.ExpiresAt,
-			&i.SyncExternal,
-			&i.Source,
-			&i.SourceKey,
-			&i.IssuedByKind,
-			&i.IssuedByIdentity,
-			&i.IssuedByUserID,
-			&i.RevokedAt,
-			&i.RevokedByKind,
-			&i.RevokedByIdentity,
-			&i.RevokeReason,
-			&i.Revision,
-			&i.CreatedAt,
-			&i.UpdatedAt,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, &i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const listApplicableBindingsForUser = `-- name: ListApplicableBindingsForUser :many
-SELECT
-	id, principal_kind, user_id, service_account_id, github_repository_name, github_repository_id, role_id, scope_type, scope_team_slug, scope_resource_kind, scope_resource_uid, condition_cel, expires_at, sync_external, source, source_key, issued_by_kind, issued_by_identity, issued_by_user_id, revoked_at, revoked_by_kind, revoked_by_identity, revoke_reason, revision, created_at, updated_at
-FROM
-	iam_bindings
-WHERE
-	principal_kind = 'USER'
-	AND user_id = $1
-	AND revoked_at IS NULL
-	AND (
-		expires_at IS NULL
-		OR $2::TIMESTAMPTZ < expires_at
-	)
-	AND (
-		scope_type = 'TENANT'
-		OR (
-			scope_type = 'TEAM'
-			AND scope_team_slug = ANY ($3::slug[])
-		)
-	)
-ORDER BY
-	created_at ASC,
-	id ASC
-`
-
-type ListApplicableBindingsForUserParams struct {
-	UserID    *uuid.UUID
-	EvalTime  pgtype.Timestamptz
-	TeamSlugs []slug.Slug
-}
-
-func (q *Queries) ListApplicableBindingsForUser(ctx context.Context, arg ListApplicableBindingsForUserParams) ([]*IamBinding, error) {
-	rows, err := q.db.Query(ctx, listApplicableBindingsForUser, arg.UserID, arg.EvalTime, arg.TeamSlugs)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []*IamBinding{}
-	for rows.Next() {
-		var i IamBinding
-		if err := rows.Scan(
-			&i.ID,
-			&i.PrincipalKind,
-			&i.UserID,
-			&i.ServiceAccountID,
-			&i.GithubRepositoryName,
-			&i.GithubRepositoryID,
-			&i.RoleID,
-			&i.ScopeType,
-			&i.ScopeTeamSlug,
-			&i.ScopeResourceKind,
-			&i.ScopeResourceUid,
-			&i.ConditionCel,
-			&i.ExpiresAt,
-			&i.SyncExternal,
-			&i.Source,
-			&i.SourceKey,
-			&i.IssuedByKind,
-			&i.IssuedByIdentity,
-			&i.IssuedByUserID,
-			&i.RevokedAt,
-			&i.RevokedByKind,
-			&i.RevokedByIdentity,
-			&i.RevokeReason,
-			&i.Revision,
-			&i.CreatedAt,
-			&i.UpdatedAt,
+			&i.IamBinding.ID,
+			&i.IamBinding.PrincipalKind,
+			&i.IamBinding.UserID,
+			&i.IamBinding.ServiceAccountID,
+			&i.IamBinding.GithubRepositoryName,
+			&i.IamBinding.GithubRepositoryID,
+			&i.IamBinding.RoleID,
+			&i.IamBinding.ScopeType,
+			&i.IamBinding.ScopeTeamSlug,
+			&i.IamBinding.ScopeResourceKind,
+			&i.IamBinding.ScopeResourceUid,
+			&i.IamBinding.ConditionCel,
+			&i.IamBinding.ExpiresAt,
+			&i.IamBinding.SyncExternal,
+			&i.IamBinding.Source,
+			&i.IamBinding.SourceKey,
+			&i.IamBinding.IssuedByKind,
+			&i.IamBinding.IssuedByIdentity,
+			&i.IamBinding.IssuedByUserID,
+			&i.IamBinding.RevokedAt,
+			&i.IamBinding.RevokedByKind,
+			&i.IamBinding.RevokedByIdentity,
+			&i.IamBinding.RevokeReason,
+			&i.IamBinding.Revision,
+			&i.IamBinding.CreatedAt,
+			&i.IamBinding.UpdatedAt,
+			&i.IamBindingLimit.ID,
+			&i.IamBindingLimit.BindingID,
+			&i.IamBindingLimit.Permission,
+			&i.IamBindingLimit.CanDelegate,
+			&i.IamBindingLimit.SourceBindingID,
+			&i.IamBindingLimit.LimitScopeType,
+			&i.IamBindingLimit.LimitTeamSlug,
+			&i.IamBindingLimit.LimitConditionCel,
+			&i.IamBindingLimit.MaxExpiresAt,
+			&i.IamBindingLimit.CreatedAt,
+			&i.CustomRoleHasPermission,
+			&i.CustomRoleCanDelegate,
 		); err != nil {
 			return nil, err
 		}
@@ -1164,46 +1059,6 @@ func (q *Queries) ListCustomRolePermissions(ctx context.Context, roleID uuid.UUI
 	return items, nil
 }
 
-const listCustomRolesByIDs = `-- name: ListCustomRolesByIDs :many
-SELECT
-	id, owner_scope, owner_team_slug, name, description, revision, created_at, updated_at
-FROM
-	iam_custom_roles
-WHERE
-	id = ANY ($1::UUID[])
-ORDER BY
-	id ASC
-`
-
-func (q *Queries) ListCustomRolesByIDs(ctx context.Context, roleIds []uuid.UUID) ([]*IamCustomRole, error) {
-	rows, err := q.db.Query(ctx, listCustomRolesByIDs, roleIds)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []*IamCustomRole{}
-	for rows.Next() {
-		var i IamCustomRole
-		if err := rows.Scan(
-			&i.ID,
-			&i.OwnerScope,
-			&i.OwnerTeamSlug,
-			&i.Name,
-			&i.Description,
-			&i.Revision,
-			&i.CreatedAt,
-			&i.UpdatedAt,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, &i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const listDistinctDirectTeamMemberUsers = `-- name: ListDistinctDirectTeamMemberUsers :many
 SELECT DISTINCT
 	u.id,
@@ -1270,7 +1125,7 @@ func (q *Queries) ListDistinctDirectTeamMemberUsers(ctx context.Context, arg Lis
 
 const listLimitsForBindings = `-- name: ListLimitsForBindings :many
 SELECT
-	id, binding_id, permission, source_binding_id, limit_scope_type, limit_team_slug, limit_condition_cel, max_expires_at, created_at
+	id, binding_id, permission, can_delegate, source_binding_id, limit_scope_type, limit_team_slug, limit_condition_cel, max_expires_at, created_at
 FROM
 	iam_binding_limits
 WHERE
@@ -1294,6 +1149,7 @@ func (q *Queries) ListLimitsForBindings(ctx context.Context, bindingIds []uuid.U
 			&i.ID,
 			&i.BindingID,
 			&i.Permission,
+			&i.CanDelegate,
 			&i.SourceBindingID,
 			&i.LimitScopeType,
 			&i.LimitTeamSlug,

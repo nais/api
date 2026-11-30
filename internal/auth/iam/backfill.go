@@ -363,7 +363,19 @@ func BackfillFromLegacy(ctx context.Context, pool *pgxpool.Pool) (*BackfillRepor
 				ScopeType:            string(ScopeTeam),
 				ScopeTeamSlug:        &ts,
 			})
-			if err == nil {
+			switch {
+			case err == nil && existing.GithubRepositoryID != nil && rr.repoID != nil && *rr.repoID != "" && *existing.GithubRepositoryID != *rr.repoID:
+				if _, err := q.RevokeBinding(ctx, iamsql.RevokeBindingParams{
+					ID:                existing.ID,
+					RevokedAt:         pgtype.Timestamptz{Time: now, Valid: true},
+					RevokedByKind:     new(string(sys.Kind)),
+					RevokedByIdentity: new(sys.Identity),
+					RevokeReason:      new("linked repository ID changed"),
+				}); err != nil {
+					return err
+				}
+				report.RepoBindingsRevoked++
+			case err == nil:
 				keepRepoBindingIDs[existing.ID] = struct{}{}
 				if existing.GithubRepositoryID == nil && rr.repoID != nil && *rr.repoID != "" {
 					if _, uErr := tx.Exec(ctx, `UPDATE iam_bindings SET github_repository_id = $1, revision = revision + 1 WHERE id = $2`, *rr.repoID, existing.ID); uErr != nil {
@@ -372,8 +384,7 @@ func BackfillFromLegacy(ctx context.Context, pool *pgxpool.Pool) (*BackfillRepor
 					report.RepoBindingsUpdated++
 				}
 				continue
-			}
-			if !errors.Is(err, pgx.ErrNoRows) {
+			case !errors.Is(err, pgx.ErrNoRows):
 				return err
 			}
 
@@ -420,6 +431,9 @@ func BackfillFromLegacy(ctx context.Context, pool *pgxpool.Pool) (*BackfillRepor
 			}
 		}
 		staleRepoRows.Close()
+		if err := staleRepoRows.Err(); err != nil {
+			return err
+		}
 		for _, id := range staleRepoIDs {
 			reason := "unlinked from team_repositories"
 			if _, err := q.RevokeBinding(ctx, iamsql.RevokeBindingParams{

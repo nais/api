@@ -4,6 +4,7 @@ package iam_test
 
 import (
 	"context"
+	"errors"
 	"testing"
 
 	"github.com/google/go-cmp/cmp"
@@ -243,5 +244,31 @@ func TestBackfillIdempotencyReconciliationAndShadowComparison(t *testing.T) {
 	// Verify removed member lost access in ModeEnforce!
 	if err := iam.AuthorizePrincipal(enforceCtx, iam.UserPrincipal(memberID, "member@example.com"), appUpdCheck); err == nil {
 		t.Error("expected removed legacy member to lose IAM access after reconciliation")
+	}
+
+	if _, err := pool.Exec(baseCtx, `UPDATE team_repositories SET github_repository_id = '9999' WHERE github_repository = 'nais/unpinned-app'`); err != nil {
+		t.Fatal(err)
+	}
+	report4, err := iam.BackfillFromLegacy(baseCtx, pool)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if report4.RepoBindingsCreated != 1 || report4.RepoBindingsRevoked != 1 || report4.RepoBindingsUpdated != 0 {
+		t.Errorf("expected replacement to revoke and recreate one binding, got %+v", report4)
+	}
+	oldRepo := iam.GitHubRepositoryPrincipal("nais/unpinned-app", "8888")
+	newRepo := iam.GitHubRepositoryPrincipal("nais/unpinned-app", "9999")
+	if err := iam.AuthorizePrincipal(enforceCtx, oldRepo, appCreateCheck); !errors.Is(err, iam.ErrPermissionDenied) {
+		t.Errorf("expected old repository ID to be denied, got %v", err)
+	}
+	if err := iam.AuthorizePrincipal(enforceCtx, newRepo, appCreateCheck); err != nil {
+		t.Errorf("expected replacement repository ID to be allowed, got %v", err)
+	}
+	report5, err := iam.BackfillFromLegacy(baseCtx, pool)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if report5.RepoBindingsCreated != 0 || report5.RepoBindingsRevoked != 0 || report5.RepoBindingsUpdated != 0 {
+		t.Errorf("expected the replacement to be idempotent, got %+v", report5)
 	}
 }

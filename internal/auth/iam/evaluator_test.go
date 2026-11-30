@@ -49,6 +49,59 @@ func TestCELValidationAndBounds(t *testing.T) {
 	}
 }
 
+func TestRawApplyRequiresMatchingTeamGrant(t *testing.T) {
+	payments := slug.Slug("payments")
+	admin := iam.UserPrincipal(uuid.New(), "admin@example.com")
+	tenantGrant := &iam.Binding{
+		ID:        uuid.New(),
+		RoleID:    iam.RoleIDTenantAdmin,
+		ScopeType: iam.ScopeTenant,
+		Limits: []iam.BindingLimit{
+			{Permission: application.PermissionUpdate, ScopeType: iam.ScopeTenant},
+		},
+	}
+	devGrant := &iam.Binding{
+		ID:            uuid.New(),
+		RoleID:        iam.RoleIDApplicationWriter,
+		ScopeType:     iam.ScopeTeam,
+		ScopeTeamSlug: &payments,
+		ConditionCEL:  new(`resource.environment == "dev"`),
+		Limits: []iam.BindingLimit{
+			{Permission: application.PermissionUpdate, ScopeType: iam.ScopeTeam, TeamSlug: &payments},
+		},
+	}
+
+	for _, tt := range []struct {
+		name        string
+		environment string
+		rawApply    bool
+		bindings    []*iam.Binding
+		wantAllowed bool
+	}{
+		{"GraphQL with tenant grant", "dev", false, []*iam.Binding{tenantGrant}, true},
+		{"apply with tenant grant only", "dev", true, []*iam.Binding{tenantGrant}, false},
+		{"apply with matching team grant", "dev", true, []*iam.Binding{tenantGrant, devGrant}, true},
+		{"apply outside team grant condition", "prod", true, []*iam.Binding{tenantGrant, devGrant}, false},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			req, err := iam.UpdateResourceCheck(application.PermissionUpdate, payments, tt.environment, application.TargetKindApplication, "checkout", nil, nil, "1")
+			if err != nil {
+				t.Fatal(err)
+			}
+			req.TeamBindingOnly = tt.rawApply
+			decisions, err := iam.EvaluateSnapshot(t.Context(), admin, []iam.CheckRequest{req}, iam.PolicySnapshot{
+				Now: time.Now(), Bindings: tt.bindings,
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if decisions[0].Allowed != tt.wantAllowed {
+				t.Errorf("allowed = %t, want %t", decisions[0].Allowed, tt.wantAllowed)
+			}
+		})
+	}
+}
+
 func TestEvaluatorTwoStateLabelsAdditiveGrantsAndClockBoundary(t *testing.T) {
 	ctx := context.Background()
 	payments := slug.Slug("payments")
