@@ -44,11 +44,11 @@ func NewComplexityRoot() ComplexityRoot {
 }
 
 func cursorComplexity(first, last *int) int {
-	if first != nil {
-		return *first
-	}
 	if last != nil {
 		return *last
+	}
+	if first != nil {
+		return *first
 	}
 	return pagination.DefaultPageSize
 }
