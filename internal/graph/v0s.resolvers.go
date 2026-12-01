@@ -2,7 +2,6 @@ package graph
 
 import (
 	"context"
-	"strings"
 
 	"github.com/nais/api/internal/graph/gengql"
 	"github.com/nais/api/internal/graph/pagination"
@@ -14,7 +13,7 @@ import (
 )
 
 func (r *applicationResolver) VulnerabilityFindings(ctx context.Context, obj *application.Application, filter *v0s.WorkloadVulnerabilityFindingsFilter, first *int, after *pagination.Cursor, last *int, before *pagination.Cursor, orderBy *v0s.VulnerabilityFindingOrder) (*v0s.VulnerabilityFindingConnection, error) {
-	return v0s.FindingsForWorkloads(ctx, v0s.WorkloadScope(obj), []workload.Workload{obj}, (*v0s.VulnerabilityFindingFilter)(filter), first, after, last, before, orderBy)
+	return v0s.FindingsForSelection(ctx, v0s.WorkloadScope(obj), []workload.Workload{obj}, nil, (*v0s.VulnerabilityFindingFilter)(filter), first, after, last, before, orderBy, needsVulnerabilityFindingPage(ctx))
 }
 
 func (r *applicationResolver) VulnerabilityCoverage(ctx context.Context, obj *application.Application) (*v0s.VulnerabilityCoverage, error) {
@@ -26,7 +25,7 @@ func (r *applicationResolver) VulnerabilityOverview(ctx context.Context, obj *ap
 }
 
 func (r *jobResolver) VulnerabilityFindings(ctx context.Context, obj *job.Job, filter *v0s.WorkloadVulnerabilityFindingsFilter, first *int, after *pagination.Cursor, last *int, before *pagination.Cursor, orderBy *v0s.VulnerabilityFindingOrder) (*v0s.VulnerabilityFindingConnection, error) {
-	return v0s.FindingsForWorkloads(ctx, v0s.WorkloadScope(obj), []workload.Workload{obj}, (*v0s.VulnerabilityFindingFilter)(filter), first, after, last, before, orderBy)
+	return v0s.FindingsForSelection(ctx, v0s.WorkloadScope(obj), []workload.Workload{obj}, nil, (*v0s.VulnerabilityFindingFilter)(filter), first, after, last, before, orderBy, needsVulnerabilityFindingPage(ctx))
 }
 
 func (r *jobResolver) VulnerabilityCoverage(ctx context.Context, obj *job.Job) (*v0s.VulnerabilityCoverage, error) {
@@ -56,17 +55,7 @@ func (r *queryResolver) VulnerabilityFindings(ctx context.Context, filter *v0s.V
 	if err != nil {
 		return nil, err
 	}
-	includePage := false
-	for _, field := range getPreloads(ctx) {
-		switch field {
-		case "vulnerabilities", "summary", "__typename":
-		default:
-			if !strings.Contains(field, ".") {
-				includePage = true
-			}
-		}
-	}
-	return v0s.FindingsForSelection(ctx, v0s.Scope{}, selected, metadata, findings, first, after, last, before, orderBy, includePage)
+	return v0s.FindingsForSelection(ctx, v0s.Scope{}, selected, metadata, findings, first, after, last, before, orderBy, needsVulnerabilityFindingPage(ctx))
 }
 
 func (r *queryResolver) Vulnerability(ctx context.Context, identifier string) (*v0s.Vulnerability, error) {
@@ -87,7 +76,7 @@ func (r *teamResolver) VulnerabilityFindings(ctx context.Context, obj *team.Team
 		metadata = &v0s.VulnerabilityWorkloadFilter{Environments: filter.Environments, Labels: filter.Labels}
 		findings = &filter.VulnerabilityFindingFilter
 	}
-	return v0s.FindingsForSelection(ctx, scope, selectTeamWorkloads(ctx, obj.Slug, workloadFilter), metadata, findings, first, after, last, before, orderBy, true)
+	return v0s.FindingsForSelection(ctx, scope, selectTeamWorkloads(ctx, obj.Slug, workloadFilter), metadata, findings, first, after, last, before, orderBy, needsVulnerabilityFindingPage(ctx))
 }
 
 func (r *teamResolver) VulnerabilitySuppressions(ctx context.Context, obj *team.Team, filter *v0s.TeamVulnerabilitySuppressionsFilter, first *int, after *pagination.Cursor, last *int, before *pagination.Cursor) (*pagination.Connection[*v0s.VulnerabilitySuppression], error) {
@@ -96,7 +85,7 @@ func (r *teamResolver) VulnerabilitySuppressions(ctx context.Context, obj *team.
 
 func (r *teamEnvironmentResolver) VulnerabilityFindings(ctx context.Context, obj *team.TeamEnvironment, filter *v0s.TeamEnvironmentVulnerabilityFindingsFilter, first *int, after *pagination.Cursor, last *int, before *pagination.Cursor, orderBy *v0s.VulnerabilityFindingOrder) (*v0s.VulnerabilityFindingConnection, error) {
 	selected := selectTeamWorkloads(ctx, obj.TeamSlug, &workload.TeamWorkloadsFilter{Environments: []string{obj.EnvironmentName}})
-	return v0s.FindingsForWorkloads(ctx, v0s.Scope{Team: obj.TeamSlug, Environment: obj.EnvironmentName}, selected, (*v0s.VulnerabilityFindingFilter)(filter), first, after, last, before, orderBy)
+	return v0s.FindingsForSelection(ctx, v0s.Scope{Team: obj.TeamSlug, Environment: obj.EnvironmentName}, selected, nil, (*v0s.VulnerabilityFindingFilter)(filter), first, after, last, before, orderBy, needsVulnerabilityFindingPage(ctx))
 }
 
 func (r *teamEnvironmentResolver) VulnerabilitySuppressions(ctx context.Context, obj *team.TeamEnvironment, filter *v0s.TeamEnvironmentVulnerabilitySuppressionsFilter, first *int, after *pagination.Cursor, last *int, before *pagination.Cursor) (*pagination.Connection[*v0s.VulnerabilitySuppression], error) {
