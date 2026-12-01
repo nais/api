@@ -39,7 +39,8 @@ func TestPostgresBackupPublicStatus(t *testing.T) {
 		wantErr string
 	}{
 		{"new request", nil, PostgresBackupPhasePreparing, ""},
-		{"copying", &naisv1.PostgresBackupStatus{Phase: naisv1.PostgresBackupPhaseRunning}, PostgresBackupPhaseRunning, ""},
+		{"copying", &naisv1.PostgresBackupStatus{Phase: naisv1.PostgresBackupPhaseCreating}, PostgresBackupPhaseCreating, ""},
+		{"legacy running", &naisv1.PostgresBackupStatus{Phase: "Running"}, PostgresBackupPhaseCreating, ""},
 		{"completed with snapshot and a size above 32 bits", &naisv1.PostgresBackupStatus{
 			Phase:        naisv1.PostgresBackupPhaseCompleted,
 			MajorVersion: "17",
