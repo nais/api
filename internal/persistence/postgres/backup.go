@@ -29,7 +29,7 @@ type PostgresBackupPhase string
 
 const (
 	PostgresBackupPhasePreparing PostgresBackupPhase = "PREPARING"
-	PostgresBackupPhaseRunning   PostgresBackupPhase = "RUNNING"
+	PostgresBackupPhaseCreating  PostgresBackupPhase = "CREATING"
 	PostgresBackupPhaseCompleted PostgresBackupPhase = "COMPLETED"
 	PostgresBackupPhaseFailed    PostgresBackupPhase = "FAILED"
 )
@@ -155,8 +155,8 @@ func toPostgresBackup(u *unstructured.Unstructured, environment string) (*Postgr
 	}
 	if s := obj.Status; s != nil {
 		switch s.Phase {
-		case naisv1.PostgresBackupPhaseRunning:
-			p.Phase = PostgresBackupPhaseRunning
+		case naisv1.PostgresBackupPhaseCreating, "Running":
+			p.Phase = PostgresBackupPhaseCreating
 		case naisv1.PostgresBackupPhaseCompleted:
 			p.Phase = PostgresBackupPhaseCompleted
 		case naisv1.PostgresBackupPhaseFailed:

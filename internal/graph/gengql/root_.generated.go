@@ -32198,7 +32198,7 @@ enum PostgresBackupPhase {
 	"The backup request is waiting for execution."
 	PREPARING
 	"The backup or its standalone copy is in progress."
-	RUNNING
+	CREATING
 	"The standalone backup was copied and verified."
 	COMPLETED
 	"The backup did not complete successfully."

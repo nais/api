@@ -807,6 +807,8 @@ github.com/nais/liberator v0.0.0-20261008133002-00075fb0d007 h1:F3ChkijLTpjxqGpQ
 github.com/nais/liberator v0.0.0-20261008133002-00075fb0d007/go.mod h1:PI0BYiAkX+ike2N1ZIOns0aUkhgiNKiCmy+YGKDR2R0=
 github.com/nais/pgrator/pkg/api v0.0.0-20261127075245-598825936936 h1:bAfg1CrX0NMvwBkgXgI6+claKkD9SJmgFyTq7mx29As=
 github.com/nais/pgrator/pkg/api v0.0.0-20261127075245-598825936936/go.mod h1:9HtIonkCj/koBm2UwhcbvkazaRYRfH5RiVrRwigiQx4=
+github.com/nais/pgrator/pkg/api v0.0.0-20261201073728-41498a1a4a38 h1:qweukPHl00cgwJA2KLfFYm1c7krF2pIm8Z1yXhgxqRc=
+github.com/nais/pgrator/pkg/api v0.0.0-20261201073728-41498a1a4a38/go.mod h1:9HtIonkCj/koBm2UwhcbvkazaRYRfH5RiVrRwigiQx4=
 github.com/nais/tester v0.2.0 h1:lcTkDP52ddw9l5s3KC4snUP+GlUpZMUtJ3XR2vF4G0w=
 github.com/nais/tester v0.2.0/go.mod h1:Pp7CtcVk/NZI3z0MW7V4j8CPMG5lhKZeAV4IaJKcslo=
 github.com/nais/unleasherator v0.0.0-20251216221129-efebc54203fe h1:CdRVopOihru4tXVwKZjhg6C8SbPLCQYOhJKpjBZYhjg=
