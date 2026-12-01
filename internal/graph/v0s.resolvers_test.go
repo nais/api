@@ -13,8 +13,10 @@ import (
 
 	"github.com/99designs/gqlgen/graphql/handler"
 	"github.com/99designs/gqlgen/graphql/handler/transport"
+	"github.com/google/go-cmp/cmp"
 	"github.com/nais/api/internal/auth/authz"
 	"github.com/nais/api/internal/graph/gengql"
+	"github.com/nais/api/internal/graph/model"
 	"github.com/nais/api/internal/kubernetes"
 	"github.com/nais/api/internal/kubernetes/fake"
 	"github.com/nais/api/internal/kubernetes/watcher"
@@ -27,6 +29,7 @@ import (
 	protoapi "github.com/nais/v0s/api/v0s/v1"
 	logrustest "github.com/sirupsen/logrus/hooks/test"
 	"google.golang.org/grpc"
+	"google.golang.org/protobuf/proto"
 )
 
 type findingSelectionActor struct{ authz.AuthenticatedUser }
@@ -38,6 +41,7 @@ type findingSelectionClient struct {
 	findings, groups     atomic.Int32
 	summaries, workloads atomic.Int32
 	extraWorkloads       []*protoapi.Workload
+	overviewCount        func(*protoapi.Workload, *protoapi.FindingFilter) int64
 }
 
 func (c *findingSelectionClient) checkSelector(selector *protoapi.WorkloadSelector) {
@@ -70,6 +74,12 @@ func (c *findingSelectionClient) ListWorkloads(_ context.Context, req *protoapi.
 			SeverityCounts: &protoapi.VulnerabilitySeverityCounts{High: 1},
 		},
 	}}, c.extraWorkloads...)
+	if c.overviewCount != nil && req.GetOverview() != nil {
+		for i, row := range rows {
+			rows[i] = proto.CloneOf(row)
+			rows[i].FindingCounts.FindingCount = c.overviewCount(row, req.GetOverview().GetFindingFilter())
+		}
+	}
 	return &protoapi.ListWorkloadsResponse{Workloads: rows}, nil
 }
 
@@ -160,6 +170,10 @@ type findingSelectionFields struct {
 			Count int
 		}
 	}
+	FilterFacets struct {
+		AffectedWorkloadEnvironments []model.StringFacetItem
+		AssessmentStatus             v0s.VulnerabilityAssessmentCounts
+	}
 	Summary struct {
 		FindingCount int64
 		Coverage     struct{ TotalWorkloads, Scanned, Pending int }
@@ -224,6 +238,11 @@ func (findingSelectionTeamResolver) Environment(_ context.Context, obj *team.Tea
 
 func newFindingSelectionQueryWithFixtures(t *testing.T, extraFixtures fstest.MapFS) (*findingSelectionClient, func(string, map[string]any) findingSelectionResponse) {
 	t.Helper()
+	return newFindingSelectionQueryWithActor(t, extraFixtures, findingSelectionActor{})
+}
+
+func newFindingSelectionQueryWithActor(t *testing.T, extraFixtures fstest.MapFS, actor authz.AuthenticatedUser) (*findingSelectionClient, func(string, map[string]any) findingSelectionResponse) {
+	t.Helper()
 	log, _ := logrustest.NewNullLogger()
 	scheme, err := kubernetes.NewScheme()
 	if err != nil {
@@ -260,7 +279,7 @@ spec:
 	}
 	ctx = application.NewLoaderContext(ctx, apps, nil, nil, log)
 	ctx = job.NewLoaderContext(ctx, jobs, nil)
-	ctx = authz.ContextWithActor(ctx, findingSelectionActor{}, nil)
+	ctx = authz.ContextWithActor(ctx, actor, nil)
 	c := &findingSelectionClient{t: t}
 	c.manager = &v0s.Manager{Vulnerabilities: c, LiveSelectionEnabled: true}
 	ctx = v0s.WithManager(ctx, c.manager)
@@ -673,6 +692,114 @@ func TestCVEDetailsFetchOnlyNestedFindingPages(t *testing.T) {
 				if row.Selection == nil || len(row.Selection.Nodes) != 1 ||
 					row.Selection.Nodes[0].VulnerabilityIdentifier != "CVE-A" || row.Selection.PageInfo.TotalCount != 1 {
 					t.Fatalf("nested findings changed: %+v", row)
+				}
+			}
+		})
+	}
+}
+
+func TestCVEFilterFacetsDoNotFetchFindingPage(t *testing.T) {
+	for _, scope := range []string{"Query", "Team", "TeamEnvironment", "Application"} {
+		t.Run(scope, func(t *testing.T) {
+			c, query := newScopedFindingSelectionQuery(t, scope)
+			got := query(scopedFindingQuery(scope, "first: 1", `
+				filterFacets {
+					affectedWorkloadEnvironments { value count }
+					assessmentStatus { assessed unassessed }
+				}
+			`), nil)
+			if len(got.Errors) != 0 || c.findings.Load() != 0 {
+				t.Fatalf("expected facets without a finding page, got %d calls: %+v", c.findings.Load(), got)
+			}
+		})
+	}
+}
+
+func TestCVEFilterFacetsRequireAuthenticatedUser(t *testing.T) {
+	c, query := newFindingSelectionQueryWithActor(t, nil, nil)
+	for _, scope := range []string{"Query", "Team"} {
+		got := query(scopedFindingQuery(scope, "first: 1", `filterFacets { assessmentStatus { assessed } }`), nil)
+		if len(got.Errors) != 1 || c.workloads.Load() != 0 || c.findings.Load() != 0 {
+			t.Fatalf("%s: expected denial without fetching workloads or findings: %+v", scope, got)
+		}
+	}
+}
+
+func TestCVEFilterFacetsIgnoreOnlyTheirOwnFilter(t *testing.T) {
+	fixture := `apiVersion: nais.io/v1alpha1
+kind: Application
+metadata:
+  name: app
+  namespace: team
+spec:
+  image: repo/app:2
+`
+	c, query := newFindingSelectionQueryWithFixtures(t, fstest.MapFS{
+		"staging/team/app.yaml": {Data: []byte(fixture)},
+	})
+	for _, row := range []struct{ environment, name string }{{"staging", "app"}, {"staging", "stale"}} {
+		c.extraWorkloads = append(c.extraWorkloads, &protoapi.Workload{
+			Environment: row.environment, Team: "team", Name: row.name, ImageReference: "repo/app:2", Image: selectionImage(),
+			FindingCounts: &protoapi.WorkloadFindingCounts{SeverityCounts: &protoapi.VulnerabilitySeverityCounts{}},
+		})
+	}
+	c.overviewCount = func(w *protoapi.Workload, f *protoapi.FindingFilter) int64 {
+		if diff := cmp.Diff([]string{"GHSA-test"}, f.GetVulnerabilityIds()); diff != "" {
+			t.Errorf("alias filter changed (-want +got):\n%s", diff)
+		}
+		if f.GetPackageType() != "npm" || !f.GetHasFix() || len(f.GetSeverities()) != 1 || f.GetSeverities()[0] != protoapi.Severity_SEVERITY_HIGH {
+			t.Errorf("other finding filters changed: %v", f)
+		}
+		switch f.GetSuppressed() {
+		case protoapi.SuppressedFilter_SUPPRESSED_FILTER_ONLY:
+			if w.Environment == "dev" {
+				return 2
+			}
+			return 0
+		case protoapi.SuppressedFilter_SUPPRESSED_FILTER_EXCLUDE:
+			return 1
+		case protoapi.SuppressedFilter_SUPPRESSED_FILTER_INCLUDE:
+			return 3
+		default:
+			t.Errorf("unexpected suppressed filter: %v", f)
+			return 0
+		}
+	}
+	for _, scope := range []string{"Query", "Team"} {
+		t.Run(scope, func(t *testing.T) {
+			for _, tt := range []struct {
+				mode     string
+				envs     string
+				wantEnvs []model.StringFacetItem
+				want     v0s.VulnerabilityAssessmentCounts
+			}{
+				{"", `["dev"]`, []model.StringFacetItem{{Value: "dev", Count: 1}, {Value: "staging", Count: 1}}, v0s.VulnerabilityAssessmentCounts{Assessed: 2, Unassessed: 1}},
+				{", suppressed: ONLY", `["dev"]`, []model.StringFacetItem{{Value: "dev", Count: 1}}, v0s.VulnerabilityAssessmentCounts{Assessed: 2, Unassessed: 1}},
+				{", suppressed: INCLUDE", `["no-such-environment"]`, []model.StringFacetItem{{Value: "dev", Count: 1}, {Value: "staging", Count: 1}}, v0s.VulnerabilityAssessmentCounts{}},
+			} {
+				filter := `environments: ` + tt.envs + `, vulnerabilityIdentifiers: ["GHSA-test"], packageType: "npm", onlyWithFix: true, severities: [HIGH]` + tt.mode
+				if scope == "Query" {
+					filter += `, teamScope: {teamSlugs: ["team"]}`
+				}
+				fields := `selection: vulnerabilityFindings(first: 1, filter: {` + filter + `}) {
+					filterFacets {
+						affectedWorkloadEnvironments { value count }
+						assessmentStatus { assessed unassessed }
+					}
+				}`
+				if scope == "Team" {
+					fields = `team(slug: "team") {` + fields + `}`
+				}
+				got := query(`{`+fields+`}`, nil)
+				if len(got.Errors) != 0 {
+					t.Fatalf("unexpected GraphQL errors: %s", got.Errors)
+				}
+				facets := got.scopedFields(scope).FilterFacets
+				if diff := cmp.Diff(tt.wantEnvs, facets.AffectedWorkloadEnvironments); diff != "" {
+					t.Errorf("%s %s environments (-want +got):\n%s", tt.mode, tt.envs, diff)
+				}
+				if diff := cmp.Diff(tt.want, facets.AssessmentStatus); diff != "" {
+					t.Errorf("%s %s assessment counts (-want +got):\n%s", tt.mode, tt.envs, diff)
 				}
 			}
 		})

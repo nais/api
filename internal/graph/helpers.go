@@ -35,7 +35,7 @@ func getPreloadString(prefix, name string) string {
 func needsVulnerabilityFindingPage(ctx context.Context) bool {
 	for _, field := range getPreloads(ctx) {
 		switch field {
-		case "vulnerabilities", "summary", "affectedWorkloads", "__typename":
+		case "vulnerabilities", "summary", "affectedWorkloads", "filterFacets", "__typename":
 		default:
 			if !strings.Contains(field, ".") {
 				return true

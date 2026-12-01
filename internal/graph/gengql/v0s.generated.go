@@ -393,6 +393,52 @@ func (ec *executionContext) fieldContext_Vulnerability_knownExploited(_ context.
 	return graphql.NewScalarFieldContext("Vulnerability", field, false, false, errors.New("field of type Boolean does not have child fields"))
 }
 
+func (ec *executionContext) _VulnerabilityAssessmentCounts_assessed(ctx context.Context, field graphql.CollectedField, obj *v0s.VulnerabilityAssessmentCounts) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_VulnerabilityAssessmentCounts_assessed(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Assessed, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v int64) graphql.Marshaler {
+			return ec.marshalNInt2int64(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_VulnerabilityAssessmentCounts_assessed(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("VulnerabilityAssessmentCounts", field, false, false, errors.New("field of type Int does not have child fields"))
+}
+
+func (ec *executionContext) _VulnerabilityAssessmentCounts_unassessed(ctx context.Context, field graphql.CollectedField, obj *v0s.VulnerabilityAssessmentCounts) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_VulnerabilityAssessmentCounts_unassessed(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Unassessed, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v int64) graphql.Marshaler {
+			return ec.marshalNInt2int64(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_VulnerabilityAssessmentCounts_unassessed(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("VulnerabilityAssessmentCounts", field, false, false, errors.New("field of type Int does not have child fields"))
+}
+
 func (ec *executionContext) _VulnerabilityCoverage_status(ctx context.Context, field graphql.CollectedField, obj *v0s.VulnerabilityCoverage) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -1210,6 +1256,38 @@ func (ec *executionContext) fieldContext_VulnerabilityFindingConnection_facets(_
 	return fc, nil
 }
 
+func (ec *executionContext) _VulnerabilityFindingConnection_filterFacets(ctx context.Context, field graphql.CollectedField, obj *v0s.VulnerabilityFindingConnection) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_VulnerabilityFindingConnection_filterFacets(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.FilterFacets(), nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *v0s.VulnerabilityFindingFilterFacets) graphql.Marshaler {
+			return ec.marshalNVulnerabilityFindingFilterFacets2ᚖgithubᚗcomᚋnaisᚋapiᚋinternalᚋv0sᚐVulnerabilityFindingFilterFacets(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_VulnerabilityFindingConnection_filterFacets(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "VulnerabilityFindingConnection",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_VulnerabilityFindingFilterFacets(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
 func (ec *executionContext) _VulnerabilityFindingConnection_summary(ctx context.Context, field graphql.CollectedField, obj *v0s.VulnerabilityFindingConnection) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -1490,6 +1568,70 @@ func (ec *executionContext) fieldContext_VulnerabilityFindingFacets_packageTypes
 		IsResolver: false,
 		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 			return ec.childFields_StringFacetItem(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _VulnerabilityFindingFilterFacets_affectedWorkloadEnvironments(ctx context.Context, field graphql.CollectedField, obj *v0s.VulnerabilityFindingFilterFacets) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_VulnerabilityFindingFilterFacets_affectedWorkloadEnvironments(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.AffectedWorkloadEnvironments(ctx)
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v []model.StringFacetItem) graphql.Marshaler {
+			return ec.marshalNStringFacetItem2ᚕgithubᚗcomᚋnaisᚋapiᚋinternalᚋgraphᚋmodelᚐStringFacetItemᚄ(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_VulnerabilityFindingFilterFacets_affectedWorkloadEnvironments(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "VulnerabilityFindingFilterFacets",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_StringFacetItem(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _VulnerabilityFindingFilterFacets_assessmentStatus(ctx context.Context, field graphql.CollectedField, obj *v0s.VulnerabilityFindingFilterFacets) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_VulnerabilityFindingFilterFacets_assessmentStatus(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.AssessmentStatus(ctx)
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *v0s.VulnerabilityAssessmentCounts) graphql.Marshaler {
+			return ec.marshalNVulnerabilityAssessmentCounts2ᚖgithubᚗcomᚋnaisᚋapiᚋinternalᚋv0sᚐVulnerabilityAssessmentCounts(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_VulnerabilityFindingFilterFacets_assessmentStatus(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "VulnerabilityFindingFilterFacets",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_VulnerabilityAssessmentCounts(ctx, field)
 		},
 	}
 	return fc, nil
@@ -4118,6 +4260,50 @@ func (ec *executionContext) _Vulnerability(ctx context.Context, sel ast.Selectio
 	return out
 }
 
+var vulnerabilityAssessmentCountsImplementors = []string{"VulnerabilityAssessmentCounts"}
+
+func (ec *executionContext) _VulnerabilityAssessmentCounts(ctx context.Context, sel ast.SelectionSet, obj *v0s.VulnerabilityAssessmentCounts) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, vulnerabilityAssessmentCountsImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := make(map[string]*graphql.FieldSet)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("VulnerabilityAssessmentCounts")
+		case "assessed":
+			out.Values[i] = ec._VulnerabilityAssessmentCounts_assessed(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "unassessed":
+			out.Values[i] = ec._VulnerabilityAssessmentCounts_unassessed(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	atomic.AddInt32(&ec.Deferred, int32(min(len(deferred), math.MaxInt32)))
+
+	for label, dfs := range deferred {
+		ec.ProcessDeferredGroup(graphql.DeferredGroup{
+			Label:    label,
+			Path:     graphql.GetPath(ctx),
+			FieldSet: dfs,
+			Context:  ctx,
+		})
+	}
+
+	return out
+}
+
 var vulnerabilityCoverageImplementors = []string{"VulnerabilityCoverage"}
 
 func (ec *executionContext) _VulnerabilityCoverage(ctx context.Context, sel ast.SelectionSet, obj *v0s.VulnerabilityCoverage) graphql.Marshaler {
@@ -4494,6 +4680,11 @@ func (ec *executionContext) _VulnerabilityFindingConnection(ctx context.Context,
 			}
 
 			out.Concurrently(i, func(ctx context.Context) graphql.Marshaler { return innerFunc(ctx, out) })
+		case "filterFacets":
+			out.Values[i] = ec._VulnerabilityFindingConnection_filterFacets(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				atomic.AddUint32(&out.Invalids, 1)
+			}
 		case "summary":
 			field := field
 
@@ -4700,6 +4891,112 @@ func (ec *executionContext) _VulnerabilityFindingFacets(ctx context.Context, sel
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	atomic.AddInt32(&ec.Deferred, int32(min(len(deferred), math.MaxInt32)))
+
+	for label, dfs := range deferred {
+		ec.ProcessDeferredGroup(graphql.DeferredGroup{
+			Label:    label,
+			Path:     graphql.GetPath(ctx),
+			FieldSet: dfs,
+			Context:  ctx,
+		})
+	}
+
+	return out
+}
+
+var vulnerabilityFindingFilterFacetsImplementors = []string{"VulnerabilityFindingFilterFacets"}
+
+func (ec *executionContext) _VulnerabilityFindingFilterFacets(ctx context.Context, sel ast.SelectionSet, obj *v0s.VulnerabilityFindingFilterFacets) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, vulnerabilityFindingFilterFacetsImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := make(map[string]*graphql.FieldSet)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("VulnerabilityFindingFilterFacets")
+		case "affectedWorkloadEnvironments":
+			field := field
+
+			innerFunc := func(ctx context.Context, fs *graphql.FieldSet) (res graphql.Marshaler) {
+				defer func() {
+					if r := recover(); r != nil {
+						ec.Error(ctx, ec.Recover(ctx, r))
+					}
+				}()
+				res = ec._VulnerabilityFindingFilterFacets_affectedWorkloadEnvironments(ctx, field, obj)
+				if res == graphql.Null {
+					atomic.AddUint32(&fs.Invalids, 1)
+				}
+				return res
+			}
+
+			if field.Deferrable != nil {
+				dfs, ok := deferred[field.Deferrable.Label]
+				di := 0
+				if ok {
+					dfs.AddField(field)
+					di = len(dfs.Values) - 1
+				} else {
+					dfs = graphql.NewFieldSet([]graphql.CollectedField{field})
+					deferred[field.Deferrable.Label] = dfs
+				}
+				dfs.Concurrently(di, func(ctx context.Context) graphql.Marshaler {
+					return innerFunc(ctx, dfs)
+				})
+
+				// don't run the out.Concurrently() call below
+				out.Values[i] = graphql.Null
+				continue
+			}
+
+			out.Concurrently(i, func(ctx context.Context) graphql.Marshaler { return innerFunc(ctx, out) })
+		case "assessmentStatus":
+			field := field
+
+			innerFunc := func(ctx context.Context, fs *graphql.FieldSet) (res graphql.Marshaler) {
+				defer func() {
+					if r := recover(); r != nil {
+						ec.Error(ctx, ec.Recover(ctx, r))
+					}
+				}()
+				res = ec._VulnerabilityFindingFilterFacets_assessmentStatus(ctx, field, obj)
+				if res == graphql.Null {
+					atomic.AddUint32(&fs.Invalids, 1)
+				}
+				return res
+			}
+
+			if field.Deferrable != nil {
+				dfs, ok := deferred[field.Deferrable.Label]
+				di := 0
+				if ok {
+					dfs.AddField(field)
+					di = len(dfs.Values) - 1
+				} else {
+					dfs = graphql.NewFieldSet([]graphql.CollectedField{field})
+					deferred[field.Deferrable.Label] = dfs
+				}
+				dfs.Concurrently(di, func(ctx context.Context) graphql.Marshaler {
+					return innerFunc(ctx, dfs)
+				})
+
+				// don't run the out.Concurrently() call below
+				out.Values[i] = graphql.Null
+				continue
+			}
+
+			out.Concurrently(i, func(ctx context.Context) graphql.Marshaler { return innerFunc(ctx, out) })
 		default:
 			panic("unknown field " + strconv.Quote(field.Name))
 		}
@@ -5642,6 +5939,16 @@ func (ec *executionContext) marshalNVulnerability2ᚖgithubᚗcomᚋnaisᚋapi�
 	return ec._Vulnerability(ctx, sel, v)
 }
 
+func (ec *executionContext) marshalNVulnerabilityAssessmentCounts2ᚖgithubᚗcomᚋnaisᚋapiᚋinternalᚋv0sᚐVulnerabilityAssessmentCounts(ctx context.Context, sel ast.SelectionSet, v *v0s.VulnerabilityAssessmentCounts) graphql.Marshaler {
+	if v == nil {
+		if !graphql.HasFieldError(ctx, graphql.GetFieldContext(ctx)) {
+			graphql.AddErrorf(ctx, "the requested element is null which the schema does not allow")
+		}
+		return graphql.Null
+	}
+	return ec._VulnerabilityAssessmentCounts(ctx, sel, v)
+}
+
 func (ec *executionContext) marshalNVulnerabilityCoverage2githubᚗcomᚋnaisᚋapiᚋinternalᚋv0sᚐVulnerabilityCoverage(ctx context.Context, sel ast.SelectionSet, v v0s.VulnerabilityCoverage) graphql.Marshaler {
 	return ec._VulnerabilityCoverage(ctx, sel, &v)
 }
@@ -5744,6 +6051,16 @@ func (ec *executionContext) marshalNVulnerabilityFindingFacets2ᚖgithubᚗcom�
 		return graphql.Null
 	}
 	return ec._VulnerabilityFindingFacets(ctx, sel, v)
+}
+
+func (ec *executionContext) marshalNVulnerabilityFindingFilterFacets2ᚖgithubᚗcomᚋnaisᚋapiᚋinternalᚋv0sᚐVulnerabilityFindingFilterFacets(ctx context.Context, sel ast.SelectionSet, v *v0s.VulnerabilityFindingFilterFacets) graphql.Marshaler {
+	if v == nil {
+		if !graphql.HasFieldError(ctx, graphql.GetFieldContext(ctx)) {
+			graphql.AddErrorf(ctx, "the requested element is null which the schema does not allow")
+		}
+		return graphql.Null
+	}
+	return ec._VulnerabilityFindingFilterFacets(ctx, sel, v)
 }
 
 func (ec *executionContext) unmarshalNVulnerabilityFindingOrderField2githubᚗcomᚋnaisᚋapiᚋinternalᚋv0sᚐVulnerabilityFindingOrderField(ctx context.Context, v any) (v0s.VulnerabilityFindingOrderField, error) {

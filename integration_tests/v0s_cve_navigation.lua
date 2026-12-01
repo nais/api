@@ -18,6 +18,12 @@ local findings = [[{vulnerabilityIdentifiers: ["GHSA-shared"], packageType: "npm
 local globalFilter = globalMetadata:sub(1, -2) .. "," .. findings:sub(2)
 local teamFilter = metadata:sub(1, -2) .. "," .. findings:sub(2)
 local coverage = { totalWorkloads = 8, scanned = 3, pending = 2, noSbom = 1, failed = 1, unresolvedImage = 1 }
+local filterFacetFields = [[
+	filterFacets {
+		affectedWorkloadEnvironments { value count }
+		assessmentStatus { assessed unassessed }
+	}
+]]
 local fields = [[
 	nodes { vulnerabilityIdentifier }
 	pageInfo { totalCount }
@@ -157,6 +163,7 @@ Test.gql("My teams without memberships and explicit empty selections stay empty"
 			facets { packageTypes { value count } countsBySeverity { critical } }
 			summary { findingCount affectedWorkloadCount coverage { totalWorkloads } }
 			affectedWorkloads { nodes { name } pageInfo { totalCount } facets { vulnerabilityCoverage { totalWorkloads } } }
+			%s
 		}
 		explicitEmpty: vulnerabilityFindings(filter: {teamScope: {teamSlugs: []}}) {
 			affectedWorkloads { nodes { name } pageInfo { totalCount } }
@@ -164,7 +171,7 @@ Test.gql("My teams without memberships and explicit empty selections stay empty"
 		noLabels: vulnerabilityFindings(filter: {labels: [{key: "absent"}]}) {
 			affectedWorkloads { nodes { name } pageInfo { totalCount } }
 		}
-	}]], globalFilter))
+	}]], globalFilter, filterFacetFields))
 	local empty = { nodes = {}, pageInfo = { totalCount = 0 } }
 	t.check { data = {
 		vulnerabilityFindings = {
@@ -172,6 +179,7 @@ Test.gql("My teams without memberships and explicit empty selections stay empty"
 			facets = { packageTypes = {}, countsBySeverity = { critical = 0 } },
 			summary = { findingCount = 0, affectedWorkloadCount = 0, coverage = { totalWorkloads = 0 } },
 			affectedWorkloads = { nodes = {}, pageInfo = { totalCount = 0 }, facets = { vulnerabilityCoverage = { totalWorkloads = 0 } } },
+			filterFacets = { affectedWorkloadEnvironments = {}, assessmentStatus = { assessed = 0, unassessed = 0 } },
 		},
 		explicitEmpty = { affectedWorkloads = empty }, noLabels = { affectedWorkloads = empty },
 	} }
@@ -217,26 +225,73 @@ Test.gql("Existing batch assessments are reflected in affected rows and full-sel
 		{ packageKey = "pkg:npm/second", state = "ACCEPTED_RISK" },
 	} } } }
 
-	for _, mode in ipairs({ "ONLY", "EXCLUDE", "INCLUDE" }) do
+	for _, mode in ipairs({ "ONLY", "EXCLUDE", "INCLUDE", "" }) do
 		t.query(string.format([[{
 			vulnerabilityFindings(first: 1,
-				filter: {%s, vulnerabilityIdentifiers: ["GHSA-shared"], packageType: "npm", suppressed: %s}) {
+				filter: {%s, vulnerabilityIdentifiers: ["GHSA-shared"], packageType: "npm" %s}) {
 				summary { findingCount affectedWorkloadCount coverage { totalWorkloads } }
 				affectedWorkloads { nodes { name } pageInfo { totalCount } }
+				%s
 			}
-		}]], globalMetadata:sub(2, -2), mode))
+		}]], globalMetadata:sub(2, -2), mode == "" and "" or ", suppressed: " .. mode, filterFacetFields))
 		local names = { { name = "alpha" }, { name = "zeta" } }
 		local count = 3
 		if mode == "ONLY" then
 			names, count = { { name = "alpha" } }, 2
-		elseif mode == "EXCLUDE" then
+		elseif mode ~= "INCLUDE" then
 			names, count = { { name = "zeta" } }, 1
 		end
 		t.check { data = { vulnerabilityFindings = {
 			summary = { findingCount = count, affectedWorkloadCount = #names, coverage = { totalWorkloads = 8 } },
 			affectedWorkloads = { nodes = names, pageInfo = { totalCount = #names } },
+			filterFacets = {
+				affectedWorkloadEnvironments = { { value = "dev", count = #names } },
+				assessmentStatus = { assessed = 2, unassessed = 1 },
+			},
 		} } }
 	end
+
+	local filter = metadata:sub(2, -2) .. [[,
+		vulnerabilityIdentifiers: ["GHSA-shared", "CVE-outside"], packageType: "npm",
+		severities: [CRITICAL], onlyWithFix: true, suppressed: INCLUDE
+	]]
+	local filterFacets = {
+		affectedWorkloadEnvironments = { { value = "dev", count = 2 }, { value = "staging", count = 1 } },
+		assessmentStatus = { assessed = 1, unassessed = 1 },
+	}
+	t.query(string.format([[{
+		team(slug: "v0s-overview") {
+			vulnerabilityFindings(first: 1, filter: {%s}) {
+				pageInfo { endCursor }
+				affectedWorkloads(first: 1) { nodes { name } pageInfo { endCursor } }
+				%s
+			}
+		}
+	}]], filter, filterFacetFields))
+	t.check { data = { team = { vulnerabilityFindings = {
+		pageInfo = { endCursor = Save("facet_finding_cursor") },
+		affectedWorkloads = { nodes = { { name = "alpha" } }, pageInfo = { endCursor = Save("facet_workload_cursor") } },
+		filterFacets = filterFacets,
+	} } } }
+
+	t.query(string.format([[{
+		vulnerabilityFindings(first: 10, filter: {%s, teamScope: {memberOfViewer: true}}) { %s }
+		team(slug: "v0s-overview") {
+			vulnerabilityFindings(first: 10, after: "%s", filter: {%s}) {
+				nodes { vulnerabilityIdentifier }
+				affectedWorkloads(first: 10, after: "%s") { nodes { name } }
+				%s
+			}
+		}
+	}]], filter, filterFacetFields, State.facet_finding_cursor, filter, State.facet_workload_cursor, filterFacetFields))
+	t.check { data = {
+		vulnerabilityFindings = { filterFacets = filterFacets },
+		team = { vulnerabilityFindings = {
+			nodes = { { vulnerabilityIdentifier = "CVE-shared" } },
+			affectedWorkloads = { nodes = { { name = "zeta" } } },
+			filterFacets = filterFacets,
+		} },
+	} }
 
 	t.query(string.format([[{
 		vulnerabilityFindings(first: 1,

@@ -263,6 +263,7 @@ func findings(ctx context.Context, input Scope, selected []workload.Workload, wo
 		loadFacets: func(ctx context.Context) (*VulnerabilityFindingFacets, error) {
 			return findingFacets(ctx, l, grouped, current, packageTypes)
 		},
+		filterFacets: VulnerabilityFindingFilterFacets{selected: selected, filter: filter},
 		loadVulnerabilities: func(ctx context.Context, first *int, after *pagination.Cursor, last *int, before *pagination.Cursor, orderBy *VulnerabilityOverviewOrder) (*VulnerabilityOverviewConnection, error) {
 			return vulnerabilityOverviews(ctx, l, f, request.WorkloadSelector, binding, liveKey, first, after, last, before, orderBy)
 		},

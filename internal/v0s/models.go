@@ -79,6 +79,7 @@ type VulnerabilityFindingEdge = pagination.Edge[*VulnerabilityFinding]
 type VulnerabilityFindingConnection struct {
 	pagination.Connection[*VulnerabilityFinding]
 	loadFacets            func(context.Context) (*VulnerabilityFindingFacets, error)
+	filterFacets          VulnerabilityFindingFilterFacets
 	loadVulnerabilities   func(context.Context, *int, *pagination.Cursor, *int, *pagination.Cursor, *VulnerabilityOverviewOrder) (*VulnerabilityOverviewConnection, error)
 	loadSummary           func(context.Context) (*VulnerabilitySelectionSummary, error)
 	loadAffectedWorkloads func(context.Context, *int, *pagination.Cursor, *int, *pagination.Cursor) (*workload.WorkloadConnection, error)
@@ -104,6 +105,10 @@ type VulnerabilitySelectionSummary struct {
 
 func (c *VulnerabilityFindingConnection) Facets(ctx context.Context) (*VulnerabilityFindingFacets, error) {
 	return c.loadFacets(ctx)
+}
+
+func (c *VulnerabilityFindingConnection) FilterFacets() *VulnerabilityFindingFilterFacets {
+	return &c.filterFacets
 }
 
 func (c *VulnerabilityFindingConnection) Vulnerabilities(ctx context.Context, first *int, after *pagination.Cursor, last *int, before *pagination.Cursor, orderBy *VulnerabilityOverviewOrder) (*VulnerabilityOverviewConnection, error) {
