@@ -519,6 +519,10 @@ type VulnerabilityFindingFilterFacets {
 	affectedWorkloadEnvironments: [StringFacetItem!]!
 	"Counts of package findings with and without an assessment. Ignores the suppressed filter, including its default."
 	assessmentStatus: VulnerabilityAssessmentCounts!
+	"Package finding counts by severity. Ignores the severities filter."
+	countsBySeverity: VulnerabilitySeverityCounts!
+	"Counts of package findings with and without a known fixed version. Ignores the onlyWithFix filter."
+	fixAvailability: VulnerabilityFixAvailabilityCounts!
 }
 
 "Counts of matching package findings by assessment status, not counts of workloads."
@@ -527,6 +531,14 @@ type VulnerabilityAssessmentCounts {
 	assessed: Int!
 	"Package findings that match suppressed: EXCLUDE."
 	unassessed: Int!
+}
+
+"Counts of matching package findings by availability of a known fixed version."
+type VulnerabilityFixAvailabilityCounts {
+	"Package findings that match onlyWithFix: true."
+	withFix: Int!
+	"Package findings without a known fixed version."
+	withoutFix: Int!
 }
 
 "Counts grouped by severity. The containing field specifies whether findings or unique vulnerabilities are counted."

@@ -1637,6 +1637,116 @@ func (ec *executionContext) fieldContext_VulnerabilityFindingFilterFacets_assess
 	return fc, nil
 }
 
+func (ec *executionContext) _VulnerabilityFindingFilterFacets_countsBySeverity(ctx context.Context, field graphql.CollectedField, obj *v0s.VulnerabilityFindingFilterFacets) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_VulnerabilityFindingFilterFacets_countsBySeverity(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.CountsBySeverity(ctx)
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *v0s.VulnerabilitySeverityCounts) graphql.Marshaler {
+			return ec.marshalNVulnerabilitySeverityCounts2ᚖgithubᚗcomᚋnaisᚋapiᚋinternalᚋv0sᚐVulnerabilitySeverityCounts(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_VulnerabilityFindingFilterFacets_countsBySeverity(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "VulnerabilityFindingFilterFacets",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_VulnerabilitySeverityCounts(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _VulnerabilityFindingFilterFacets_fixAvailability(ctx context.Context, field graphql.CollectedField, obj *v0s.VulnerabilityFindingFilterFacets) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_VulnerabilityFindingFilterFacets_fixAvailability(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.FixAvailability(ctx)
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *v0s.VulnerabilityFixAvailabilityCounts) graphql.Marshaler {
+			return ec.marshalNVulnerabilityFixAvailabilityCounts2ᚖgithubᚗcomᚋnaisᚋapiᚋinternalᚋv0sᚐVulnerabilityFixAvailabilityCounts(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_VulnerabilityFindingFilterFacets_fixAvailability(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "VulnerabilityFindingFilterFacets",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_VulnerabilityFixAvailabilityCounts(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _VulnerabilityFixAvailabilityCounts_withFix(ctx context.Context, field graphql.CollectedField, obj *v0s.VulnerabilityFixAvailabilityCounts) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_VulnerabilityFixAvailabilityCounts_withFix(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.WithFix, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v int64) graphql.Marshaler {
+			return ec.marshalNInt2int64(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_VulnerabilityFixAvailabilityCounts_withFix(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("VulnerabilityFixAvailabilityCounts", field, false, false, errors.New("field of type Int does not have child fields"))
+}
+
+func (ec *executionContext) _VulnerabilityFixAvailabilityCounts_withoutFix(ctx context.Context, field graphql.CollectedField, obj *v0s.VulnerabilityFixAvailabilityCounts) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_VulnerabilityFixAvailabilityCounts_withoutFix(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.WithoutFix, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v int64) graphql.Marshaler {
+			return ec.marshalNInt2int64(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_VulnerabilityFixAvailabilityCounts_withoutFix(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("VulnerabilityFixAvailabilityCounts", field, false, false, errors.New("field of type Int does not have child fields"))
+}
+
 func (ec *executionContext) _VulnerabilityImage_name(ctx context.Context, field graphql.CollectedField, obj *v0s.VulnerabilityImage) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -4997,6 +5107,122 @@ func (ec *executionContext) _VulnerabilityFindingFilterFacets(ctx context.Contex
 			}
 
 			out.Concurrently(i, func(ctx context.Context) graphql.Marshaler { return innerFunc(ctx, out) })
+		case "countsBySeverity":
+			field := field
+
+			innerFunc := func(ctx context.Context, fs *graphql.FieldSet) (res graphql.Marshaler) {
+				defer func() {
+					if r := recover(); r != nil {
+						ec.Error(ctx, ec.Recover(ctx, r))
+					}
+				}()
+				res = ec._VulnerabilityFindingFilterFacets_countsBySeverity(ctx, field, obj)
+				if res == graphql.Null {
+					atomic.AddUint32(&fs.Invalids, 1)
+				}
+				return res
+			}
+
+			if field.Deferrable != nil {
+				dfs, ok := deferred[field.Deferrable.Label]
+				di := 0
+				if ok {
+					dfs.AddField(field)
+					di = len(dfs.Values) - 1
+				} else {
+					dfs = graphql.NewFieldSet([]graphql.CollectedField{field})
+					deferred[field.Deferrable.Label] = dfs
+				}
+				dfs.Concurrently(di, func(ctx context.Context) graphql.Marshaler {
+					return innerFunc(ctx, dfs)
+				})
+
+				// don't run the out.Concurrently() call below
+				out.Values[i] = graphql.Null
+				continue
+			}
+
+			out.Concurrently(i, func(ctx context.Context) graphql.Marshaler { return innerFunc(ctx, out) })
+		case "fixAvailability":
+			field := field
+
+			innerFunc := func(ctx context.Context, fs *graphql.FieldSet) (res graphql.Marshaler) {
+				defer func() {
+					if r := recover(); r != nil {
+						ec.Error(ctx, ec.Recover(ctx, r))
+					}
+				}()
+				res = ec._VulnerabilityFindingFilterFacets_fixAvailability(ctx, field, obj)
+				if res == graphql.Null {
+					atomic.AddUint32(&fs.Invalids, 1)
+				}
+				return res
+			}
+
+			if field.Deferrable != nil {
+				dfs, ok := deferred[field.Deferrable.Label]
+				di := 0
+				if ok {
+					dfs.AddField(field)
+					di = len(dfs.Values) - 1
+				} else {
+					dfs = graphql.NewFieldSet([]graphql.CollectedField{field})
+					deferred[field.Deferrable.Label] = dfs
+				}
+				dfs.Concurrently(di, func(ctx context.Context) graphql.Marshaler {
+					return innerFunc(ctx, dfs)
+				})
+
+				// don't run the out.Concurrently() call below
+				out.Values[i] = graphql.Null
+				continue
+			}
+
+			out.Concurrently(i, func(ctx context.Context) graphql.Marshaler { return innerFunc(ctx, out) })
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	atomic.AddInt32(&ec.Deferred, int32(min(len(deferred), math.MaxInt32)))
+
+	for label, dfs := range deferred {
+		ec.ProcessDeferredGroup(graphql.DeferredGroup{
+			Label:    label,
+			Path:     graphql.GetPath(ctx),
+			FieldSet: dfs,
+			Context:  ctx,
+		})
+	}
+
+	return out
+}
+
+var vulnerabilityFixAvailabilityCountsImplementors = []string{"VulnerabilityFixAvailabilityCounts"}
+
+func (ec *executionContext) _VulnerabilityFixAvailabilityCounts(ctx context.Context, sel ast.SelectionSet, obj *v0s.VulnerabilityFixAvailabilityCounts) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, vulnerabilityFixAvailabilityCountsImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := make(map[string]*graphql.FieldSet)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("VulnerabilityFixAvailabilityCounts")
+		case "withFix":
+			out.Values[i] = ec._VulnerabilityFixAvailabilityCounts_withFix(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "withoutFix":
+			out.Values[i] = ec._VulnerabilityFixAvailabilityCounts_withoutFix(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
 		default:
 			panic("unknown field " + strconv.Quote(field.Name))
 		}
@@ -6071,6 +6297,16 @@ func (ec *executionContext) unmarshalNVulnerabilityFindingOrderField2githubᚗco
 
 func (ec *executionContext) marshalNVulnerabilityFindingOrderField2githubᚗcomᚋnaisᚋapiᚋinternalᚋv0sᚐVulnerabilityFindingOrderField(ctx context.Context, sel ast.SelectionSet, v v0s.VulnerabilityFindingOrderField) graphql.Marshaler {
 	return v
+}
+
+func (ec *executionContext) marshalNVulnerabilityFixAvailabilityCounts2ᚖgithubᚗcomᚋnaisᚋapiᚋinternalᚋv0sᚐVulnerabilityFixAvailabilityCounts(ctx context.Context, sel ast.SelectionSet, v *v0s.VulnerabilityFixAvailabilityCounts) graphql.Marshaler {
+	if v == nil {
+		if !graphql.HasFieldError(ctx, graphql.GetFieldContext(ctx)) {
+			graphql.AddErrorf(ctx, "the requested element is null which the schema does not allow")
+		}
+		return graphql.Null
+	}
+	return ec._VulnerabilityFixAvailabilityCounts(ctx, sel, v)
 }
 
 func (ec *executionContext) marshalNVulnerabilityImage2ᚖgithubᚗcomᚋnaisᚋapiᚋinternalᚋv0sᚐVulnerabilityImage(ctx context.Context, sel ast.SelectionSet, v *v0s.VulnerabilityImage) graphql.Marshaler {

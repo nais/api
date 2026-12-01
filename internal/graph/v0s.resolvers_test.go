@@ -706,6 +706,8 @@ func TestCVEFilterFacetsDoNotFetchFindingPage(t *testing.T) {
 				filterFacets {
 					affectedWorkloadEnvironments { value count }
 					assessmentStatus { assessed unassessed }
+					countsBySeverity { high }
+					fixAvailability { withFix withoutFix }
 				}
 			`), nil)
 			if len(got.Errors) != 0 || c.findings.Load() != 0 {
@@ -718,7 +720,7 @@ func TestCVEFilterFacetsDoNotFetchFindingPage(t *testing.T) {
 func TestCVEFilterFacetsRequireAuthenticatedUser(t *testing.T) {
 	c, query := newFindingSelectionQueryWithActor(t, nil, nil)
 	for _, scope := range []string{"Query", "Team"} {
-		got := query(scopedFindingQuery(scope, "first: 1", `filterFacets { assessmentStatus { assessed } }`), nil)
+		got := query(scopedFindingQuery(scope, "first: 1", `filterFacets { assessmentStatus { assessed } countsBySeverity { high } fixAvailability { withFix } }`), nil)
 		if len(got.Errors) != 1 || c.workloads.Load() != 0 || c.findings.Load() != 0 {
 			t.Fatalf("%s: expected denial without fetching workloads or findings: %+v", scope, got)
 		}
