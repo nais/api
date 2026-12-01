@@ -724,12 +724,12 @@ type DeleteVulnerabilitySuppressionsPayload {
 }
 
 extend type Mutation {
-	"Set workload assessments atomically. Until assessment writes are enabled, use updateImageVulnerability."
+	"Set workload assessments atomically. Requires assessment migration and enabled v0s writes for the tenant. Do not combine v0s reads with legacy assessment writes."
 	setVulnerabilitySuppressions(
 		"The team and assessments to update."
 		input: SetVulnerabilitySuppressionsInput!
 	): SetVulnerabilitySuppressionsPayload!
-	"Delete workload assessments atomically. Until assessment writes are enabled, use updateImageVulnerability."
+	"Delete workload assessments atomically. Requires assessment migration and enabled v0s writes for the tenant. Do not combine v0s reads with legacy assessment writes."
 	deleteVulnerabilitySuppressions(
 		"The team and assessments to delete."
 		input: DeleteVulnerabilitySuppressionsInput!
