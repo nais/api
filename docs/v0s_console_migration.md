@@ -80,10 +80,19 @@ exclusive keyset boundaries.
 Workload enrichment uses the simplified overview contract from
 [nais/v0s#16](https://github.com/nais/v0s/pull/16): finding filters and batch
 selection, without affected-only selection, custom workload ordering or per-row
-cursors. API follows `next_page_token` until the batch is complete. It still
-checks the presence of `total_count` as an overview-support guard, including on
-empty responses, but does not use it for UI pagination. The pinned server retains
-this field; removing that guard requires a coordinated compatibility change.
+cursors. API follows `next_page_token` until the batch is complete and accepts
+responses with or without `ListWorkloadsResponse.total_count`, including empty
+pages. This field is not an overview-support marker and is not used for UI
+pagination. Matching current-image workloads must still include `finding_counts`
+and `severity_counts`; missing counts, nil responses, backend failures and
+non-advancing continuation tokens remain errors. Other totals are unchanged.
+
+Deploy this API compatibility change to **all affected tenants before v0s stops
+sending workload `total_count`**. Both response formats work during the
+transition. After v0s stops sending the field, rollback to an older nais/api that
+requires it also requires a compatible v0s version that still sends it. Restore
+that v0s compatibility before rolling API back; do not run the older API against
+responses that omit the field.
 
 Published contracts and source inspection do not verify deployed tenant
 versions. Deploy compatible backend support before enabling new API features;

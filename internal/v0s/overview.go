@@ -214,7 +214,7 @@ func (l *loaders) fetchWorkloadOverviews(ctx context.Context, encodedFilter stri
 		if err != nil {
 			return nil, backendError("load v0s workload overviews", err)
 		}
-		if resp == nil || resp.TotalCount == nil {
+		if resp == nil {
 			return nil, fmt.Errorf("v0s workload overview is not available")
 		}
 		for _, w := range resp.GetWorkloads() {
