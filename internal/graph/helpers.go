@@ -3,6 +3,7 @@ package graph
 import (
 	"context"
 	"maps"
+	"strings"
 
 	"github.com/99designs/gqlgen/graphql"
 )
@@ -29,6 +30,19 @@ func getPreloadString(prefix, name string) string {
 		return prefix + "." + name
 	}
 	return name
+}
+
+func needsVulnerabilityFindingPage(ctx context.Context) bool {
+	for _, field := range getPreloads(ctx) {
+		switch field {
+		case "vulnerabilities", "summary", "affectedWorkloads", "__typename":
+		default:
+			if !strings.Contains(field, ".") {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 func onlyAsksForPageInfoTotalCount(ctx context.Context) bool {
