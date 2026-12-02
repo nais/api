@@ -235,8 +235,9 @@ func TestUniqueWorkloadSortingPropagatesBackendFailure(t *testing.T) {
 func TestUniqueWorkloadCursorsBindNormalizedSelectionAndPreservePagination(t *testing.T) {
 	scope := Scope{Team: slug.Slug("team")}
 	filter := &workload.TeamWorkloadsFilter{
-		Environments: []string{"prod", "dev"},
-		Labels:       []*model.LabelFilter{{Key: "owner"}, {Key: "empty", Value: new("")}},
+		Environments:                  []string{"prod", "dev"},
+		Labels:                        []*model.LabelFilter{{Key: "owner"}, {Key: "empty", Value: new("")}},
+		VulnerabilityCoverageStatuses: []string{"SCANNED", "FAILED"},
 	}
 	findings := &VulnerabilityFindingFilter{
 		PackageType: new("NPM"), Severities: []VulnerabilitySeverity{VulnerabilitySeverityHigh, VulnerabilitySeverityCritical},
@@ -253,8 +254,9 @@ func TestUniqueWorkloadCursorsBindNormalizedSelectionAndPreservePagination(t *te
 		t.Fatal(err)
 	}
 	equivalent := &workload.TeamWorkloadsFilter{
-		Environments: []string{"dev", "prod", "dev"},
-		Labels:       []*model.LabelFilter{{Key: "empty", Value: new("")}, {Key: "owner"}, {Key: "owner"}, nil, {Key: ""}},
+		Environments:                  []string{"dev", "prod", "dev"},
+		Labels:                        []*model.LabelFilter{{Key: "empty", Value: new("")}, {Key: "owner"}, {Key: "owner"}, nil, {Key: ""}},
+		VulnerabilityCoverageStatuses: []string{"FAILED", "SCANNED", "FAILED"},
 	}
 	equivalentFindings := &VulnerabilityFindingFilter{
 		PackageType: new("npm"), Severities: []VulnerabilitySeverity{VulnerabilitySeverityCritical, VulnerabilitySeverityHigh, VulnerabilitySeverityHigh},
@@ -281,7 +283,7 @@ func TestUniqueWorkloadCursorsBindNormalizedSelectionAndPreservePagination(t *te
 	if _, err := pagination.ParsePage(new(1), first.PageInfo.EndCursor, nil, nil); err == nil {
 		t.Error("legacy pagination accepted a bound cursor")
 	}
-	for _, change := range []string{"team", "environment", "label", "label value", "finding filter", "severity", "direction", "legacy cursor", "version"} {
+	for _, change := range []string{"team", "environment", "label", "label value", "statuses", "no statuses", "finding filter", "severity", "direction", "legacy cursor", "version"} {
 		t.Run(change, func(t *testing.T) {
 			s, f, vf, o, cursor := scope, *filter, *findings, *order, *first.PageInfo.EndCursor
 			f.Labels = slices.Clone(filter.Labels)
@@ -294,6 +296,10 @@ func TestUniqueWorkloadCursorsBindNormalizedSelectionAndPreservePagination(t *te
 				f.Labels = nil
 			case "label value":
 				f.Labels[0] = &model.LabelFilter{Key: "owner", Value: new("")}
+			case "statuses":
+				f.VulnerabilityCoverageStatuses = []string{"FAILED"}
+			case "no statuses":
+				f.VulnerabilityCoverageStatuses = nil
 			case "finding filter":
 				vf.OnlyKnownExploited = new(true)
 			case "severity":
@@ -313,5 +319,52 @@ func TestUniqueWorkloadCursorsBindNormalizedSelectionAndPreservePagination(t *te
 				t.Fatal("changed selection was accepted")
 			}
 		})
+	}
+}
+
+func TestUniqueWorkloadCursorPreservesUnfilteredBinding(t *testing.T) {
+	scope := Scope{Team: "team"}
+	order := &workload.WorkloadOrder{Field: workload.WorkloadOrderFieldVulnerabilityUniqueCritical, Direction: model.OrderDirectionDesc}
+	encoded, err := workloadOverviewFilter(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	data, err := json.Marshal(struct {
+		Scope        Scope
+		Environments []string
+		Labels       []*model.LabelFilter
+		Findings     []byte
+		Order        *workload.WorkloadOrder
+	}{scope, []string{}, []*model.LabelFilter{}, []byte(encoded), order})
+	if err != nil {
+		t.Fatal(err)
+	}
+	binding := selectionKey("workload-unique-vulnerabilities", string(data))
+	conn := pagination.NewConnection([]workload.Workload{orderedWorkload{name: "a"}}, nil, 1)
+	if err := BindWorkloadCursors(conn, binding); err != nil {
+		t.Fatal(err)
+	}
+	for _, filter := range []*workload.TeamWorkloadsFilter{nil, {}, {VulnerabilityCoverageStatuses: []string{}}} {
+		if _, got, err := ParseWorkloadPage(scope, filter, nil, order, new(1), conn.PageInfo.EndCursor, nil, nil); err != nil || got != binding {
+			t.Fatalf("unfiltered binding changed: %q, %v", got, err)
+		}
+	}
+	if _, _, err := ParseWorkloadPage(scope, &workload.TeamWorkloadsFilter{VulnerabilityCoverageStatuses: []string{"FAILED"}}, nil, order, new(1), conn.PageInfo.EndCursor, nil, nil); err == nil {
+		t.Fatal("unfiltered cursor accepted with a status filter")
+	}
+}
+
+func TestUniqueWorkloadFilterStillRejectsUnsupportedPredicates(t *testing.T) {
+	for _, filter := range []*workload.TeamWorkloadsFilter{
+		{States: []string{"RUNNING"}},
+		{WorkloadStatusErrorTypes: []string{"ERROR"}},
+		{SbomStatus: new("FAILED")},
+	} {
+		filter.VulnerabilityCoverageStatuses = []string{"FAILED"}
+		if _, _, err := ParseWorkloadPage(Scope{Team: "team"}, filter, nil,
+			&workload.WorkloadOrder{Field: workload.WorkloadOrderFieldVulnerabilityUniqueCritical, Direction: model.OrderDirectionDesc},
+			new(20), nil, nil, nil); err == nil {
+			t.Fatalf("unsupported filter accepted: %+v", filter)
+		}
 	}
 }

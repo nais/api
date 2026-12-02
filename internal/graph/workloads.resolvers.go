@@ -2,7 +2,6 @@ package graph
 
 import (
 	"context"
-	"slices"
 
 	"github.com/nais/api/internal/activitylog"
 	"github.com/nais/api/internal/environment"
@@ -71,6 +70,7 @@ func (r *teamResolver) Workloads(ctx context.Context, obj *team.Team, first *int
 		if err != nil {
 			return nil, err
 		}
+		filtered, statuses = filterWorkloadsByCoverageStatus(filtered, statuses, filter)
 		connection := newWorkloadConnection(scope, filtered, pagination.Slice(filtered, page), page, countWorkloadCoverage(statuses))
 		if err := v0s.BindWorkloadCursors(&connection.Connection, binding); err != nil {
 			return nil, err
@@ -96,15 +96,8 @@ func (r *teamResolver) Workloads(ctx context.Context, obj *team.Team, first *int
 		if err != nil {
 			return nil, err
 		}
-		selected := make([]v0s.VulnerabilityCoverageStatus, 0, len(filtered))
-		matches := filtered[:0]
-		for i, status := range statuses {
-			if slices.Contains(filter.VulnerabilityCoverageStatuses, string(status)) {
-				matches = append(matches, filtered[i])
-				selected = append(selected, status)
-			}
-		}
-		filtered = matches
+		var selected []v0s.VulnerabilityCoverageStatus
+		filtered, selected = filterWorkloadsByCoverageStatus(filtered, statuses, filter)
 		coverage = countWorkloadCoverage(selected)
 	}
 	if orderBy == nil {

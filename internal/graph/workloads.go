@@ -3,6 +3,7 @@ package graph
 import (
 	"context"
 	"fmt"
+	"slices"
 
 	"github.com/nais/api/internal/graph/pagination"
 	"github.com/nais/api/internal/issue"
@@ -40,6 +41,20 @@ func countWorkloadCoverage(statuses []v0s.VulnerabilityCoverageStatus) *workload
 		Pending: counts[v0s.VulnerabilityCoverageStatusPending], NoSbom: counts[v0s.VulnerabilityCoverageStatusNoSbom],
 		Failed: counts[v0s.VulnerabilityCoverageStatusFailed], UnresolvedImage: counts[v0s.VulnerabilityCoverageStatusUnresolvedImage],
 	}
+}
+
+func filterWorkloadsByCoverageStatus(items []workload.Workload, statuses []v0s.VulnerabilityCoverageStatus, filter *workload.TeamWorkloadsFilter) ([]workload.Workload, []v0s.VulnerabilityCoverageStatus) {
+	if filter == nil || len(filter.VulnerabilityCoverageStatuses) == 0 {
+		return items, statuses
+	}
+	matches, selected := items[:0], statuses[:0]
+	for i, status := range statuses {
+		if slices.Contains(filter.VulnerabilityCoverageStatuses, string(status)) {
+			matches = append(matches, items[i])
+			selected = append(selected, status)
+		}
+	}
+	return matches, selected
 }
 
 func selectTeamWorkloads(ctx context.Context, team slug.Slug, filter *workload.TeamWorkloadsFilter) []workload.Workload {

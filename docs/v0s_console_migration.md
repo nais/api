@@ -197,8 +197,8 @@ matching. All labels are ANDed: an omitted value requires the key to exist;
 an explicit empty string requires an empty value. Environment values are ORed.
 Selection applies to finding rows, facets, summaries and nested vulnerability
 groups before pagination. The team finding filter exposes only environments
-and labels as workload criteria; the unique-count sorting path also accepts only
-these workload criteria from `TeamWorkloadsFilter`. Other workload predicates
+and labels as workload criteria; the unique-count sorting path additionally accepts
+`vulnerabilityCoverageStatuses` from `TeamWorkloadsFilter`. Other workload predicates
 fail explicitly rather than silently invoking legacy SBOM semantics.
 Legacy workload filtering remains unchanged.
 Global `vulnerabilityFindings(filter:)` accepts the same environment/label
@@ -561,6 +561,13 @@ with the same ascending identity tie-breakers in either direction. Scanned
 zero-count workloads participate normally in the completed-scan group.
 Default NAME ASC and all legacy ordering retain their behavior.
 
+`TeamWorkloadsFilter.vulnerabilityCoverageStatuses` works with every unique-severity
+order. It selects workloads matching any listed status from the full
+environment/label-selected inventory before pagination, preserving the ordering
+above. `pageInfo.totalCount` and `facets.vulnerabilityCoverage` describe this entire
+status-filtered selection, not just the returned page. An omitted or empty status
+list selects all statuses. Finding filters still change counts, not scan status.
+
 Filtering and aggregation precede sorting and pagination. API bulk-loads v0s
 aggregates for all selected team workloads, follows backend continuation and
 shares the request cache with row overviews. It does not enumerate findings.
@@ -569,10 +576,12 @@ backend-sized count-sorted pagination.
 
 The workload connection keeps its existing `first`/`after` and `last`/`before`
 semantics. New unique-count modes issue versioned cursors bound to team,
-normalized environments/labels, finding filter, severity and direction.
+normalized environments/labels and coverage statuses, finding filter, severity and direction.
 Equivalent reordered/deduplicated filters and different page sizes are accepted;
 key-only labels remain distinct from explicit empty values. Changed selections
 or ordering, unsupported cursor versions and old unbound cursors are rejected.
+Changing the status set invalidates cursors; changing only status order or duplicates
+does not. Existing cursors without a status filter remain valid without one.
 Legacy modes retain their offset cursors and reject new-mode cursors.
 Positions are live offsets, not a snapshot: changed counts or inventory between
 requests can shift page boundaries. Restart a traversal after such changes.

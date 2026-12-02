@@ -17,8 +17,8 @@ import (
 
 func ValidateWorkloadFilter(filter *workload.TeamWorkloadsFilter) error {
 	if filter != nil && (len(filter.States) > 0 || len(filter.WorkloadStatusErrorTypes) > 0 ||
-		filter.SbomStatus != nil || len(filter.VulnerabilityCoverageStatuses) > 0) {
-		return apierror.Errorf("Only environments and labels are supported for vulnerability workload selection")
+		filter.SbomStatus != nil) {
+		return apierror.Errorf("Only environments, labels and vulnerability coverage statuses are supported for vulnerability workload selection")
 	}
 	return nil
 }
@@ -126,8 +126,12 @@ func ParseWorkloadPage(scope Scope, filter *workload.TeamWorkloadsFilter, findin
 	}
 	environments := []string{}
 	labels := []*model.LabelFilter{}
+	var statuses []string
 	if filter != nil {
 		environments = append(environments, filter.Environments...)
+		statuses = slices.Clone(filter.VulnerabilityCoverageStatuses)
+		slices.Sort(statuses)
+		statuses = slices.Compact(statuses)
 		for _, label := range filter.Labels {
 			if label != nil && label.Key != "" {
 				labels = append(labels, label)
@@ -141,7 +145,8 @@ func ParseWorkloadPage(scope Scope, filter *workload.TeamWorkloadsFilter, findin
 		Labels       []*model.LabelFilter
 		Findings     []byte
 		Order        *workload.WorkloadOrder
-	}{scope, environments, labels, []byte(encoded), order})
+		Statuses     []string `json:",omitempty"`
+	}{scope, environments, labels, []byte(encoded), order, statuses})
 	if err != nil {
 		return nil, "", fmt.Errorf("encode workload vulnerability selection: %w", err)
 	}
