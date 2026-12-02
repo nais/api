@@ -21,6 +21,17 @@ import (
 	"github.com/nais/api/internal/workload"
 )
 
+func isTeamSecurityOrder(field team.TeamOrderField) bool {
+	switch field {
+	case team.TeamOrderFieldTotalWorkloads, team.TeamOrderFieldScanCoverage, team.TeamOrderFieldUniqueKev,
+		team.TeamOrderFieldCritical, team.TeamOrderFieldHigh, team.TeamOrderFieldMedium,
+		team.TeamOrderFieldLow, team.TeamOrderFieldUnknown:
+		return true
+	default:
+		return false
+	}
+}
+
 func orderedTeams(ctx context.Context, first *int, after *pagination.Cursor, last *int, before *pagination.Cursor, order team.TeamOrder, filter *team.TeamFilter) (*team.TeamConnection, error) {
 	afterOffset, afterBinding, err := decodeTeamOrderCursor(after)
 	if err != nil {
@@ -42,11 +53,21 @@ func orderedTeams(ctx context.Context, first *int, after *pagination.Cursor, las
 	for _, t := range teams {
 		selections[t.Slug] = selectTeamWorkloads(ctx, t.Slug, nil)
 	}
-	summaries, err := v0s.BatchTeamSummaries(ctx, selections)
-	if err != nil {
-		return nil, err
+	if order.Field == team.TeamOrderFieldTotalWorkloads {
+		totals, err := v0s.TeamWorkloadTotals(ctx, selections)
+		if err != nil {
+			return nil, err
+		}
+		slices.SortFunc(teams, func(a, b *team.Team) int {
+			return compareTeamOrder(a.Slug, b.Slug, order.Direction, cmp.Compare(totals[a.Slug], totals[b.Slug]))
+		})
+	} else {
+		summaries, err := v0s.BatchTeamSummaries(ctx, selections)
+		if err != nil {
+			return nil, err
+		}
+		sortTeamSecurity(teams, order, summaries)
 	}
-	sortTeamSecurity(teams, order, summaries)
 	key := struct {
 		Order  team.TeamOrder
 		Filter *team.TeamFilter
@@ -105,28 +126,26 @@ func sortTeamSecurity(teams []*team.Team, order team.TeamOrder, summaries map[sl
 		} else {
 			result = cmp.Compare(teamSecurityCount(order.Field, x), teamSecurityCount(order.Field, y))
 		}
-		if order.Direction == model.OrderDirectionDesc {
-			result = -result
-		}
-		return cmp.Or(result, tie)
+		return compareTeamOrder(a.Slug, b.Slug, order.Direction, result)
 	})
 }
 
-func measurableTeamOrder(field team.TeamOrderField, s *v0s.VulnerabilitySelectionSummary) bool {
-	switch field {
-	case team.TeamOrderFieldTotalWorkloads:
-		return true
-	case team.TeamOrderFieldScanCoverage:
-		return s.Coverage.TotalWorkloads > 0
-	default:
-		return s.Coverage.Scanned > 0
+func compareTeamOrder(a, b slug.Slug, direction model.OrderDirection, result int) int {
+	if direction == model.OrderDirectionDesc {
+		result = -result
 	}
+	return cmp.Or(result, cmp.Compare(a, b))
+}
+
+func measurableTeamOrder(field team.TeamOrderField, s *v0s.VulnerabilitySelectionSummary) bool {
+	if field == team.TeamOrderFieldScanCoverage {
+		return s.Coverage.TotalWorkloads > 0
+	}
+	return s.Coverage.Scanned > 0
 }
 
 func teamSecurityCount(field team.TeamOrderField, s *v0s.VulnerabilitySelectionSummary) int64 {
 	switch field {
-	case team.TeamOrderFieldTotalWorkloads:
-		return int64(s.Coverage.TotalWorkloads)
 	case team.TeamOrderFieldUniqueKev:
 		return s.KnownExploitedVulnerabilityCount
 	case team.TeamOrderFieldCritical:

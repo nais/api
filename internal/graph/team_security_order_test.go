@@ -13,48 +13,52 @@ import (
 )
 
 func TestSortTeamSecurity(t *testing.T) {
-	summary := func(total, scanned int, count int64) *v0s.VulnerabilitySelectionSummary {
+	summary := func(total, scanned int, kev, critical, high, medium, low, unknown int64) *v0s.VulnerabilitySelectionSummary {
 		return &v0s.VulnerabilitySelectionSummary{
 			Coverage:                         &workload.VulnerabilityCoverageCounts{TotalWorkloads: total, Scanned: scanned},
-			KnownExploitedVulnerabilityCount: count,
+			KnownExploitedVulnerabilityCount: kev,
 			CountsBySeverity: &v0s.VulnerabilitySeverityCounts{
-				Critical: count, High: count, Medium: count, Low: count, Unknown: count,
+				Critical: critical, High: high, Medium: medium, Low: low, Unknown: unknown,
 			},
 		}
 	}
 	summaries := map[slug.Slug]*v0s.VulnerabilitySelectionSummary{
-		"a-empty": summary(0, 0, 0), "b-pending": summary(3, 0, 0),
-		"c-clean": summary(3, 1, 0), "d-findings": summary(6, 2, 1), "e-findings": summary(3, 2, 1),
+		"a-empty":    summary(0, 0, 0, 0, 0, 0, 0, 0),
+		"b-pending":  summary(3, 0, 0, 0, 0, 0, 0, 0),
+		"c-clean":    summary(3, 1, 0, 0, 0, 0, 0, 1),
+		"d-findings": summary(6, 2, 1, 1, 2, 0, 1, 2),
+		"e-findings": summary(3, 2, 1, 2, 1, 1, 0, 0),
 	}
-	for _, field := range team.AllTeamOrderFields {
-		if field == team.TeamOrderFieldSlug {
-			continue
-		}
-		t.Run(string(field), func(t *testing.T) {
-			var asc, desc []slug.Slug
-			switch field {
-			case team.TeamOrderFieldTotalWorkloads:
-				asc = []slug.Slug{"a-empty", "b-pending", "c-clean", "e-findings", "d-findings"}
-				desc = []slug.Slug{"d-findings", "b-pending", "c-clean", "e-findings", "a-empty"}
-			case team.TeamOrderFieldScanCoverage:
-				asc = []slug.Slug{"b-pending", "c-clean", "d-findings", "e-findings", "a-empty"}
-				desc = []slug.Slug{"e-findings", "c-clean", "d-findings", "b-pending", "a-empty"}
-			default:
-				asc = []slug.Slug{"c-clean", "d-findings", "e-findings", "a-empty", "b-pending"}
-				desc = []slug.Slug{"d-findings", "e-findings", "c-clean", "a-empty", "b-pending"}
-			}
+	const c, d, e = "c-clean", "d-findings", "e-findings"
+	for _, tt := range []struct {
+		field     team.TeamOrderField
+		asc, desc []slug.Slug
+	}{
+		{team.TeamOrderFieldScanCoverage, []slug.Slug{"b-pending", c, d, e, "a-empty"}, []slug.Slug{e, c, d, "b-pending", "a-empty"}},
+		{team.TeamOrderFieldUniqueKev, []slug.Slug{c, d, e}, []slug.Slug{d, e, c}},
+		{team.TeamOrderFieldCritical, []slug.Slug{c, d, e}, []slug.Slug{e, d, c}},
+		{team.TeamOrderFieldHigh, []slug.Slug{c, e, d}, []slug.Slug{d, e, c}},
+		{team.TeamOrderFieldMedium, []slug.Slug{c, d, e}, []slug.Slug{e, c, d}},
+		{team.TeamOrderFieldLow, []slug.Slug{c, e, d}, []slug.Slug{d, c, e}},
+		{team.TeamOrderFieldUnknown, []slug.Slug{e, c, d}, []slug.Slug{d, c, e}},
+	} {
+		t.Run(string(tt.field), func(t *testing.T) {
 			teams := []*team.Team{{Slug: "e-findings"}, {Slug: "b-pending"}, {Slug: "d-findings"}, {Slug: "a-empty"}, {Slug: "c-clean"}}
-			for _, tt := range []struct {
+			for _, order := range []struct {
 				direction model.OrderDirection
 				want      []slug.Slug
-			}{{model.OrderDirectionAsc, asc}, {model.OrderDirectionDesc, desc}} {
-				sortTeamSecurity(teams, team.TeamOrder{Field: field, Direction: tt.direction}, summaries)
+			}{{model.OrderDirectionAsc, tt.asc}, {model.OrderDirectionDesc, tt.desc}} {
+				want := order.want
+				if tt.field != team.TeamOrderFieldScanCoverage {
+					want = append(want, "a-empty", "b-pending")
+				}
+				sortTeamSecurity(teams, team.TeamOrder{Field: tt.field, Direction: order.direction}, summaries)
 				got := make([]slug.Slug, len(teams))
 				for i, team := range teams {
 					got[i] = team.Slug
 				}
-				if diff := cmp.Diff(tt.want, got); diff != "" {
-					t.Errorf("%s (-want +got):\n%s", tt.direction, diff)
+				if diff := cmp.Diff(want, got); diff != "" {
+					t.Errorf("%s (-want +got):\n%s", order.direction, diff)
 				}
 			}
 		})

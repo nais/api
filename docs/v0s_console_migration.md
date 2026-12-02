@@ -90,7 +90,7 @@ exclusive keyset boundaries.
 
 - The client and service now live together in
   [nais/v0s](https://github.com/nais/v0s), with the lightweight client module at
-  `github.com/nais/v0s/api`. Nais API pins `v0.13.0`; the old external
+  `github.com/nais/v0s/api`. Nais API pins `v0.15.0`; the old external
   `github.com/nais/v0s-api` module is no longer used.
 - The published contract includes finding ordering, package-type filters/facets,
   paginated unique-vulnerability and workload overviews, shared workload selection,
@@ -315,6 +315,29 @@ on or before the boundary; empty `before` pages report next rows on or after it.
 Deleted boundaries still support seeking. `pageStart`/`pageEnd` retain display
 position bookkeeping from the cursor, not guaranteed absolute ranks across
 live-data changes; neither controls a backend seek.
+
+### Team security ordering cursors
+
+Security ordering that uses batch summaries requires a v0s server with
+`BatchGetTeamSummaries` support. The client contract was published in
+[`api/v0.15.0`](https://github.com/nais/v0s/tree/api/v0.15.0) after
+[nais/v0s#29](https://github.com/nais/v0s/pull/29) merged. Verify server support
+before enabling those sorts in Console; `TOTAL_WORKLOADS` is counted locally.
+
+For `teams` ordered by a v0s security field, each request recomputes the full
+authorized, filtered ranking before taking a page. An edge cursor can be used
+with either `first`/`after` or `last`/`before`. It remains valid when summary
+values change but the ranked team slugs stay in the same order. This does not
+give Console a snapshot of the summary values across pages.
+
+A change to the sort, filter or ranked team list invalidates the cursor. This
+includes a change in the teams selected by `teamScope.memberOfViewer`. On
+`Cursor does not belong to this team ordering or selection; restart without a cursor`,
+discard the old cursors and any accumulated rows, then request the first page
+with the same sort and filters and neither `after` nor `before`. Treat backend
+failures as errors, not as cursor invalidation. Reset pagination when switching
+sorts or filters: ordinary `SLUG` pagination retains its offset cursors and
+rejects security-order cursors.
 
 ### Live selection rollout
 

@@ -36121,22 +36121,6 @@ input SetTeamMemberRoleInput {
 enum TeamOrderField {
 	"The unique slug of the team."
 	SLUG
-	"Total workloads in the team's current vulnerability scan coverage."
-	TOTAL_WORKLOADS
-	"Scanned workloads divided by total workloads. Teams without workloads sort last in both directions."
-	SCAN_COVERAGE
-	"Unique known exploited vulnerabilities. Teams without scanned workloads sort last in both directions."
-	UNIQUE_KEV
-	"Unique critical vulnerabilities. Teams without scanned workloads sort last in both directions."
-	CRITICAL
-	"Unique high-severity vulnerabilities. Teams without scanned workloads sort last in both directions."
-	HIGH
-	"Unique medium-severity vulnerabilities. Teams without scanned workloads sort last in both directions."
-	MEDIUM
-	"Unique low-severity vulnerabilities. Teams without scanned workloads sort last in both directions."
-	LOW
-	"Unique vulnerabilities with unknown severity. Teams without scanned workloads sort last in both directions."
-	UNKNOWN
 }
 
 "Possible fields to order team members by."
@@ -37838,6 +37822,25 @@ extend type Team {
 		"Continue before this cursor, using the same filter."
 		before: Cursor
 	): VulnerabilitySuppressionConnection!
+}
+
+extend enum TeamOrderField {
+	"Total workloads in the team's current vulnerability scan coverage."
+	TOTAL_WORKLOADS
+	"Scanned workloads divided by total workloads. Teams without workloads sort last in both directions."
+	SCAN_COVERAGE
+	"Unique known exploited vulnerabilities. Teams without scanned workloads sort last in both directions."
+	UNIQUE_KEV
+	"Unique critical vulnerabilities. Teams without scanned workloads sort last in both directions."
+	CRITICAL
+	"Unique high-severity vulnerabilities. Teams without scanned workloads sort last in both directions."
+	HIGH
+	"Unique medium-severity vulnerabilities. Teams without scanned workloads sort last in both directions."
+	MEDIUM
+	"Unique low-severity vulnerabilities. Teams without scanned workloads sort last in both directions."
+	LOW
+	"Unique vulnerabilities with unknown severity. Teams without scanned workloads sort last in both directions."
+	UNKNOWN
 }
 
 extend type TeamEnvironment {
