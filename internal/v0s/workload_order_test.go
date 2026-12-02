@@ -50,7 +50,6 @@ func TestSameNameWorkloadsUseOwnImagesInSortAndRowCache(t *testing.T) {
 			t.Errorf("backend selectors must deduplicate names, not API identities: %v", req.WorkloadSelector)
 		}
 		return &protoapi.ListWorkloadsResponse{
-			TotalCount: new(int64(1)),
 			Workloads: []*protoapi.Workload{{
 				Environment: "dev", Team: "team", Name: "same", ImageReference: job.image,
 				Image: &protoapi.Image{Status: protoapi.ImageStatus_IMAGE_STATUS_SCANNED},
@@ -157,7 +156,7 @@ func TestUniqueWorkloadOrderingUsesFilteredCountsAndIncompleteFirst(t *testing.T
 						}
 						rows = append(rows, row)
 					}
-					return &protoapi.ListWorkloadsResponse{Workloads: rows, TotalCount: new(int64(len(rows)))}, nil
+					return &protoapi.ListWorkloadsResponse{Workloads: rows}, nil
 				}}
 				ctx := authz.ContextWithActor(t.Context(), workloadReadActor{}, nil)
 				ctx = WithManager(ctx, &Manager{Vulnerabilities: c})

@@ -3,7 +3,11 @@ local member = User.new()
 local outsider = User.new()
 local team = Team.new("v0s-overview", "CVE navigation", "#v0s")
 team:addMember(member)
-Team.new("v0s-team", "Other workloads", "#v0s")
+local otherTeam = Team.new("v0s-team", "Other workloads", "#v0s")
+local paginationViewer = User.new()
+team:addMember(paginationViewer)
+otherTeam:addMember(paginationViewer)
+Team.new("v0s-nonmember", "Outside the viewer's teams", "#v0s")
 Helper.readK8sResources("k8s_resources/v0s_overview")
 Helper.readK8sResources("k8s_resources/v0s")
 
@@ -48,6 +52,163 @@ local fields = [[
 		facets { vulnerabilityCoverage { totalWorkloads scanned pending noSbom failed unresolvedImage } }
 	}
 ]]
+
+Test.gql("Team security sorting shares v0s summary values and binds the cursor", function(t)
+	t.addHeader("x-user-email", member:email())
+	local filter = [[{teamScope: {teamSlugs: ["v0s-overview", "v0s-team"]}, hasWorkloads: true}]]
+	local function query(direction, cursor, selection)
+		t.query(string.format([[{
+			teams(first: 1 %s, orderBy: {field: UNIQUE_KNOWN_EXPLOITED_VULNERABILITIES, direction: %s}, filter: %s) {
+				nodes { slug vulnerabilityFindings { summary { knownExploitedVulnerabilityCount } } }
+				pageInfo { totalCount endCursor hasNextPage }
+			}
+		}]], cursor, direction, selection))
+	end
+	query("DESC", "", filter)
+	t.check { data = { teams = {
+		nodes = { { slug = "v0s-overview", vulnerabilityFindings = { summary = { knownExploitedVulnerabilityCount = 3 } } } },
+		pageInfo = { totalCount = 2, endCursor = Save("team_security_cursor"), hasNextPage = true },
+	} } }
+	local after = ', after: "' .. State.team_security_cursor .. '"'
+	query("DESC", after, filter)
+	t.check { data = { teams = {
+		nodes = { { slug = "v0s-team", vulnerabilityFindings = { summary = { knownExploitedVulnerabilityCount = 1 } } } },
+		pageInfo = { totalCount = 2, endCursor = NotNull(), hasNextPage = false },
+	} } }
+	for _, case in ipairs({
+		{ "ASC",  filter },
+		{ "DESC", [[{teamScope: {memberOfViewer: true}, hasWorkloads: true}]] },
+	}) do
+		query(case[1], after, case[2])
+		t.check { data = Null, errors = { {
+			message = "Cursor does not belong to this team ordering or selection; restart without a cursor",
+			path = { "teams" }, locations = NotNull(),
+		} } }
+	end
+end)
+
+Test.gql("Team security cursors track live ranking and support backward paging", function(t)
+	local filter = [[{teamScope: {memberOfViewer: true}}]]
+	local function query(arguments, order)
+		t.query(string.format([[{
+			teams(%s, filter: %s %s) {
+				edges { cursor node { slug vulnerabilityFindings { summary { knownExploitedVulnerabilityCount } } } }
+				pageInfo { startCursor endCursor totalCount hasPreviousPage hasNextPage pageStart pageEnd }
+			}
+		}]], arguments, filter, order))
+	end
+	local function checkPage(slug, kev, cursor, position)
+		t.check { data = { teams = {
+			edges = { { cursor = cursor, node = { slug = slug, vulnerabilityFindings = {
+				summary = { knownExploitedVulnerabilityCount = kev },
+			} } } },
+			pageInfo = {
+				startCursor = cursor, endCursor = cursor, totalCount = 2,
+				hasPreviousPage = position == 2, hasNextPage = position == 1,
+				pageStart = position, pageEnd = position,
+			},
+		} } }
+	end
+	local function checkError(message)
+		t.check { data = Null, errors = { { message = message, path = { "teams" }, locations = NotNull() } } }
+	end
+	local function after(cursor)
+		return string.format('first: 1, after: "%s"', cursor)
+	end
+	local function before(cursor)
+		return string.format('last: 1, before: "%s"', cursor)
+	end
+	local invalid = "Cursor does not belong to this team ordering or selection; restart without a cursor"
+	local offsetError = "Keyset cursors cannot be used with offset pagination"
+	local asc = ", orderBy: {field: UNIQUE_KNOWN_EXPLOITED_VULNERABILITIES, direction: ASC}"
+	local desc = ", orderBy: {field: UNIQUE_KNOWN_EXPLOITED_VULNERABILITIES, direction: DESC}"
+	local slugOrder = ", orderBy: {field: SLUG, direction: ASC}"
+
+	t.addHeader("x-user-email", paginationViewer:email())
+	query("first: 1", desc)
+	checkPage("v0s-overview", 3, Save("team_rank_desc_first"), 1)
+	local first = State.team_rank_desc_first
+	query(after(first), desc)
+	checkPage("v0s-team", 1, Save("team_rank_desc_second"), 2)
+	local second = State.team_rank_desc_second
+	query(before(second), desc)
+	checkPage("v0s-overview", 3, first, 1)
+	query(before(first), desc)
+	t.check { data = { teams = {
+		edges = {},
+		pageInfo = {
+			startCursor = Null, endCursor = Null, totalCount = 2,
+			hasPreviousPage = false, hasNextPage = true, pageStart = 0, pageEnd = 0,
+		},
+	} } }
+
+	query(after(first), slugOrder)
+	checkError(offsetError)
+	query(before(second), "")
+	checkError(offsetError)
+	query("first: 1", slugOrder)
+	checkPage("v0s-overview", 3, Save("team_slug_first"), 1)
+	query(after(State.team_slug_first), "")
+	checkPage("v0s-team", 1, NotNull(), 2)
+	query(after(State.team_slug_first), desc)
+	checkError("Invalid cursor for this team ordering; restart without a cursor")
+
+	query("first: 1", asc)
+	checkPage("v0s-team", 1, Save("team_rank_asc_first"), 1)
+	local ascFirst = State.team_rank_asc_first
+	query(after(ascFirst), asc)
+	checkPage("v0s-overview", 3, Save("team_rank_asc_second"), 2)
+	local ascSecond = State.team_rank_asc_second
+
+	local keys = {
+		[[{environment: "dev", workload: "alpha", imageName: "repo/dev/alpha", packageKey: "pkg:npm/first", vulnerabilityIdentifier: "CVE-shared"}]],
+		[[{environment: "dev", workload: "alpha", imageName: "repo/dev/alpha", packageKey: "pkg:npm/second", vulnerabilityIdentifier: "CVE-shared"}]],
+		[[{environment: "dev", workload: "zeta", imageName: "repo/dev/zeta", packageKey: "pkg:npm/first", vulnerabilityIdentifier: "CVE-shared"}]],
+		[[{environment: "dev", workload: "alpha", imageName: "repo/dev/alpha", packageKey: "pkg:golang/example", vulnerabilityIdentifier: "CVE-go"}]],
+	}
+	local items = {}
+	for _, key in ipairs(keys) do
+		table.insert(items, string.format('{key: %s, state: ACCEPTED_RISK, reason: "Pagination test"}', key))
+	end
+	t.query(string.format([[mutation {
+		setVulnerabilitySuppressions(input: {team: "v0s-overview", items: [%s]}) { suppressions { packageKey } }
+	}]], table.concat(items, ",")))
+	local packages = {
+		{ packageKey = "pkg:npm/first" }, { packageKey = "pkg:npm/second" },
+		{ packageKey = "pkg:npm/first" }, { packageKey = "pkg:golang/example" },
+	}
+	t.check { data = { setVulnerabilitySuppressions = { suppressions = packages } } }
+
+	query(after(first), desc)
+	checkPage("v0s-team", 1, second, 2)
+	query(before(second), desc)
+	checkPage("v0s-overview", 1, first, 1)
+	query(after(ascFirst), asc)
+	checkError(invalid)
+	query(before(ascSecond), asc)
+	checkError(invalid)
+	query("first: 1", asc)
+	checkPage("v0s-overview", 1, Save("team_rank_restarted"), 1)
+	query(after(State.team_rank_restarted), asc)
+	checkPage("v0s-team", 1, NotNull(), 2)
+
+	t.query(string.format([[mutation {
+		deleteVulnerabilitySuppressions(input: {team: "v0s-overview", keys: [%s]}) { deleted { packageKey } }
+	}]], table.concat(keys, ",")))
+	t.check { data = { deleteVulnerabilitySuppressions = { deleted = packages } } }
+end)
+
+Test.gql("Team security cursors reject a different resolved membership selection", function(t)
+	t.addHeader("x-user-email", member:email())
+	t.query(string.format([[{
+		teams(first: 1, after: "%s", filter: {teamScope: {memberOfViewer: true}},
+			orderBy: {field: UNIQUE_KNOWN_EXPLOITED_VULNERABILITIES, direction: ASC}) { nodes { slug } }
+	}]], State.team_rank_asc_first))
+	t.check { data = Null, errors = { {
+		message = "Cursor does not belong to this team ordering or selection; restart without a cursor",
+		path = { "teams" }, locations = NotNull(),
+	} } }
+end)
 
 local function selectionResult()
 	return {

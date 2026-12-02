@@ -33,6 +33,19 @@ local selection = [[
 	pageInfo { totalCount hasPreviousPage hasNextPage startCursor endCursor }
 ]]
 
+Test.gql("Existing cost ordering works without v0s", function(t)
+	t.addHeader("x-user-email", user:email())
+	t.query([[
+		{
+			cost: teams(orderBy: {field: ACCUMULATED_COST, direction: DESC},
+				filter: {teamScope: {teamSlugs: ["high-a"]}}) { nodes { slug } }
+		}
+	]])
+	t.check { data = {
+		cost = { nodes = nodes({ "high-a" }) },
+	} }
+end)
+
 Test.gql("Operational groups have independent cursors and exclude lower priorities", function(t)
 	t.addHeader("x-user-email", user:email())
 	local fetch = function(highAfter, elevatedAfter)

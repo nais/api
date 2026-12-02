@@ -159,9 +159,6 @@ func (c *v0sClient) ListWorkloads(_ context.Context, req *protoapi.ListWorkloads
 		}
 		resp.Workloads = append(resp.Workloads, value)
 	}
-	if req.Overview != nil {
-		resp.TotalCount = new(int64(len(resp.Workloads)))
-	}
 	return resp, nil
 }
 
@@ -403,6 +400,20 @@ func (c *v0sClient) ListVulnerabilities(_ context.Context, req *protoapi.ListVul
 	}
 	if len(resp.Cursors) > 0 && info.HasNextPage {
 		resp.NextPageToken = resp.Cursors[len(resp.Cursors)-1]
+	}
+	return resp, nil
+}
+
+func (c *v0sClient) BatchGetTeamSummaries(ctx context.Context, req *protoapi.BatchGetTeamSummariesRequest, _ ...grpc.CallOption) (*protoapi.BatchGetTeamSummariesResponse, error) {
+	resp := &protoapi.BatchGetTeamSummariesResponse{}
+	for _, team := range req.GetTeams() {
+		summary, err := c.GetSummary(ctx, &protoapi.GetSummaryRequest{
+			Team: team, Environment: req.GetEnvironment(), FindingFilter: req.GetFindingFilter(), WorkloadSelector: req.GetWorkloadSelector(),
+		})
+		if err != nil {
+			return nil, err
+		}
+		resp.Summaries = append(resp.Summaries, &protoapi.TeamSummary{Team: team, Summary: summary})
 	}
 	return resp, nil
 }

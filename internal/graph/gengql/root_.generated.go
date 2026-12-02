@@ -37824,6 +37824,11 @@ extend type Team {
 	): VulnerabilitySuppressionConnection!
 }
 
+extend enum TeamOrderField {
+	"Unique known exploited vulnerabilities. Teams without scanned workloads sort last in both directions."
+	UNIQUE_KNOWN_EXPLOITED_VULNERABILITIES
+}
+
 extend type TeamEnvironment {
 	"Current vulnerability findings for this team's workloads in the environment."
 	vulnerabilityFindings(

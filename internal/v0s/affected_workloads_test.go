@@ -55,12 +55,12 @@ func TestAffectedWorkloadsAggregateBeforePagingAndBindSelection(t *testing.T) {
 			rows = append(rows, row)
 		}
 		if req.PageToken == "" {
-			return &protoapi.ListWorkloadsResponse{TotalCount: new(int64(4)), Workloads: rows[:1], NextPageToken: "rest"}, nil
+			return &protoapi.ListWorkloadsResponse{Workloads: rows[:1], NextPageToken: "rest"}, nil
 		}
 		if req.PageToken != "rest" {
 			t.Fatalf("unexpected continuation token: %q", req.PageToken)
 		}
-		return &protoapi.ListWorkloadsResponse{TotalCount: new(int64(4)), Workloads: rows[1:]}, nil
+		return &protoapi.ListWorkloadsResponse{Workloads: rows[1:]}, nil
 	}}
 	newContext := func() context.Context {
 		ctx := authz.ContextWithActor(t.Context(), workloadReadActor{}, nil)

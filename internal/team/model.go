@@ -82,11 +82,13 @@ func (o *TeamOrder) String() string {
 type TeamOrderField string
 
 const (
-	TeamOrderFieldSlug TeamOrderField = "SLUG"
+	TeamOrderFieldSlug                                TeamOrderField = "SLUG"
+	TeamOrderFieldUniqueKnownExploitedVulnerabilities TeamOrderField = "UNIQUE_KNOWN_EXPLOITED_VULNERABILITIES"
 )
 
 var AllTeamOrderFields = []TeamOrderField{
 	TeamOrderFieldSlug,
+	TeamOrderFieldUniqueKnownExploitedVulnerabilities,
 }
 
 func (e TeamOrderField) IsValid() bool {

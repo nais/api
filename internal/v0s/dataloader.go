@@ -5,7 +5,9 @@ import (
 	"fmt"
 	"sync"
 
+	"github.com/nais/api/internal/graph/apierror"
 	"github.com/nais/api/internal/graph/loader"
+	"github.com/nais/api/internal/workload"
 	inventoryapi "github.com/nais/api/pkg/apiclient/protoapi"
 	protoapi "github.com/nais/v0s/api/v0s/v1"
 	"github.com/vikstrous/dataloadgen"
@@ -44,6 +46,7 @@ type loaders struct {
 	advisories        *dataloadgen.Loader[string, *Vulnerability]
 	suppressionCounts *dataloadgen.Loader[string, int]
 	workloadOverviews *dataloadgen.Loader[workloadOverviewKey, *VulnerabilityWorkloadOverview]
+	teamSummaries     sync.Map
 }
 
 // NewLoaderContext caches inventory, coverage and grouped counts for one request.
@@ -243,4 +246,29 @@ func (l *loaders) countCurrent(ctx context.Context, filter *protoapi.FindingFilt
 		}
 	}
 	return count, nil
+}
+
+func (l *loaders) reconcileSelectedWorkloads(ctx context.Context, s scope, selected []workload.Workload) (map[workloadKey]*protoapi.Workload, error) {
+	keys := make([]workloadKey, len(selected))
+	for i, w := range selected {
+		key := workloadKey{w.GetEnvironmentName(), w.GetTeamSlug().String(), w.GetName()}
+		if !s.matches(key) {
+			return nil, apierror.Errorf("Selected workload is outside the vulnerability scope")
+		}
+		keys[i] = key
+	}
+	current := make(map[workloadKey]*protoapi.Workload, len(keys))
+	if len(keys) == 0 {
+		return current, nil
+	}
+	rows, err := l.selectedWorkloads.LoadAll(ctx, keys)
+	if err != nil {
+		return nil, err
+	}
+	for i, w := range selected {
+		if row := rows[i]; row != nil && w.GetImageString() != "" && row.GetImageReference() == w.GetImageString() {
+			current[keys[i]] = row
+		}
+	}
+	return current, nil
 }

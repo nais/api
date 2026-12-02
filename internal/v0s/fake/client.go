@@ -57,16 +57,11 @@ func (c *Client) ListWorkloads(ctx context.Context, req *protoapi.ListWorkloadsR
 			}
 		}
 	}
-	total := int64(len(workloads))
 	rows, _, next, _, err := paginate(workloads, req.PageSize, req.PageToken, protoapi.PageDirection_PAGE_DIRECTION_FORWARD)
 	if err != nil {
 		return nil, err
 	}
-	resp := &protoapi.ListWorkloadsResponse{Workloads: rows, NextPageToken: next}
-	if req.Overview != nil {
-		resp.TotalCount = &total
-	}
-	return resp, nil
+	return &protoapi.ListWorkloadsResponse{Workloads: rows, NextPageToken: next}, nil
 }
 
 func (c *Client) ListFindings(ctx context.Context, req *protoapi.ListFindingsRequest, _ ...grpc.CallOption) (*protoapi.ListFindingsResponse, error) {
@@ -209,6 +204,20 @@ func (c *Client) GetSummary(ctx context.Context, req *protoapi.GetSummaryRequest
 	}
 	resp := summarize(filterFindings(findings, req.FindingFilter, selector))
 	resp.Coverage = coverage
+	return resp, nil
+}
+
+func (c *Client) BatchGetTeamSummaries(ctx context.Context, req *protoapi.BatchGetTeamSummariesRequest, _ ...grpc.CallOption) (*protoapi.BatchGetTeamSummariesResponse, error) {
+	resp := &protoapi.BatchGetTeamSummariesResponse{}
+	for _, team := range req.GetTeams() {
+		summary, err := c.GetSummary(ctx, &protoapi.GetSummaryRequest{
+			Team: team, Environment: req.GetEnvironment(), FindingFilter: req.GetFindingFilter(), WorkloadSelector: req.GetWorkloadSelector(),
+		})
+		if err != nil {
+			return nil, err
+		}
+		resp.Summaries = append(resp.Summaries, &protoapi.TeamSummary{Team: team, Summary: summary})
+	}
 	return resp, nil
 }
 
