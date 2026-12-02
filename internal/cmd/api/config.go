@@ -202,8 +202,6 @@ type Config struct {
 
 type v0sConfig struct {
 	Endpoint string `env:"V0S_ENDPOINT"`
-	// Enable only after v13s user writes and suppression synchronization are stopped.
-	SuppressionsEnabled bool `env:"V0S_SUPPRESSIONS_ENABLED"`
 }
 
 type Fakes struct {

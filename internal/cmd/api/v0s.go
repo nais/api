@@ -10,8 +10,7 @@ func newV0sManager(cfg *Config, watchers *watchers.Watchers) (*v0s.Manager, erro
 	if cfg.Fakes.WithFakeKubernetes && cfg.V0s.Endpoint == "" {
 		return v0s.NewFakeManager(
 			grpcworkload.NewServer(watchers.AppWatcher, watchers.JobWatcher),
-			cfg.V0s.SuppressionsEnabled,
 		), nil
 	}
-	return v0s.NewManager(cfg.V0s.Endpoint, cfg.V0s.SuppressionsEnabled)
+	return v0s.NewManager(cfg.V0s.Endpoint)
 }

@@ -24,7 +24,7 @@ func TestV0sManagerLocalFallback(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			cfg := &Config{
 				Fakes: Fakes{WithFakeKubernetes: tt.fakeK8s},
-				V0s:   v0sConfig{Endpoint: tt.endpoint, SuppressionsEnabled: true},
+				V0s:   v0sConfig{Endpoint: tt.endpoint},
 			}
 			manager, err := newV0sManager(cfg, &watchers.Watchers{})
 			if err != nil {
@@ -40,9 +40,6 @@ func TestV0sManagerLocalFallback(t *testing.T) {
 			}
 			if enabled := manager.Vulnerabilities != nil && manager.Suppressions != nil; enabled != tt.wantEnabled {
 				t.Errorf("v0s enabled = %v, want %v", enabled, tt.wantEnabled)
-			}
-			if !manager.SuppressionsEnabled {
-				t.Error("suppression configuration was not preserved")
 			}
 			if manager.LiveSelectionEnabled != tt.liveEnabled {
 				t.Errorf("live selection = %v, want %v", manager.LiveSelectionEnabled, tt.liveEnabled)

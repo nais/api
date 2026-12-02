@@ -93,8 +93,8 @@ Non-fake deployments require `V0S_ENDPOINT`. Vulnerability fields return errors
 when v0s is unavailable rather than reporting zero findings.
 Environment names are the same user-facing names used by `Workloads.ListImages`.
 
-`V0S_SUPPRESSIONS_ENABLED` defaults to false. Enable it as part of the Console
-rollout after verifying the set and delete flows. The assessment batch commits in
+Assessment writes require a configured v0s backend and team authorization, not
+a separate flag. The assessment batch commits in
 v0s before API attempts to write activity-log entries. Logging is best effort:
 entries can be missing, and API reports logging errors in its own logs without
 failing the successful assessment mutation. The mutations authorize the whole

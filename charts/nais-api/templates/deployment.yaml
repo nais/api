@@ -46,8 +46,6 @@ spec:
               value: {{ .Values.kafka.environments | quote }}
             - name: V0S_ENDPOINT
               value: {{ .Values.v0s.endpoint | quote }}
-            - name: V0S_SUPPRESSIONS_ENABLED
-              value: {{ .Values.v0s.suppressionsEnabled | quote }}
             - name: USERSYNC_ENABLED
               value: "true"
             - name: OAUTH_ISSUER

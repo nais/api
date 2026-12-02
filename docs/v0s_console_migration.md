@@ -27,7 +27,7 @@ other known clients against the new schema before merging the removal.
 | `CVE.workloads`                                           | Filter `vulnerabilityFindings` by `vulnerabilityIdentifiers`; select `affectedWorkloads` for distinct workloads or `nodes` for package findings |
 | Image `sbom` / `hasSBOM`, legacy workload SBOM filter     | `Workload.vulnerabilityCoverage` and `TeamWorkloadsFilter.vulnerabilityCoverageStatuses`                                                        |
 | `ContainerImage.workloadReferences`                       | Current inventory through `Team.workloads` and workload image references                                                                        |
-| `updateImageVulnerability`                                | `setVulnerabilitySuppressions` / `deleteVulnerabilitySuppressions`, only after assessment migration and tenant write activation                 |
+| `updateImageVulnerability`                                | `setVulnerabilitySuppressions` / `deleteVulnerabilitySuppressions` after assessment migration                                                   |
 | Legacy workload severity ordering                         | The corresponding `VULNERABILITY_UNIQUE_*` ordering on `Team.workloads`; counts are not equivalent                                              |
 
 Summary and ordering replacements are not drop-in equivalents: v0s distinguishes
@@ -45,8 +45,8 @@ IDs. They are available via `ContainerImage.activityLog` or tenant `activityLog`
 without a team filter. They were recorded without a team or environment and are
 not returned by team logs. v0s assessment events remain separate.
 
-Removing v13s does not enable v0s writes or import assessments. Direct v0s
-writes do not replicate back to v13s for rollback.
+Assessment writes no longer require a separate API flag. Removing v13s does not
+import assessments. Direct v0s writes do not replicate back to v13s for rollback.
 
 Of the vulnerability-derived Issues, only `MISSING_SBOM` remains produced.
 `VULNERABLE_IMAGE` and `EXTERNAL_INGRESS_URGENT_VULNERABILITY` are retired;
@@ -62,8 +62,8 @@ uses an in-process fake v0s client populated from the local application/job
 inventory. It provides synthetic findings, summaries, coverage and in-memory
 assessments without a running v0s service. An explicit endpoint always takes
 precedence. Workloads named `no-errors` or `priority-none` have no findings;
-names containing `no-sbom` have missing SBOM coverage. Assessment writes still
-require `V0S_SUPPRESSIONS_ENABLED=true`; fake assessments are lost on restart.
+names containing `no-sbom` have missing SBOM coverage. Fake assessments are
+lost on restart.
 Non-fake deployments still require `V0S_ENDPOINT`.
 
 Live-selection pagination is automatic for real v0s endpoints. The local fake
@@ -106,7 +106,6 @@ exclusive keyset boundaries.
   one ID. The old singular field is reserved. CVSS is absent from the v0s
   contract.
 - Durable assessment-event delivery is not part of this pinned contract.
-  Keep new assessment writes gated.
 - [nais/v0s#21](https://github.com/nais/v0s/pull/21) adds independent traversal
   direction and both PageInfo existence flags for findings, vulnerability
   groups and suppressions. API uses this contract for `last`/`before` without
@@ -349,8 +348,7 @@ this does **not** confirm that all tenant replicas have completed rollout.
 Real v0s clients always use live selection; there is no separate activation flag
 or tenant opt-in. The local fake remains in strict mode. Live selection affects
 only paginated findings and nested unique-vulnerability groups.
-There is no GraphQL change and no change to suppressions, `affectedWorkloads`,
-or assessment activation.
+There is no GraphQL change and no change to suppressions or `affectedWorkloads`.
 
 For real v0s clients, API derives a server-only `v1.` SHA-256/base64url selection key
 from explicit team/environment/workload scope, normalized environment/label
@@ -1096,9 +1094,7 @@ After a successful set/delete, refetch the v0s selection and discard affected
 cursors if the selected filter changes. An `EXCLUDE` view may lose a row once
 all its matching packages are assessed; `ONLY` may gain it. Existing team
 authorization, atomic per-team batches and activity-log behavior remain
-unchanged. This API change neither enables `V0S_SUPPRESSIONS_ENABLED` nor
-changes its default. Disabled writes remain disabled; do not use
-`updateImageVulnerability` as a write fallback for a v0s view.
+unchanged. There is no legacy write fallback.
 
 ### Existing assessment guarantees and rollout constraints
 
@@ -1135,7 +1131,6 @@ contract. KEV alone is not evidence of external exposure.
 
 The remaining SBOM producer always uses v0s and requires `V0S_ENDPOINT`.
 There is no source-selection flag and no fallback to v13s on an error.
-`V0S_SUPPRESSIONS_ENABLED` and assessment writes remain unchanged.
 
 API snapshots its synchronized application/job inventory, selects
 those identities explicitly in batched `ListWorkloads` requests, and follows all
@@ -1181,7 +1176,7 @@ available; Console must not present one as functional.
    multiple-ID filtering. Verify actual server behavior.
 2. Deploy additive API fields and explicit readiness information before removing
    the legacy endpoints. There is no implicit fallback between models.
-3. Keep assessment writes disabled by default. Verify set and delete in a test
+3. Verify set and delete in a test
    environment, including that activity logging failures do not fail a
    successful assessment mutation.
 4. Handle any old assessment import externally, including unmatched records and
@@ -1212,9 +1207,9 @@ PageInfo probes. Retain the client-first rollout and rollback constraints above.
 UNKNOWN ordering is already documented as first in ASC and last in DESC.
 
 [nais/console-frontend#797](https://github.com/nais/console-frontend/pull/797)
-uses `V0S_VULNERABILITIES_ENABLED` for direct assessment writes. Coordinate it
-with API's `v0s.suppressionsEnabled` per tenant, verify create/edit/delete, and
-do not use legacy writes as fallback for a v0s view.
+uses `V0S_VULNERABILITIES_ENABLED` for direct assessment writes in Console.
+Verify create/edit/delete against the API, which no longer has a separate write
+flag. Do not use legacy writes as fallback for a v0s view.
 
 CLI already consumes v0s findings, summaries and workload overviews through this
 GraphQL contract. Keep those consumers compatible; source support does not by
