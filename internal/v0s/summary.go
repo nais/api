@@ -3,7 +3,6 @@ package v0s
 import (
 	"context"
 	"fmt"
-	"iter"
 	"maps"
 	"slices"
 	"time"
@@ -177,40 +176,15 @@ func convertSelectionSummary(resp *protoapi.GetSummaryResponse, current map[work
 	}, nil
 }
 
-func TeamWorkloadTotals(ctx context.Context, selections map[slug.Slug][]workload.Workload) (map[slug.Slug]int, error) {
-	if err := requireRead(ctx); err != nil {
-		return nil, err
-	}
-	totals := make(map[slug.Slug]int, len(selections))
-	for team, items := range selections {
-		total := 0
-		for range uniqueSummaryWorkloads(items) {
-			total++
-		}
-		totals[team] = total
-	}
-	return totals, nil
-}
-
-func uniqueSummaryWorkloads(selected []workload.Workload) iter.Seq[workloadOverviewKey] {
-	return func(yield func(workloadOverviewKey) bool) {
-		seen := make(map[workloadIdentity]bool, len(selected))
-		for _, item := range selected {
-			key := overviewKey(item, "")
-			if seen[key.workloadIdentity] {
-				continue
-			}
-			seen[key.workloadIdentity] = true
-			if !yield(key) {
-				return
-			}
-		}
-	}
-}
-
 func selectedWorkloadCoverage(selected []workload.Workload, current map[workloadKey]*protoapi.Workload) (*workload.VulnerabilityCoverageCounts, error) {
 	counts := &workload.VulnerabilityCoverageCounts{}
-	for key := range uniqueSummaryWorkloads(selected) {
+	seen := make(map[workloadIdentity]bool, len(selected))
+	for _, item := range selected {
+		key := overviewKey(item, "")
+		if seen[key.workloadIdentity] {
+			continue
+		}
+		seen[key.workloadIdentity] = true
 		row := current[key.workload]
 		if key.image == "" || row.GetImageReference() != key.image {
 			row = nil

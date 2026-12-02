@@ -164,15 +164,6 @@ func TestSummaryCoverageCountsSameNameWorkloadTypesAndOwnImages(t *testing.T) {
 			if diff := cmp.Diff(want, got.Coverage); diff != "" {
 				t.Fatalf("coverage (-want +got):\n%s", diff)
 			}
-			totals, err := v0s.TeamWorkloadTotals(ctx, map[slug.Slug][]workload.Workload{
-				"team-one": {app, job, app},
-			})
-			if err != nil {
-				t.Fatal(err)
-			}
-			if totals["team-one"] != got.Coverage.TotalWorkloads {
-				t.Errorf("local total = %d, want summary total %d", totals["team-one"], got.Coverage.TotalWorkloads)
-			}
 		})
 	}
 }

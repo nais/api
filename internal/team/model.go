@@ -82,27 +82,15 @@ func (o *TeamOrder) String() string {
 type TeamOrderField string
 
 const (
-	TeamOrderFieldSlug           TeamOrderField = "SLUG"
-	TeamOrderFieldTotalWorkloads TeamOrderField = "TOTAL_WORKLOADS"
-	TeamOrderFieldScanCoverage   TeamOrderField = "SCAN_COVERAGE"
-	TeamOrderFieldUniqueKev      TeamOrderField = "UNIQUE_KEV"
-	TeamOrderFieldCritical       TeamOrderField = "CRITICAL"
-	TeamOrderFieldHigh           TeamOrderField = "HIGH"
-	TeamOrderFieldMedium         TeamOrderField = "MEDIUM"
-	TeamOrderFieldLow            TeamOrderField = "LOW"
-	TeamOrderFieldUnknown        TeamOrderField = "UNKNOWN"
+	TeamOrderFieldSlug                                TeamOrderField = "SLUG"
+	TeamOrderFieldScanCoverage                        TeamOrderField = "SCAN_COVERAGE"
+	TeamOrderFieldUniqueKnownExploitedVulnerabilities TeamOrderField = "UNIQUE_KNOWN_EXPLOITED_VULNERABILITIES"
 )
 
 var AllTeamOrderFields = []TeamOrderField{
 	TeamOrderFieldSlug,
-	TeamOrderFieldTotalWorkloads,
 	TeamOrderFieldScanCoverage,
-	TeamOrderFieldUniqueKev,
-	TeamOrderFieldCritical,
-	TeamOrderFieldHigh,
-	TeamOrderFieldMedium,
-	TeamOrderFieldLow,
-	TeamOrderFieldUnknown,
+	TeamOrderFieldUniqueKnownExploitedVulnerabilities,
 }
 
 func (e TeamOrderField) IsValid() bool {
