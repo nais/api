@@ -19,10 +19,10 @@ local globalFilter = globalMetadata:sub(1, -2) .. "," .. findings:sub(2)
 local teamFilter = metadata:sub(1, -2) .. "," .. findings:sub(2)
 local coverage = { totalWorkloads = 8, scanned = 3, pending = 2, noSbom = 1, failed = 1, unresolvedImage = 1 }
 local filterFacetFields = [[
-	filterFacets {
+	facets {
 		affectedWorkloadEnvironments { value count }
 		assessmentStatus { assessed unassessed }
-		countsBySeverity { unknown low medium high critical }
+		severityOptions { unknown low medium high critical }
 		fixAvailability { withFix withoutFix }
 	}
 ]]
@@ -178,13 +178,13 @@ Test.gql("My teams without memberships and explicit empty selections stay empty"
 	t.check { data = {
 		vulnerabilityFindings = {
 			nodes = {}, pageInfo = { totalCount = 0 }, vulnerabilities = empty,
-			facets = { packageTypes = {}, countsBySeverity = { critical = 0 } },
 			summary = { findingCount = 0, affectedWorkloadCount = 0, coverage = { totalWorkloads = 0 } },
 			affectedWorkloads = { nodes = {}, pageInfo = { totalCount = 0 }, facets = { vulnerabilityCoverage = { totalWorkloads = 0 } } },
-			filterFacets = {
+			facets = {
+				packageTypes = {}, countsBySeverity = { critical = 0 },
 				affectedWorkloadEnvironments = {},
 				assessmentStatus = { assessed = 0, unassessed = 0 },
-				countsBySeverity = { unknown = 0, low = 0, medium = 0, high = 0, critical = 0 },
+				severityOptions = { unknown = 0, low = 0, medium = 0, high = 0, critical = 0 },
 				fixAvailability = { withFix = 0, withoutFix = 0 },
 			},
 		},
@@ -227,16 +227,16 @@ Test.gql("Fix facet includes findings without a fix even when onlyWithFix is sel
 		}
 	}]], filter, filterFacetFields, filter, filterFacetFields))
 	t.check { data = {
-		vulnerabilityFindings = { filterFacets = {
+		vulnerabilityFindings = { facets = {
 			affectedWorkloadEnvironments = { { value = "dev", count = 1 } },
 			assessmentStatus = { assessed = 0, unassessed = 1 },
-			countsBySeverity = { unknown = 0, low = 0, medium = 0, high = 0, critical = 1 },
+			severityOptions = { unknown = 0, low = 0, medium = 0, high = 0, critical = 1 },
 			fixAvailability = { withFix = 1, withoutFix = 1 },
 		} },
-		team = { vulnerabilityFindings = { filterFacets = {
+		team = { vulnerabilityFindings = { facets = {
 			affectedWorkloadEnvironments = {},
 			assessmentStatus = { assessed = 0, unassessed = 0 },
-			countsBySeverity = { unknown = 0, low = 0, medium = 0, high = 0, critical = 1 },
+			severityOptions = { unknown = 0, low = 0, medium = 0, high = 0, critical = 1 },
 			fixAvailability = { withFix = 0, withoutFix = 1 },
 		} } },
 	} }
@@ -281,10 +281,10 @@ Test.gql("Existing batch assessments are reflected in affected rows and full-sel
 		t.check { data = { vulnerabilityFindings = {
 			summary = { findingCount = count, affectedWorkloadCount = #names, coverage = { totalWorkloads = 8 } },
 			affectedWorkloads = { nodes = names, pageInfo = { totalCount = #names } },
-			filterFacets = {
+			facets = {
 				affectedWorkloadEnvironments = { { value = "dev", count = #names } },
 				assessmentStatus = { assessed = 2, unassessed = 1 },
-				countsBySeverity = { unknown = 0, low = 0, medium = 0,
+				severityOptions = { unknown = 0, low = 0, medium = 0,
 					high = (mode == "ONLY" or mode == "INCLUDE") and 1 or 0,
 					critical = mode == "INCLUDE" and 2 or 1 },
 				fixAvailability = { withFix = count, withoutFix = 0 },
@@ -296,10 +296,10 @@ Test.gql("Existing batch assessments are reflected in affected rows and full-sel
 		vulnerabilityIdentifiers: ["GHSA-shared", "CVE-outside"], packageType: "npm",
 		severities: [CRITICAL], onlyWithFix: true, suppressed: INCLUDE
 	]]
-	local filterFacets = {
+	local facets = {
 		affectedWorkloadEnvironments = { { value = "dev", count = 2 }, { value = "staging", count = 1 } },
 		assessmentStatus = { assessed = 1, unassessed = 1 },
-		countsBySeverity = { unknown = 0, low = 0, medium = 0, high = 1, critical = 2 },
+		severityOptions = { unknown = 0, low = 0, medium = 0, high = 1, critical = 2 },
 		fixAvailability = { withFix = 2, withoutFix = 0 },
 	}
 	t.query(string.format([[{
@@ -307,14 +307,22 @@ Test.gql("Existing batch assessments are reflected in affected rows and full-sel
 			vulnerabilityFindings(first: 1, filter: {%s}) {
 				pageInfo { endCursor }
 				affectedWorkloads(first: 1) { nodes { name } pageInfo { endCursor } }
+				facets { countsBySeverity { high critical } }
 				%s
 			}
 		}
 	}]], filter, filterFacetFields))
+	local firstPageFacets = {
+		affectedWorkloadEnvironments = facets.affectedWorkloadEnvironments,
+		assessmentStatus = facets.assessmentStatus,
+		severityOptions = facets.severityOptions,
+		fixAvailability = facets.fixAvailability,
+		countsBySeverity = { high = 0, critical = 2 },
+	}
 	t.check { data = { team = { vulnerabilityFindings = {
 		pageInfo = { endCursor = Save("facet_finding_cursor") },
 		affectedWorkloads = { nodes = { { name = "alpha" } }, pageInfo = { endCursor = Save("facet_workload_cursor") } },
-		filterFacets = filterFacets,
+		facets = firstPageFacets,
 	} } } }
 
 	t.query(string.format([[{
@@ -328,11 +336,11 @@ Test.gql("Existing batch assessments are reflected in affected rows and full-sel
 		}
 	}]], filter, filterFacetFields, State.facet_finding_cursor, filter, State.facet_workload_cursor, filterFacetFields))
 	t.check { data = {
-		vulnerabilityFindings = { filterFacets = filterFacets },
+		vulnerabilityFindings = { facets = facets },
 		team = { vulnerabilityFindings = {
 			nodes = { { vulnerabilityIdentifier = "CVE-shared" } },
 			affectedWorkloads = { nodes = { { name = "zeta" } } },
-			filterFacets = filterFacets,
+			facets = facets,
 		} },
 	} }
 

@@ -169,8 +169,6 @@ type findingSelectionFields struct {
 			Value string
 			Count int
 		}
-	}
-	FilterFacets struct {
 		AffectedWorkloadEnvironments []model.StringFacetItem
 		AssessmentStatus             v0s.VulnerabilityAssessmentCounts
 	}
@@ -703,9 +701,10 @@ func TestCVEFilterFacetsDoNotFetchFindingPage(t *testing.T) {
 		t.Run(scope, func(t *testing.T) {
 			c, query := newScopedFindingSelectionQuery(t, scope)
 			got := query(scopedFindingQuery(scope, "first: 1", `
-				filterFacets {
+				facets {
 					affectedWorkloadEnvironments { value count }
 					assessmentStatus { assessed unassessed }
+					severityOptions { high }
 					countsBySeverity { high }
 					fixAvailability { withFix withoutFix }
 				}
@@ -720,7 +719,7 @@ func TestCVEFilterFacetsDoNotFetchFindingPage(t *testing.T) {
 func TestCVEFilterFacetsRequireAuthenticatedUser(t *testing.T) {
 	c, query := newFindingSelectionQueryWithActor(t, nil, nil)
 	for _, scope := range []string{"Query", "Team"} {
-		got := query(scopedFindingQuery(scope, "first: 1", `filterFacets { assessmentStatus { assessed } countsBySeverity { high } fixAvailability { withFix } }`), nil)
+		got := query(scopedFindingQuery(scope, "first: 1", `facets { assessmentStatus { assessed } severityOptions { high } fixAvailability { withFix } }`), nil)
 		if len(got.Errors) != 1 || c.workloads.Load() != 0 || c.findings.Load() != 0 {
 			t.Fatalf("%s: expected denial without fetching workloads or findings: %+v", scope, got)
 		}
@@ -784,7 +783,7 @@ spec:
 					filter += `, teamScope: {teamSlugs: ["team"]}`
 				}
 				fields := `selection: vulnerabilityFindings(first: 1, filter: {` + filter + `}) {
-					filterFacets {
+					facets {
 						affectedWorkloadEnvironments { value count }
 						assessmentStatus { assessed unassessed }
 					}
@@ -796,7 +795,7 @@ spec:
 				if len(got.Errors) != 0 {
 					t.Fatalf("unexpected GraphQL errors: %s", got.Errors)
 				}
-				facets := got.scopedFields(scope).FilterFacets
+				facets := got.scopedFields(scope).Facets
 				if diff := cmp.Diff(tt.wantEnvs, facets.AffectedWorkloadEnvironments); diff != "" {
 					t.Errorf("%s %s environments (-want +got):\n%s", tt.mode, tt.envs, diff)
 				}

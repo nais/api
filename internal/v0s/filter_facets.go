@@ -3,22 +3,66 @@ package v0s
 import (
 	"context"
 	"fmt"
+	"slices"
 
 	"github.com/nais/api/internal/graph/model"
 	"github.com/nais/api/internal/workload"
+	protoapi "github.com/nais/v0s/api/v0s/v1"
+	"google.golang.org/protobuf/proto"
 )
 
-type VulnerabilityFindingFilterFacets struct {
+type VulnerabilityFindingFacets struct {
+	PackageTypes              []model.StringFacetItem
+	grouped                   *protoapi.FindingFilter
+	countCurrent              func(context.Context, *protoapi.FindingFilter) (int64, error)
 	selected                  []workload.Workload
 	filter                    *VulnerabilityFindingFilter
 	selectWithoutEnvironments func(context.Context) ([]workload.Workload, error)
 }
 
 func (c *VulnerabilityFindingConnection) SetEnvironmentFacetSelection(selectWorkloads func(context.Context) ([]workload.Workload, error)) {
-	c.filterFacets.selectWithoutEnvironments = selectWorkloads
+	c.facets.selectWithoutEnvironments = selectWorkloads
 }
 
-func (f *VulnerabilityFindingFilterFacets) AffectedWorkloadEnvironments(ctx context.Context) ([]model.StringFacetItem, error) {
+func (f *VulnerabilityFindingFacets) CountsBySeverity(ctx context.Context) (*VulnerabilitySeverityCounts, error) {
+	counts := &VulnerabilitySeverityCounts{}
+	filter := proto.CloneOf(f.grouped)
+	for _, bucket := range []struct {
+		severity protoapi.Severity
+		count    *int64
+	}{
+		{protoapi.Severity_SEVERITY_UNKNOWN, &counts.Unknown},
+		{protoapi.Severity_SEVERITY_LOW, &counts.Low},
+		{protoapi.Severity_SEVERITY_MEDIUM, &counts.Medium},
+		{protoapi.Severity_SEVERITY_HIGH, &counts.High},
+		{protoapi.Severity_SEVERITY_CRITICAL, &counts.Critical},
+	} {
+		if len(f.grouped.Severities) != 0 && !slices.Contains(f.grouped.Severities, bucket.severity) {
+			continue
+		}
+		filter.Severities = []protoapi.Severity{bucket.severity}
+		count, err := f.countCurrent(ctx, filter)
+		if err != nil {
+			return nil, err
+		}
+		*bucket.count = count
+	}
+	return counts, nil
+}
+
+func (f *VulnerabilityFindingFacets) FixableFindings(ctx context.Context) (int64, error) {
+	filter := proto.CloneOf(f.grouped)
+	filter.HasFix = true
+	return f.countCurrent(ctx, filter)
+}
+
+func (f *VulnerabilityFindingFacets) KnownExploitedFindings(ctx context.Context) (int64, error) {
+	filter := proto.CloneOf(f.grouped)
+	filter.OnlyKnownExploited = true
+	return f.countCurrent(ctx, filter)
+}
+
+func (f *VulnerabilityFindingFacets) AffectedWorkloadEnvironments(ctx context.Context) ([]model.StringFacetItem, error) {
 	selected := f.selected
 	if f.selectWithoutEnvironments != nil {
 		var err error
@@ -46,7 +90,7 @@ type VulnerabilityAssessmentCounts struct {
 	Assessed, Unassessed int64
 }
 
-func (f *VulnerabilityFindingFilterFacets) AssessmentStatus(ctx context.Context) (*VulnerabilityAssessmentCounts, error) {
+func (f *VulnerabilityFindingFacets) AssessmentStatus(ctx context.Context) (*VulnerabilityAssessmentCounts, error) {
 	filter := f.findingFilter()
 	counts := &VulnerabilityAssessmentCounts{}
 	for _, status := range []struct {
@@ -66,7 +110,7 @@ func (f *VulnerabilityFindingFilterFacets) AssessmentStatus(ctx context.Context)
 	return counts, nil
 }
 
-func (f *VulnerabilityFindingFilterFacets) CountsBySeverity(ctx context.Context) (*VulnerabilitySeverityCounts, error) {
+func (f *VulnerabilityFindingFacets) SeverityOptions(ctx context.Context) (*VulnerabilitySeverityCounts, error) {
 	filter := f.findingFilter()
 	counts := &VulnerabilitySeverityCounts{}
 	for _, bucket := range []struct {
@@ -93,7 +137,7 @@ type VulnerabilityFixAvailabilityCounts struct {
 	WithFix, WithoutFix int64
 }
 
-func (f *VulnerabilityFindingFilterFacets) FixAvailability(ctx context.Context) (*VulnerabilityFixAvailabilityCounts, error) {
+func (f *VulnerabilityFindingFacets) FixAvailability(ctx context.Context) (*VulnerabilityFixAvailabilityCounts, error) {
 	filter := f.findingFilter()
 	filter.OnlyWithFix = nil
 	total, err := f.countPackageFindings(ctx, &filter)
@@ -111,14 +155,14 @@ func (f *VulnerabilityFindingFilterFacets) FixAvailability(ctx context.Context) 
 	return &VulnerabilityFixAvailabilityCounts{WithFix: withFix, WithoutFix: total - withFix}, nil
 }
 
-func (f *VulnerabilityFindingFilterFacets) findingFilter() VulnerabilityFindingFilter {
+func (f *VulnerabilityFindingFacets) findingFilter() VulnerabilityFindingFilter {
 	if f.filter == nil {
 		return VulnerabilityFindingFilter{}
 	}
 	return *f.filter
 }
 
-func (f *VulnerabilityFindingFilterFacets) countPackageFindings(ctx context.Context, filter *VulnerabilityFindingFilter) (int64, error) {
+func (f *VulnerabilityFindingFacets) countPackageFindings(ctx context.Context, filter *VulnerabilityFindingFilter) (int64, error) {
 	var total int64
 	err := forEachMatchingWorkload(ctx, f.selected, filter, func(_ workloadIdentity, count int64) {
 		total += count

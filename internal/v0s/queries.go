@@ -260,10 +260,15 @@ func findings(ctx context.Context, input Scope, selected []workload.Workload, wo
 	}
 	result := &VulnerabilityFindingConnection{
 		Connection: pagination.Connection[*VulnerabilityFinding]{Edges: make([]VulnerabilityFindingEdge, 0, len(edges)), PageInfo: info},
-		loadFacets: func(ctx context.Context) (*VulnerabilityFindingFacets, error) {
-			return findingFacets(ctx, l, grouped, current, packageTypes)
+		facets: VulnerabilityFindingFacets{
+			PackageTypes: packageTypeFacets(packageTypes),
+			grouped:      grouped,
+			countCurrent: func(ctx context.Context, filter *protoapi.FindingFilter) (int64, error) {
+				return l.countCurrent(ctx, filter, current)
+			},
+			selected: selected,
+			filter:   filter,
 		},
-		filterFacets: VulnerabilityFindingFilterFacets{selected: selected, filter: filter},
 		loadVulnerabilities: func(ctx context.Context, first *int, after *pagination.Cursor, last *int, before *pagination.Cursor, orderBy *VulnerabilityOverviewOrder) (*VulnerabilityOverviewConnection, error) {
 			return vulnerabilityOverviews(ctx, l, f, request.WorkloadSelector, binding, liveKey, first, after, last, before, orderBy)
 		},
@@ -287,51 +292,13 @@ func findings(ctx context.Context, input Scope, selected []workload.Workload, wo
 	return result, nil
 }
 
-func findingFacets(ctx context.Context, l *loaders, f *protoapi.FindingFilter, current map[workloadKey]*protoapi.Workload, packageTypes []*protoapi.PackageTypeCount) (*VulnerabilityFindingFacets, error) {
-	// Grouped counts can be reused across workload fields in a team/environment.
-	// Reconciliation discards buckets for removed workloads and obsolete images.
-	filters := make([]*protoapi.FindingFilter, 0, 7)
-	for _, sev := range []protoapi.Severity{
-		protoapi.Severity_SEVERITY_UNKNOWN, protoapi.Severity_SEVERITY_LOW, protoapi.Severity_SEVERITY_MEDIUM,
-		protoapi.Severity_SEVERITY_HIGH, protoapi.Severity_SEVERITY_CRITICAL,
-	} {
-		clone := proto.Clone(f).(*protoapi.FindingFilter)
-		if len(f.Severities) == 0 || slices.Contains(f.Severities, sev) {
-			clone.Severities = []protoapi.Severity{sev}
-		} else {
-			filters = append(filters, nil)
-			continue
-		}
-		filters = append(filters, clone)
-	}
-	fixed := proto.Clone(f).(*protoapi.FindingFilter)
-	fixed.HasFix = true
-	known := proto.Clone(f).(*protoapi.FindingFilter)
-	known.OnlyKnownExploited = true
-	filters = append(filters, fixed, known)
-	counts := make([]int64, len(filters))
-	for i, filter := range filters {
-		if filter == nil {
-			continue
-		}
-		count, err := l.countCurrent(ctx, filter, current)
-		if err != nil {
-			return nil, err
-		}
-		counts[i] = count
-	}
+func packageTypeFacets(packageTypes []*protoapi.PackageTypeCount) []model.StringFacetItem {
 	packages := make([]model.StringFacetItem, 0, len(packageTypes))
 	for _, item := range packageTypes {
 		packages = append(packages, model.StringFacetItem{Value: item.GetValue(), Count: int(item.GetCount())})
 	}
 	model.SortStringFacetItems(packages)
-	return &VulnerabilityFindingFacets{
-		CountsBySeverity: &VulnerabilitySeverityCounts{
-			Unknown: counts[0], Low: counts[1], Medium: counts[2], High: counts[3], Critical: counts[4],
-		},
-		FixableFindings: counts[5], KnownExploitedFindings: counts[6],
-		PackageTypes: packages,
-	}, nil
+	return packages
 }
 
 func WorkloadCoverageStatuses(ctx context.Context, team Scope, workloads []workload.Workload) ([]VulnerabilityCoverageStatus, error) {
