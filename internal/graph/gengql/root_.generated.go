@@ -41667,7 +41667,7 @@ input TeamWorkloadsFilter {
 			reason: "Uses legacy v13s pipeline status. Use vulnerabilityCoverageStatuses for v0s scan coverage; statuses are not equivalent."
 		)
 
-	"Only return workloads with one of these vulnerability scan statuses."
+	"Only return workloads with one of these vulnerability scan statuses. Supported with all workload orders, including VULNERABILITY_UNIQUE orders. Filters the full selection before pagination; totalCount and coverage counts describe the filtered selection. Empty lists select all statuses."
 	vulnerabilityCoverageStatuses: [VulnerabilityCoverageStatus!]
 }
 

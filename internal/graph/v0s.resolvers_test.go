@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http/httptest"
 	"strings"
 	"sync/atomic"
@@ -23,6 +24,7 @@ import (
 	"github.com/nais/api/internal/slug"
 	"github.com/nais/api/internal/team"
 	"github.com/nais/api/internal/v0s"
+	"github.com/nais/api/internal/workload"
 	"github.com/nais/api/internal/workload/application"
 	"github.com/nais/api/internal/workload/job"
 	inventoryapi "github.com/nais/api/pkg/apiclient/protoapi"
@@ -216,11 +218,24 @@ type findingSelectionResponse struct {
 		Selection findingSelectionFields
 		Team      struct {
 			Selection   findingSelectionFields
+			Workloads   teamWorkloadSelection
 			Environment struct {
 				Selection findingSelectionFields
 				Workload  struct{ Selection findingSelectionFields }
 			}
 		}
+	}
+}
+
+type teamWorkloadSelection struct {
+	Nodes    []struct{ Name string }
+	PageInfo struct {
+		TotalCount, PageStart, PageEnd int
+		HasNextPage, HasPreviousPage   bool
+		StartCursor, EndCursor         string
+	}
+	Facets struct {
+		VulnerabilityCoverage workload.VulnerabilityCoverageCounts
 	}
 }
 
@@ -322,6 +337,179 @@ spec:
 			t.Fatalf("GraphQL HTTP error: %s", recorder.Body.String())
 		}
 		return response
+	}
+}
+
+func TestTeamWorkloadsUniqueOrderWithCoverageStatuses(t *testing.T) {
+	fixtures := fstest.MapFS{}
+	rows := []*protoapi.Workload{}
+	for _, spec := range []struct {
+		name, environment, label string
+		status                   protoapi.ImageStatus
+		count                    int64
+		job                      bool
+	}{
+		{name: "a-pending", environment: "prod-gcp", label: "enabled"},
+		{name: "b-high", environment: "prod-gcp", label: "enabled", status: protoapi.ImageStatus_IMAGE_STATUS_SCANNED, count: 9},
+		{name: "c-failed", environment: "prod-gcp", label: "enabled", status: protoapi.ImageStatus_IMAGE_STATUS_FAILED},
+		{name: "d-low", environment: "prod-gcp", label: "enabled", status: protoapi.ImageStatus_IMAGE_STATUS_SCANNED, count: 1},
+		{name: "e-failed", environment: "prod-gcp", label: "enabled", status: protoapi.ImageStatus_IMAGE_STATUS_FAILED, job: true},
+		{name: "f-no-sbom", environment: "prod-gcp", label: "enabled", status: protoapi.ImageStatus_IMAGE_STATUS_NO_SBOM},
+		{name: "excluded-label", environment: "prod-gcp", label: "disabled", status: protoapi.ImageStatus_IMAGE_STATUS_FAILED},
+		{name: "excluded-environment", environment: "dev", label: "enabled", status: protoapi.ImageStatus_IMAGE_STATUS_FAILED},
+	} {
+		version, kind := "nais.io/v1alpha1", "Application"
+		if spec.job {
+			version, kind = "nais.io/v1", "Naisjob"
+		}
+		fixtures[spec.environment+"/team/"+spec.name+".yaml"] = &fstest.MapFile{Data: fmt.Appendf(nil, `apiVersion: %s
+kind: %s
+metadata:
+  name: %s
+  namespace: team
+  labels:
+    apiserver-access: %s
+spec:
+  image: repo/%s:2
+`, version, kind, spec.name, spec.label, spec.name)}
+		rows = append(rows, &protoapi.Workload{
+			Environment: spec.environment, Team: "team", Name: spec.name, ImageReference: "repo/" + spec.name + ":2",
+			Image: &protoapi.Image{Status: spec.status},
+			FindingCounts: &protoapi.WorkloadFindingCounts{
+				FindingCount: spec.count, UniqueVulnerabilityCount: spec.count,
+				SeverityCounts: &protoapi.VulnerabilitySeverityCounts{
+					Critical: spec.count, High: spec.count, Medium: spec.count, Low: spec.count, Unknown: spec.count,
+				},
+			},
+		})
+		if spec.name == "a-pending" {
+			rows[len(rows)-1].ImageReference = "repo/a-pending:1"
+		}
+	}
+	client, query := newFindingSelectionQueryWithFixtures(t, fixtures)
+	client.extraWorkloads = rows
+	const text = `query($filter: TeamWorkloadsFilter, $order: WorkloadOrder, $first: Int, $after: Cursor, $last: Int, $before: Cursor) {
+		team(slug: "team") {
+			workloads(filter: $filter, orderBy: $order, first: $first, after: $after, last: $last, before: $before) {
+				nodes { name }
+				pageInfo { totalCount pageStart pageEnd hasNextPage hasPreviousPage startCursor endCursor }
+				facets { vulnerabilityCoverage { totalWorkloads scanned pending noSbom failed unresolvedImage } }
+			}
+		}
+	}`
+	for _, field := range []string{
+		"VULNERABILITY_UNIQUE_CRITICAL", "VULNERABILITY_UNIQUE_HIGH", "VULNERABILITY_UNIQUE_MEDIUM",
+		"VULNERABILITY_UNIQUE_LOW", "VULNERABILITY_UNIQUE_UNKNOWN",
+	} {
+		for _, direction := range []string{"ASC", "DESC"} {
+			scanned := []string{"d-low", "b-high"}
+			if direction == "DESC" {
+				scanned = []string{"b-high", "d-low"}
+			}
+			for _, tt := range []struct {
+				name     string
+				statuses []string
+				names    []string
+				coverage workload.VulnerabilityCoverageCounts
+			}{
+				{name: "unfiltered", names: append([]string{"a-pending", "c-failed", "e-failed", "f-no-sbom"}, scanned...), coverage: workload.VulnerabilityCoverageCounts{TotalWorkloads: 6, Scanned: 2, Pending: 1, Failed: 2, NoSbom: 1}},
+				{name: "empty filter", statuses: []string{}, names: append([]string{"a-pending", "c-failed", "e-failed", "f-no-sbom"}, scanned...), coverage: workload.VulnerabilityCoverageCounts{TotalWorkloads: 6, Scanned: 2, Pending: 1, Failed: 2, NoSbom: 1}},
+				{name: "failed", statuses: []string{"FAILED"}, names: []string{"c-failed", "e-failed"}, coverage: workload.VulnerabilityCoverageCounts{TotalWorkloads: 2, Failed: 2}},
+				{name: "scanned", statuses: []string{"SCANNED"}, names: scanned, coverage: workload.VulnerabilityCoverageCounts{TotalWorkloads: 2, Scanned: 2}},
+				{name: "multiple", statuses: []string{"SCANNED", "FAILED"}, names: append([]string{"c-failed", "e-failed"}, scanned...), coverage: workload.VulnerabilityCoverageCounts{TotalWorkloads: 4, Scanned: 2, Failed: 2}},
+				{name: "pending", statuses: []string{"PENDING"}, names: []string{"a-pending"}, coverage: workload.VulnerabilityCoverageCounts{TotalWorkloads: 1, Pending: 1}},
+				{name: "no sbom", statuses: []string{"NO_SBOM"}, names: []string{"f-no-sbom"}, coverage: workload.VulnerabilityCoverageCounts{TotalWorkloads: 1, NoSbom: 1}},
+				{name: "no matches", statuses: []string{"UNRESOLVED_IMAGE"}, names: []string{}, coverage: workload.VulnerabilityCoverageCounts{}},
+			} {
+				t.Run(field+"/"+direction+"/"+tt.name, func(t *testing.T) {
+					filter := map[string]any{
+						"environments": []string{"prod-gcp"},
+						"labels":       []map[string]string{{"key": "apiserver-access", "value": "enabled"}},
+					}
+					if tt.statuses != nil {
+						filter["vulnerabilityCoverageStatuses"] = tt.statuses
+					}
+					variables := map[string]any{
+						"filter": filter, "order": map[string]string{"field": field, "direction": direction}, "first": 1,
+					}
+					check := func(response findingSelectionResponse, want []string, start int, previous, next bool) teamWorkloadSelection {
+						t.Helper()
+						if len(response.Errors) > 0 {
+							t.Fatalf("workloads failed: %s", response.Errors)
+						}
+						got := response.Data.Team.Workloads
+						names := make([]string, len(got.Nodes))
+						for i, node := range got.Nodes {
+							names[i] = node.Name
+						}
+						if diff := cmp.Diff(want, names); diff != "" {
+							t.Fatalf("workload order (-want +got):\n%s", diff)
+						}
+						if diff := cmp.Diff(tt.coverage, got.Facets.VulnerabilityCoverage); diff != "" {
+							t.Errorf("full-selection coverage (-want +got):\n%s", diff)
+						}
+						end := 0
+						if len(want) > 0 {
+							end = start + len(want) - 1
+							if got.PageInfo.StartCursor == "" || got.PageInfo.EndCursor == "" {
+								t.Error("nonempty page has no cursors")
+							}
+						} else if got.PageInfo.StartCursor != "" || got.PageInfo.EndCursor != "" {
+							t.Error("empty page has cursors")
+						}
+						info := got.PageInfo
+						if info.TotalCount != len(tt.names) || info.PageStart != start || info.PageEnd != end ||
+							info.HasPreviousPage != previous || info.HasNextPage != next {
+							t.Errorf("incorrect page info: %+v", info)
+						}
+						return got
+					}
+					count := len(tt.names)
+					start := min(1, count)
+					first := check(query(text, variables), tt.names[:min(1, count)], start, false, count > 1)
+					if count == 0 {
+						return
+					}
+					variables["after"] = first.PageInfo.EndCursor
+					variables["first"] = 20
+					nextStart := 0
+					if count > 1 {
+						nextStart = 2
+					}
+					next := check(query(text, variables), tt.names[1:], nextStart, true, false)
+					if count > 1 {
+						if tt.name == "multiple" {
+							filter["vulnerabilityCoverageStatuses"] = []string{"FAILED", "SCANNED", "FAILED"}
+							check(query(text, variables), tt.names[1:], 2, true, false)
+							filter["vulnerabilityCoverageStatuses"] = []string{"FAILED"}
+							if got := query(text, variables); len(got.Errors) == 0 {
+								t.Error("cursor accepted after changing status set")
+							}
+							filter["vulnerabilityCoverageStatuses"] = tt.statuses
+						}
+						delete(variables, "after")
+						delete(variables, "first")
+						variables["last"], variables["before"] = 20, next.PageInfo.StartCursor
+						check(query(text, variables), tt.names[:1], 1, false, true)
+						variables["last"], variables["before"] = 1, next.PageInfo.EndCursor
+						check(query(text, variables), tt.names[count-2:count-1], count-1, count > 2, true)
+						if tt.name == "multiple" {
+							filter["vulnerabilityCoverageStatuses"] = []string{"FAILED", "SCANNED", "SCANNED"}
+							check(query(text, variables), tt.names[count-2:count-1], count-1, count > 2, true)
+							filter["vulnerabilityCoverageStatuses"] = []string{"SCANNED"}
+							if got := query(text, variables); len(got.Errors) == 0 {
+								t.Error("backward cursor accepted after changing status set")
+							}
+							filter["vulnerabilityCoverageStatuses"] = tt.statuses
+						}
+					}
+					delete(variables, "first")
+					delete(variables, "after")
+					variables["last"], variables["before"] = 20, first.PageInfo.StartCursor
+					check(query(text, variables), []string{}, 0, false, true)
+				})
+			}
+		}
 	}
 }
 
