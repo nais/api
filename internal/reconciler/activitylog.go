@@ -50,6 +50,7 @@ func init() {
 		ActivityLogEntryResourceTypeReconciler,
 		"Triggered when a reconciler is enabled.",
 		activitylog.GlobalOnly(),
+		activitylog.IgnoreWebhook(),
 	)
 	activitylog.RegisterActivityType(
 		"RECONCILER_DISABLED",
@@ -57,6 +58,7 @@ func init() {
 		ActivityLogEntryResourceTypeReconciler,
 		"Triggered when a reconciler is disabled.",
 		activitylog.GlobalOnly(),
+		activitylog.IgnoreWebhook(),
 	)
 	activitylog.RegisterActivityType(
 		"RECONCILER_CONFIGURED",
@@ -64,6 +66,7 @@ func init() {
 		ActivityLogEntryResourceTypeReconciler,
 		"Triggered when a reconciler's configuration is updated.",
 		activitylog.GlobalOnly(),
+		activitylog.IgnoreWebhook(),
 	)
 }
 

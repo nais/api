@@ -7,6 +7,7 @@ import (
 	"github.com/nais/api/internal/activitylog"
 	"github.com/nais/api/internal/activitylog/webhook"
 	_ "github.com/nais/api/internal/kubernetes/event/pubsublog"
+	_ "github.com/nais/api/internal/reconciler"
 	"github.com/nais/api/internal/slug"
 	_ "github.com/nais/api/internal/tunnel"
 	_ "github.com/nais/api/internal/unleash"
@@ -28,6 +29,9 @@ func TestIgnoredEventTypes(t *testing.T) {
 		{"APPLICATION_SCALED", "APP", "AUTOSCALE"},
 		{"CLUSTER_AUDIT", "CLUSTER_AUDIT", "CLUSTER_AUDIT"},
 		{"VULNERABILITY_UPDATED", "VULNERABILITY", "UPDATED"},
+		{"RECONCILER_ENABLED", "RECONCILER", "ENABLE_RECONCILER"},
+		{"RECONCILER_DISABLED", "RECONCILER", "DISABLE_RECONCILER"},
+		{"RECONCILER_CONFIGURED", "RECONCILER", "CONFIGURE_RECONCILER"},
 		{"TUNNEL_CREATED", "TUNNEL", "CREATED"},
 		{"TUNNEL_DELETED", "TUNNEL", "DELETED"},
 		{"UNLEASH_INSTANCE_CREATED", "UNLEASH", "CREATED"},
