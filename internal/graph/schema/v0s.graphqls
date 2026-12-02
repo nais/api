@@ -66,8 +66,6 @@ extend type Team {
 }
 
 extend enum TeamOrderField {
-	"Scanned workloads divided by total workloads. Teams without workloads sort last in both directions."
-	SCAN_COVERAGE
 	"Unique known exploited vulnerabilities. Teams without scanned workloads sort last in both directions."
 	UNIQUE_KNOWN_EXPLOITED_VULNERABILITIES
 }

@@ -83,13 +83,11 @@ type TeamOrderField string
 
 const (
 	TeamOrderFieldSlug                                TeamOrderField = "SLUG"
-	TeamOrderFieldScanCoverage                        TeamOrderField = "SCAN_COVERAGE"
 	TeamOrderFieldUniqueKnownExploitedVulnerabilities TeamOrderField = "UNIQUE_KNOWN_EXPLOITED_VULNERABILITIES"
 )
 
 var AllTeamOrderFields = []TeamOrderField{
 	TeamOrderFieldSlug,
-	TeamOrderFieldScanCoverage,
 	TeamOrderFieldUniqueKnownExploitedVulnerabilities,
 }
 

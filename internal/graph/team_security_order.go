@@ -7,7 +7,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"math"
-	"math/bits"
 	"slices"
 	"strconv"
 	"strings"
@@ -20,10 +19,6 @@ import (
 	"github.com/nais/api/internal/v0s"
 	"github.com/nais/api/internal/workload"
 )
-
-func isTeamSecurityOrder(field team.TeamOrderField) bool {
-	return field == team.TeamOrderFieldScanCoverage || field == team.TeamOrderFieldUniqueKnownExploitedVulnerabilities
-}
 
 func orderedTeams(ctx context.Context, first *int, after *pagination.Cursor, last *int, before *pagination.Cursor, order team.TeamOrder, filter *team.TeamFilter) (*team.TeamConnection, error) {
 	afterOffset, afterBinding, err := decodeTeamOrderCursor(after)
@@ -50,7 +45,7 @@ func orderedTeams(ctx context.Context, first *int, after *pagination.Cursor, las
 	if err != nil {
 		return nil, err
 	}
-	sortTeamSecurity(teams, order, summaries)
+	sortTeamSecurity(teams, order.Direction, summaries)
 	key := struct {
 		Order  team.TeamOrder
 		Filter *team.TeamFilter
@@ -87,11 +82,11 @@ func decodeTeamOrderCursor(c *pagination.Cursor) (*pagination.Cursor, string, er
 	return &pagination.Cursor{Offset: offset}, "teams:" + binding, nil
 }
 
-func sortTeamSecurity(teams []*team.Team, order team.TeamOrder, summaries map[slug.Slug]*v0s.VulnerabilitySelectionSummary) {
+func sortTeamSecurity(teams []*team.Team, direction model.OrderDirection, summaries map[slug.Slug]*v0s.VulnerabilitySelectionSummary) {
 	slices.SortFunc(teams, func(a, b *team.Team) int {
 		tie := cmp.Compare(a.Slug, b.Slug)
 		x, y := summaries[a.Slug], summaries[b.Slug]
-		xm, ym := measurableTeamOrder(order.Field, x), measurableTeamOrder(order.Field, y)
+		xm, ym := x.Coverage.Scanned > 0, y.Coverage.Scanned > 0
 		if xm != ym {
 			if xm {
 				return -1
@@ -101,24 +96,10 @@ func sortTeamSecurity(teams []*team.Team, order team.TeamOrder, summaries map[sl
 		if !xm {
 			return tie
 		}
-		var result int
-		if order.Field == team.TeamOrderFieldScanCoverage {
-			xh, xl := bits.Mul64(uint64(x.Coverage.Scanned), uint64(y.Coverage.TotalWorkloads))
-			yh, yl := bits.Mul64(uint64(y.Coverage.Scanned), uint64(x.Coverage.TotalWorkloads))
-			result = cmp.Or(cmp.Compare(xh, yh), cmp.Compare(xl, yl))
-		} else {
-			result = cmp.Compare(x.KnownExploitedVulnerabilityCount, y.KnownExploitedVulnerabilityCount)
-		}
-		if order.Direction == model.OrderDirectionDesc {
+		result := cmp.Compare(x.KnownExploitedVulnerabilityCount, y.KnownExploitedVulnerabilityCount)
+		if direction == model.OrderDirectionDesc {
 			result = -result
 		}
 		return cmp.Or(result, tie)
 	})
-}
-
-func measurableTeamOrder(field team.TeamOrderField, s *v0s.VulnerabilitySelectionSummary) bool {
-	if field == team.TeamOrderFieldScanCoverage {
-		return s.Coverage.TotalWorkloads > 0
-	}
-	return s.Coverage.Scanned > 0
 }

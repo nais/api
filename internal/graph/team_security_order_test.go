@@ -26,28 +26,22 @@ func TestSortTeamSecurity(t *testing.T) {
 		"d-findings": summary(6, 2, 1),
 		"e-findings": summary(3, 2, 1),
 	}
-	const c, d, e = "c-clean", "d-findings", "e-findings"
 	for _, tt := range []struct {
-		field     team.TeamOrderField
-		asc, desc []slug.Slug
+		direction model.OrderDirection
+		want      []slug.Slug
 	}{
-		{team.TeamOrderFieldScanCoverage, []slug.Slug{"b-pending", c, d, e, "a-empty"}, []slug.Slug{e, c, d, "b-pending", "a-empty"}},
-		{team.TeamOrderFieldUniqueKnownExploitedVulnerabilities, []slug.Slug{c, d, e, "a-empty", "b-pending"}, []slug.Slug{d, e, c, "a-empty", "b-pending"}},
+		{model.OrderDirectionAsc, []slug.Slug{"c-clean", "d-findings", "e-findings", "a-empty", "b-pending"}},
+		{model.OrderDirectionDesc, []slug.Slug{"d-findings", "e-findings", "c-clean", "a-empty", "b-pending"}},
 	} {
-		t.Run(string(tt.field), func(t *testing.T) {
+		t.Run(string(tt.direction), func(t *testing.T) {
 			teams := []*team.Team{{Slug: "e-findings"}, {Slug: "b-pending"}, {Slug: "d-findings"}, {Slug: "a-empty"}, {Slug: "c-clean"}}
-			for _, order := range []struct {
-				direction model.OrderDirection
-				want      []slug.Slug
-			}{{model.OrderDirectionAsc, tt.asc}, {model.OrderDirectionDesc, tt.desc}} {
-				sortTeamSecurity(teams, team.TeamOrder{Field: tt.field, Direction: order.direction}, summaries)
-				got := make([]slug.Slug, len(teams))
-				for i, team := range teams {
-					got[i] = team.Slug
-				}
-				if diff := cmp.Diff(order.want, got); diff != "" {
-					t.Errorf("%s (-want +got):\n%s", order.direction, diff)
-				}
+			sortTeamSecurity(teams, tt.direction, summaries)
+			got := make([]slug.Slug, len(teams))
+			for i, team := range teams {
+				got[i] = team.Slug
+			}
+			if diff := cmp.Diff(tt.want, got); diff != "" {
+				t.Errorf("team order (-want +got):\n%s", diff)
 			}
 		})
 	}

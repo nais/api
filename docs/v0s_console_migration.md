@@ -322,9 +322,9 @@ Security ordering that uses batch summaries requires a v0s server with
 `BatchGetTeamSummaries` support. The client contract was published in
 [`api/v0.15.0`](https://github.com/nais/v0s/tree/api/v0.15.0) after
 [nais/v0s#29](https://github.com/nais/v0s/pull/29) merged. Verify server support
-before enabling `SCAN_COVERAGE` or `UNIQUE_KNOWN_EXPLOITED_VULNERABILITIES` in Console.
+before enabling `UNIQUE_KNOWN_EXPLOITED_VULNERABILITIES` in Console.
 
-For `teams` ordered by a v0s security field, each request recomputes the full
+For `teams` ordered by `UNIQUE_KNOWN_EXPLOITED_VULNERABILITIES`, each request recomputes the full
 authorized, filtered ranking before taking a page. An edge cursor can be used
 with either `first`/`after` or `last`/`before`. It remains valid when summary
 values change but the ranked team slugs stay in the same order. This does not
