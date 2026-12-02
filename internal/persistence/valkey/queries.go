@@ -12,6 +12,7 @@ import (
 
 	"github.com/nais/api/internal/activitylog"
 	"github.com/nais/api/internal/auth/authz"
+	"github.com/nais/api/internal/auth/iam"
 	"github.com/nais/api/internal/graph/apierror"
 	"github.com/nais/api/internal/graph/ident"
 	"github.com/nais/api/internal/graph/model"
@@ -183,6 +184,16 @@ func orderValkey(ctx context.Context, instances []*Valkey, orderBy *ValkeyOrder)
 
 func Create(ctx context.Context, input CreateValkeyInput) (*CreateValkeyPayload, error) {
 	if err := input.Validate(ctx); err != nil {
+		return nil, err
+	}
+	req, err := iam.CreateResourceCheck(PermissionCreate, input.TeamSlug, input.EnvironmentName, TargetKindValkey, input.Name, nil)
+	if err != nil {
+		return nil, err
+	}
+	ctx, err = iam.CheckOrLegacy(ctx, req, func(ctx context.Context) error {
+		return authz.CanCreateValkey(ctx, input.TeamSlug)
+	})
+	if err != nil {
 		return nil, err
 	}
 

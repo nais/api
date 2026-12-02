@@ -220,6 +220,25 @@ func (q *Queries) DeleteCustomRolePermissionsExcept(ctx context.Context, arg Del
 	return err
 }
 
+const deleteLegacyUserTeamRole = `-- name: DeleteLegacyUserTeamRole :exec
+DELETE FROM user_roles
+WHERE
+	user_id = $1
+	AND target_team_slug = $2::slug
+	AND role_name = $3
+`
+
+type DeleteLegacyUserTeamRoleParams struct {
+	UserID   uuid.UUID
+	TeamSlug slug.Slug
+	RoleName string
+}
+
+func (q *Queries) DeleteLegacyUserTeamRole(ctx context.Context, arg DeleteLegacyUserTeamRoleParams) error {
+	_, err := q.db.Exec(ctx, deleteLegacyUserTeamRole, arg.UserID, arg.TeamSlug, arg.RoleName)
+	return err
+}
+
 const findActiveAutomatedBinding = `-- name: FindActiveAutomatedBinding :one
 SELECT
 	id, principal_kind, user_id, service_account_id, github_repository_name, github_repository_id, role_id, granted_permissions, scope_type, scope_team_slug, scope_resource_kind, scope_resource_uid, condition_cel, expires_at, sync_external, source, source_key, issued_by_kind, issued_by_identity, issued_by_user_id, revoked_at, revoked_by_kind, revoked_by_identity, revoke_reason, revision, created_at, updated_at
@@ -894,12 +913,20 @@ WHERE
 	scope_type = $1
 	AND COALESCE(scope_team_slug::TEXT, '') = COALESCE(($2::slug)::TEXT, '')
 	AND (
-		$3::BOOLEAN
+		$3::UUID IS NULL
+		OR user_id = $3
+	)
+	AND (
+		$4::UUID IS NULL
+		OR service_account_id = $4
+	)
+	AND (
+		$5::BOOLEAN
 		OR (
 			revoked_at IS NULL
 			AND (
 				expires_at IS NULL
-				OR $4::TIMESTAMPTZ < expires_at
+				OR $6::TIMESTAMPTZ < expires_at
 			)
 		)
 	)
@@ -911,6 +938,8 @@ ORDER BY
 type ListBindingsInScopeParams struct {
 	ScopeType         string
 	ScopeTeamSlug     *slug.Slug
+	UserID            *uuid.UUID
+	ServiceAccountID  *uuid.UUID
 	IncludeHistorical bool
 	EvalTime          pgtype.Timestamptz
 }
@@ -919,6 +948,8 @@ func (q *Queries) ListBindingsInScope(ctx context.Context, arg ListBindingsInSco
 	rows, err := q.db.Query(ctx, listBindingsInScope,
 		arg.ScopeType,
 		arg.ScopeTeamSlug,
+		arg.UserID,
+		arg.ServiceAccountID,
 		arg.IncludeHistorical,
 		arg.EvalTime,
 	)
@@ -1145,6 +1176,42 @@ func (q *Queries) ListVisibleCustomRoles(ctx context.Context, teamSlug *slug.Slu
 	return items, nil
 }
 
+const lockCustomRole = `-- name: LockCustomRole :one
+SELECT
+	id, owner_scope, owner_team_slug, name, description, revision, created_at, updated_at
+FROM
+	iam_custom_roles
+WHERE
+	id = $1
+FOR UPDATE
+`
+
+func (q *Queries) LockCustomRole(ctx context.Context, id uuid.UUID) (*IamCustomRole, error) {
+	row := q.db.QueryRow(ctx, lockCustomRole, id)
+	var i IamCustomRole
+	err := row.Scan(
+		&i.ID,
+		&i.OwnerScope,
+		&i.OwnerTeamSlug,
+		&i.Name,
+		&i.Description,
+		&i.Revision,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return &i, err
+}
+
+const lockRecipientGrants = `-- name: LockRecipientGrants :exec
+SELECT
+	PG_ADVISORY_XACT_LOCK(HASHTEXTEXTENDED ($1::TEXT, 0))
+`
+
+func (q *Queries) LockRecipientGrants(ctx context.Context, lockKey string) error {
+	_, err := q.db.Exec(ctx, lockRecipientGrants, lockKey)
+	return err
+}
+
 const pinRepositoryIDOnBindings = `-- name: PinRepositoryIDOnBindings :exec
 UPDATE iam_bindings
 SET
@@ -1175,82 +1242,6 @@ type PinRepositoryIDOnBindingsParams struct {
 func (q *Queries) PinRepositoryIDOnBindings(ctx context.Context, arg PinRepositoryIDOnBindingsParams) error {
 	_, err := q.db.Exec(ctx, pinRepositoryIDOnBindings, arg.GithubRepositoryID, arg.GithubRepositoryName)
 	return err
-}
-
-const renewBinding = `-- name: RenewBinding :one
-UPDATE iam_bindings
-SET
-	granted_permissions = $1,
-	condition_cel = $2,
-	expires_at = $3,
-	sync_external = $4,
-	issued_by_kind = $5,
-	issued_by_identity = $6,
-	issued_by_user_id = $7,
-	revision = revision + 1
-WHERE
-	id = $8
-	AND revoked_at IS NULL
-	AND revision = $9
-RETURNING
-	id, principal_kind, user_id, service_account_id, github_repository_name, github_repository_id, role_id, granted_permissions, scope_type, scope_team_slug, scope_resource_kind, scope_resource_uid, condition_cel, expires_at, sync_external, source, source_key, issued_by_kind, issued_by_identity, issued_by_user_id, revoked_at, revoked_by_kind, revoked_by_identity, revoke_reason, revision, created_at, updated_at
-`
-
-type RenewBindingParams struct {
-	GrantedPermissions []string
-	ConditionCel       *string
-	ExpiresAt          pgtype.Timestamptz
-	SyncExternal       bool
-	IssuedByKind       string
-	IssuedByIdentity   string
-	IssuedByUserID     *uuid.UUID
-	ID                 uuid.UUID
-	ExpectedRevision   int64
-}
-
-func (q *Queries) RenewBinding(ctx context.Context, arg RenewBindingParams) (*IamBinding, error) {
-	row := q.db.QueryRow(ctx, renewBinding,
-		arg.GrantedPermissions,
-		arg.ConditionCel,
-		arg.ExpiresAt,
-		arg.SyncExternal,
-		arg.IssuedByKind,
-		arg.IssuedByIdentity,
-		arg.IssuedByUserID,
-		arg.ID,
-		arg.ExpectedRevision,
-	)
-	var i IamBinding
-	err := row.Scan(
-		&i.ID,
-		&i.PrincipalKind,
-		&i.UserID,
-		&i.ServiceAccountID,
-		&i.GithubRepositoryName,
-		&i.GithubRepositoryID,
-		&i.RoleID,
-		&i.GrantedPermissions,
-		&i.ScopeType,
-		&i.ScopeTeamSlug,
-		&i.ScopeResourceKind,
-		&i.ScopeResourceUid,
-		&i.ConditionCel,
-		&i.ExpiresAt,
-		&i.SyncExternal,
-		&i.Source,
-		&i.SourceKey,
-		&i.IssuedByKind,
-		&i.IssuedByIdentity,
-		&i.IssuedByUserID,
-		&i.RevokedAt,
-		&i.RevokedByKind,
-		&i.RevokedByIdentity,
-		&i.RevokeReason,
-		&i.Revision,
-		&i.CreatedAt,
-		&i.UpdatedAt,
-	)
-	return &i, err
 }
 
 const revokeAutomatedUserBindingsNotInSet = `-- name: RevokeAutomatedUserBindingsNotInSet :many
@@ -1453,6 +1444,132 @@ func (q *Queries) RevokeBinding(ctx context.Context, arg RevokeBindingParams) (*
 	return &i, err
 }
 
+const revokeLegacyTeamMemberGrants = `-- name: RevokeLegacyTeamMemberGrants :many
+WITH
+	revoked AS (
+		UPDATE iam_bindings
+		SET
+			revoked_at = $1,
+			revoked_by_kind = $2,
+			revoked_by_identity = $3,
+			revoke_reason = $4::TEXT,
+			revision = revision + 1
+		WHERE
+			revoked_at IS NULL
+			AND source = 'MIGRATION_BACKFILL'
+			AND source_key = 'legacy_user_roles'
+			AND principal_kind = 'USER'
+			AND scope_type = 'TEAM'
+			AND scope_team_slug = $5::slug
+			AND user_id = $6::UUID
+			AND role_id IS DISTINCT FROM $7::UUID
+		RETURNING
+			id, principal_kind, user_id, service_account_id, github_repository_name, github_repository_id, role_id, granted_permissions, scope_type, scope_team_slug, scope_resource_kind, scope_resource_uid, condition_cel, expires_at, sync_external, source, source_key, issued_by_kind, issued_by_identity, issued_by_user_id, revoked_at, revoked_by_kind, revoked_by_identity, revoke_reason, revision, created_at, updated_at
+	)
+SELECT
+	id, principal_kind, user_id, service_account_id, github_repository_name, github_repository_id, role_id, granted_permissions, scope_type, scope_team_slug, scope_resource_kind, scope_resource_uid, condition_cel, expires_at, sync_external, source, source_key, issued_by_kind, issued_by_identity, issued_by_user_id, revoked_at, revoked_by_kind, revoked_by_identity, revoke_reason, revision, created_at, updated_at
+FROM
+	revoked
+ORDER BY
+	id ASC
+`
+
+type RevokeLegacyTeamMemberGrantsParams struct {
+	RevokedAt         pgtype.Timestamptz
+	RevokedByKind     *string
+	RevokedByIdentity *string
+	RevokeReason      string
+	TeamSlug          slug.Slug
+	UserID            uuid.UUID
+	KeepRoleID        *uuid.UUID
+}
+
+type RevokeLegacyTeamMemberGrantsRow struct {
+	ID                   uuid.UUID
+	PrincipalKind        string
+	UserID               *uuid.UUID
+	ServiceAccountID     *uuid.UUID
+	GithubRepositoryName *string
+	GithubRepositoryID   *string
+	RoleID               uuid.UUID
+	GrantedPermissions   []string
+	ScopeType            string
+	ScopeTeamSlug        *slug.Slug
+	ScopeResourceKind    *string
+	ScopeResourceUid     *string
+	ConditionCel         *string
+	ExpiresAt            pgtype.Timestamptz
+	SyncExternal         bool
+	Source               string
+	SourceKey            string
+	IssuedByKind         string
+	IssuedByIdentity     string
+	IssuedByUserID       *uuid.UUID
+	RevokedAt            pgtype.Timestamptz
+	RevokedByKind        *string
+	RevokedByIdentity    *string
+	RevokeReason         *string
+	Revision             int64
+	CreatedAt            pgtype.Timestamptz
+	UpdatedAt            pgtype.Timestamptz
+}
+
+func (q *Queries) RevokeLegacyTeamMemberGrants(ctx context.Context, arg RevokeLegacyTeamMemberGrantsParams) ([]*RevokeLegacyTeamMemberGrantsRow, error) {
+	rows, err := q.db.Query(ctx, revokeLegacyTeamMemberGrants,
+		arg.RevokedAt,
+		arg.RevokedByKind,
+		arg.RevokedByIdentity,
+		arg.RevokeReason,
+		arg.TeamSlug,
+		arg.UserID,
+		arg.KeepRoleID,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []*RevokeLegacyTeamMemberGrantsRow{}
+	for rows.Next() {
+		var i RevokeLegacyTeamMemberGrantsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.PrincipalKind,
+			&i.UserID,
+			&i.ServiceAccountID,
+			&i.GithubRepositoryName,
+			&i.GithubRepositoryID,
+			&i.RoleID,
+			&i.GrantedPermissions,
+			&i.ScopeType,
+			&i.ScopeTeamSlug,
+			&i.ScopeResourceKind,
+			&i.ScopeResourceUid,
+			&i.ConditionCel,
+			&i.ExpiresAt,
+			&i.SyncExternal,
+			&i.Source,
+			&i.SourceKey,
+			&i.IssuedByKind,
+			&i.IssuedByIdentity,
+			&i.IssuedByUserID,
+			&i.RevokedAt,
+			&i.RevokedByKind,
+			&i.RevokedByIdentity,
+			&i.RevokeReason,
+			&i.Revision,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, &i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const updateCustomRole = `-- name: UpdateCustomRole :one
 UPDATE iam_custom_roles
 SET
@@ -1480,6 +1597,84 @@ func (q *Queries) UpdateCustomRole(ctx context.Context, arg UpdateCustomRolePara
 		&i.OwnerTeamSlug,
 		&i.Name,
 		&i.Description,
+		&i.Revision,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return &i, err
+}
+
+const updateEditableBinding = `-- name: UpdateEditableBinding :one
+UPDATE iam_bindings
+SET
+	granted_permissions = $1,
+	condition_cel = $2,
+	expires_at = $3,
+	sync_external = $4,
+	source = 'MANUAL',
+	source_key = '',
+	issued_by_kind = $5,
+	issued_by_identity = $6,
+	issued_by_user_id = $7,
+	revision = revision + 1
+WHERE
+	id = $8
+	AND revoked_at IS NULL
+	AND revision = $9
+RETURNING
+	id, principal_kind, user_id, service_account_id, github_repository_name, github_repository_id, role_id, granted_permissions, scope_type, scope_team_slug, scope_resource_kind, scope_resource_uid, condition_cel, expires_at, sync_external, source, source_key, issued_by_kind, issued_by_identity, issued_by_user_id, revoked_at, revoked_by_kind, revoked_by_identity, revoke_reason, revision, created_at, updated_at
+`
+
+type UpdateEditableBindingParams struct {
+	GrantedPermissions []string
+	ConditionCel       *string
+	ExpiresAt          pgtype.Timestamptz
+	SyncExternal       bool
+	IssuedByKind       string
+	IssuedByIdentity   string
+	IssuedByUserID     *uuid.UUID
+	ID                 uuid.UUID
+	ExpectedRevision   int64
+}
+
+func (q *Queries) UpdateEditableBinding(ctx context.Context, arg UpdateEditableBindingParams) (*IamBinding, error) {
+	row := q.db.QueryRow(ctx, updateEditableBinding,
+		arg.GrantedPermissions,
+		arg.ConditionCel,
+		arg.ExpiresAt,
+		arg.SyncExternal,
+		arg.IssuedByKind,
+		arg.IssuedByIdentity,
+		arg.IssuedByUserID,
+		arg.ID,
+		arg.ExpectedRevision,
+	)
+	var i IamBinding
+	err := row.Scan(
+		&i.ID,
+		&i.PrincipalKind,
+		&i.UserID,
+		&i.ServiceAccountID,
+		&i.GithubRepositoryName,
+		&i.GithubRepositoryID,
+		&i.RoleID,
+		&i.GrantedPermissions,
+		&i.ScopeType,
+		&i.ScopeTeamSlug,
+		&i.ScopeResourceKind,
+		&i.ScopeResourceUid,
+		&i.ConditionCel,
+		&i.ExpiresAt,
+		&i.SyncExternal,
+		&i.Source,
+		&i.SourceKey,
+		&i.IssuedByKind,
+		&i.IssuedByIdentity,
+		&i.IssuedByUserID,
+		&i.RevokedAt,
+		&i.RevokedByKind,
+		&i.RevokedByIdentity,
+		&i.RevokeReason,
 		&i.Revision,
 		&i.CreatedAt,
 		&i.UpdatedAt,

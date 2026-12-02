@@ -9,7 +9,6 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/nais/api/internal/activitylog/activitylogsql"
-	"github.com/nais/api/internal/auth/authz"
 	"github.com/nais/api/internal/auth/middleware/github"
 	"github.com/nais/api/internal/environmentmapper"
 	"github.com/nais/api/internal/graph/ident"
@@ -21,7 +20,7 @@ import (
 
 type CreateInput struct {
 	Action       ActivityLogEntryAction
-	Actor        authz.AuthenticatedUser
+	Actor        interface{ Identity() string }
 	ResourceType ActivityLogEntryResourceType
 	ResourceName string
 

@@ -107,6 +107,10 @@ skip_validation: true
 # modelgen, the others will be allowed when binding to fields. Configure them to
 # your liking
 models:
+  AccessGrantScope:
+    model:
+      - github.com/nais/api/internal/auth/iam.ScopeType
+
   ID:
     model:
       - github.com/nais/api/internal/graph/ident.Ident

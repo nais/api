@@ -9,6 +9,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/nais/api/internal/activitylog"
 	"github.com/nais/api/internal/auth/authz"
+	"github.com/nais/api/internal/auth/iam"
 	"github.com/nais/api/internal/database"
 	"github.com/nais/api/internal/graph/apierror"
 	"github.com/nais/api/internal/graph/ident"
@@ -406,6 +407,13 @@ func RemoveMember(ctx context.Context, input RemoveTeamMemberInput, actor *authz
 		if err := db(ctx).RemoveMember(ctx, params); err != nil {
 			return err
 		}
+		principal, err := iam.PrincipalFromAuthenticatedUser(actor.User)
+		if err != nil {
+			return err
+		}
+		if err := iam.RevokeLegacyTeamMemberGrants(ctx, principal, iam.UserPrincipal(input.UserID, input.UserEmail), input.TeamSlug); err != nil {
+			return err
+		}
 
 		return activitylog.Create(ctx, activitylog.CreateInput{
 			Action:       activitylog.ActivityLogEntryActionRemoved,
@@ -438,20 +446,23 @@ func SetMemberRole(ctx context.Context, input SetTeamMemberRoleInput, actor *aut
 	}
 
 	return database.Transaction(ctx, func(ctx context.Context) error {
-		err := db(ctx).RemoveMember(ctx, teamsql.RemoveMemberParams{
-			UserID:   input.UserID,
-			TeamSlug: input.TeamSlug,
+		updated, err := db(ctx).UpdateMemberRole(ctx, teamsql.UpdateMemberRoleParams{
+			UserID:           input.UserID,
+			TeamSlug:         input.TeamSlug,
+			RoleName:         roleName,
+			PreviousRoleName: m.RoleName,
 		})
 		if err != nil {
 			return err
 		}
-
-		err = db(ctx).AddMember(ctx, teamsql.AddMemberParams{
-			UserID:   input.UserID,
-			RoleName: roleName,
-			TeamSlug: input.TeamSlug,
-		})
+		if updated == 0 {
+			return apierror.Errorf("Team membership changed. Reload and try again.")
+		}
+		principal, err := iam.PrincipalFromAuthenticatedUser(actor.User)
 		if err != nil {
+			return err
+		}
+		if err := iam.ChangeLegacyTeamMemberGrantRole(ctx, principal, iam.UserPrincipal(input.UserID, input.UserEmail), input.TeamSlug, roleName); err != nil {
 			return err
 		}
 

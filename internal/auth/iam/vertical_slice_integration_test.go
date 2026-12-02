@@ -215,25 +215,27 @@ func TestVerticalSliceEndToEndRESTAndGraphQL(t *testing.T) {
 		t.Errorf("expected 403 for billing team apply, got %d: %s", billingRec.Code, billingRec.Body.String())
 	}
 	adminRec, _ := postApply(tadminActor, "/api/v1/teams/payments/environments/dev/apply", prodPayload)
-	if adminRec.Code != http.StatusForbidden {
-		t.Errorf("expected 403 for raw apply with only a tenant grant, got %d: %s", adminRec.Code, adminRec.Body.String())
+	if adminRec.Code != http.StatusOK {
+		t.Errorf("tenant administrator's matching resource permission should authorize apply, got %d: %s", adminRec.Code, adminRec.Body.String())
 	}
+
+	allTeamsID := seedTeamAndUser(t, baseCtx, pool, "", "allteams@example.com")
+	allTeamsActor := &user.User{UUID: allTeamsID, Email: "allteams@example.com"}
 	if _, err := iam.GrantBinding(setupCtx, tadmin, iam.GrantBindingInput{
-		Principal:    tadmin,
-		RoleID:       iam.RoleIDApplicationWriter,
-		ScopeType:    iam.ScopeTeam,
-		TeamSlug:     &payments,
-		ConditionCEL: &devCond,
+		Principal: iam.UserPrincipal(allTeamsID, allTeamsActor.Email),
+		RoleID:    iam.RoleIDTeamMember,
+		ScopeType: iam.ScopeTenant,
 	}); err != nil {
 		t.Fatal(err)
 	}
-	adminRec, _ = postApply(tadminActor, "/api/v1/teams/payments/environments/dev/apply", prodPayload)
-	if adminRec.Code != http.StatusOK {
-		t.Errorf("expected tenant admin with an action-matching team grant to apply in dev, got %d: %s", adminRec.Code, adminRec.Body.String())
-	}
-	adminRec, _ = postApply(tadminActor, "/api/v1/teams/payments/environments/prod/apply", prodPayload)
-	if adminRec.Code != http.StatusForbidden {
-		t.Errorf("expected tenant admin's dev grant not to allow prod apply, got %d: %s", adminRec.Code, adminRec.Body.String())
+	for _, path := range []string{
+		"/api/v1/teams/payments/environments/dev/apply",
+		"/api/v1/teams/billing/environments/prod/apply",
+	} {
+		rec, _ := postApply(allTeamsActor, path, prodPayload)
+		if rec.Code != http.StatusOK {
+			t.Errorf("all-teams Editor should be able to apply to %s, got %d: %s", path, rec.Code, rec.Body.String())
+		}
 	}
 
 	// Sync newly applied dev Application into appWatcher cache and test GraphQL domain update!

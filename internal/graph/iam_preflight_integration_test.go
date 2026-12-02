@@ -8,11 +8,13 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -32,6 +34,9 @@ import (
 	"github.com/nais/api/internal/kubernetes"
 	"github.com/nais/api/internal/kubernetes/fake"
 	"github.com/nais/api/internal/kubernetes/watcher"
+	naisp "github.com/nais/api/internal/persistence/postgres"
+	"github.com/nais/api/internal/persistence/valkey"
+	"github.com/nais/api/internal/serviceaccount"
 	"github.com/nais/api/internal/slug"
 	"github.com/nais/api/internal/team"
 	hookdfake "github.com/nais/api/internal/thirdparty/hookd/fake"
@@ -114,6 +119,9 @@ func TestViewerAccessPreflightBatchHiddenTargetsAndExpiryRace(t *testing.T) {
 	if _, err := pool.Exec(baseCtx, `INSERT INTO teams (slug, purpose, slack_channel) VALUES ('payments', 'payments team', '#payments'), ('vault-team', 'vault team', '#vault')`); err != nil {
 		t.Fatal(err)
 	}
+	if _, err := pool.Exec(baseCtx, `INSERT INTO environments (name) VALUES ('dev'), ('prod'), ('unsupported')`); err != nil {
+		t.Fatal(err)
+	}
 
 	var tadminID, devUserID uuid.UUID
 	if err := pool.QueryRow(baseCtx, `INSERT INTO users (name, email, external_id) VALUES ('Admin', 'tadmin@example.com', 'ext-a') RETURNING id`).Scan(&tadminID); err != nil {
@@ -146,6 +154,9 @@ func TestViewerAccessPreflightBatchHiddenTargetsAndExpiryRace(t *testing.T) {
 	}
 	appWatcher := application.NewWatcher(watcherCtx, mgr)
 	secretWatcher := secret.NewWatcher(watcherCtx, mgr)
+	postgresWatcher := naisp.NewPostgresWatcher(watcherCtx, mgr)
+	valkeyWatcher := valkey.NewWatcher(watcherCtx, mgr)
+	naisValkeyWatcher := valkey.NewNaisValkeyWatcher(watcherCtx, mgr)
 	dynamicClients := mgr.GetDynamicClients()
 	if !mgr.WaitForReady(watcherCtx) {
 		t.Fatal("watchers not ready")
@@ -190,12 +201,15 @@ func TestViewerAccessPreflightBatchHiddenTargetsAndExpiryRace(t *testing.T) {
 		ctx = database.NewLoaderContext(ctx, pool)
 		ctx = activitylog.NewLoaderContext(ctx, pool)
 		ctx = user.NewLoaderContext(ctx, pool)
+		ctx = serviceaccount.NewLoaderContext(ctx, pool)
 		ctx = team.NewLoaderContext(ctx, pool, nil)
 		ctx = authz.NewLoaderContext(ctx, pool)
 		ctx = deployment.NewLoaderContext(ctx, pool, hookd)
 		ctx = usersync.NewLoaderContext(ctx, pool)
 		ctx = webhook.NewLoaderContext(ctx, pool, nil)
 		ctx = application.NewLoaderContext(ctx, appWatcher, nil, nil, log)
+		ctx = naisp.NewLoaderContext(ctx, postgresWatcher, nil, "", "", "nav", dynamicClients)
+		ctx = valkey.NewLoaderContext(ctx, "nav", valkeyWatcher, naisValkeyWatcher, nil, log)
 		ctx = secret.NewLoaderContext(ctx, secretWatcher, secret.CreatorFromClients(dynamicClients), dynamicClients, []string{"dev", "prod"}, log)
 		ctx = iam.NewContext(
 			ctx,
@@ -251,6 +265,100 @@ func TestViewerAccessPreflightBatchHiddenTargetsAndExpiryRace(t *testing.T) {
 		}
 		return out
 	}
+
+	t.Run("Valkey creation availability and exact authorization", func(t *testing.T) {
+		const availabilityQuery = `query($team: Slug!) {
+			viewerAccess(checks:[
+				{permission: "valkeys.create", teamSlug: $team, checkAvailability: true}
+				{permission: "valkeys.create", teamSlug: $team}
+			]) { availability allowed decision preview }
+		}`
+		checkAvailability := func(team slug.Slug, want string) {
+			t.Helper()
+			got := execGQL(devActor, availabilityQuery, map[string]any{"team": team})
+			if got["errors"] != nil {
+				t.Fatalf("availability query: %v", got)
+			}
+			if diff := cmp.Diff([]any{
+				map[string]any{"availability": want, "allowed": false, "decision": "UNRESOLVED_ATTRIBUTES", "preview": mode == iam.ModeShadow},
+				map[string]any{"availability": nil, "allowed": false, "decision": "UNRESOLVED_ATTRIBUTES", "preview": mode == iam.ModeShadow},
+			}, got["data"].(map[string]any)["viewerAccess"]); diff != "" {
+				t.Errorf("availability for %s (-want +got):\n%s", team, diff)
+			}
+		}
+		grant := func(condition string) *iam.Binding {
+			t.Helper()
+			binding, err := iam.GrantBinding(setupCtx, tadminPrincipal, iam.GrantBindingInput{
+				Principal: devPrincipal, RoleID: iam.RoleIDValkeyWriter, ScopeType: iam.ScopeTeam, TeamSlug: &payments,
+				ConditionCEL: &condition,
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			return binding
+		}
+		revoke := func(binding *iam.Binding) {
+			t.Helper()
+			if _, err := iam.RevokeBinding(setupCtx, tadminPrincipal, iam.RevokeBindingInput{BindingID: binding.ID}); err != nil {
+				t.Fatal(err)
+			}
+		}
+		checkAvailability(payments, "UNAVAILABLE")
+		for _, test := range []struct{ condition, want string }{
+			{`resource.environment == "dev"`, "AVAILABLE"},
+			{`resource.environment == "unsupported" && resource.name.startsWith("cache-")`, "UNAVAILABLE"},
+			{`"tier" in resource.labels`, "UNAVAILABLE"},
+		} {
+			binding := grant(test.condition)
+			checkAvailability(payments, test.want)
+			revoke(binding)
+		}
+		binding := grant(`resource.environment == "dev" && resource.name.startsWith("cache-")`)
+		defer revoke(binding)
+		checkAvailability(payments, "NEEDS_INPUT")
+		checkAvailability("vault-team", "UNAVAILABLE")
+		otherEnvironment := grant(`resource.environment == "prod"`)
+		checkAvailability(payments, "AVAILABLE")
+		revoke(otherEnvironment)
+
+		const exactQuery = `query($env: String!, $name: String!) {
+			viewerAccess(checks:[{permission: "valkeys.create", teamSlug: "payments",
+				environmentName: $env, resourceName: $name, proposedLabels: []}]) { availability allowed }
+		}`
+		const create = `mutation($env: String!, $name: String!) {
+			createValkey(input:{teamSlug: "payments", environmentName: $env, name: $name, tier: SINGLE_NODE, memory: GB_1}) {
+				valkey { name }
+			}
+		}`
+		func() {
+			mode = iam.ModeShadow
+			defer func() { mode = iam.ModeEnforce }()
+			checkAvailability(payments, "NEEDS_INPUT")
+			if got := execGQL(devActor, create, map[string]any{"env": "dev", "name": "cache-shadow"}); got["errors"] == nil {
+				t.Fatalf("shadow mode should keep the legacy denial: %v", got)
+			}
+		}()
+		for _, test := range []struct {
+			env, name string
+			allowed   bool
+		}{
+			{"dev", "no-prefix", false},
+			{"prod", "cache-prod", false},
+			{"dev", "cache-dev", true},
+		} {
+			vars := map[string]any{"env": test.env, "name": test.name}
+			got := execGQL(devActor, exactQuery, vars)
+			if got["errors"] != nil {
+				t.Fatalf("exact query for %v: %v", vars, got)
+			}
+			if diff := cmp.Diff([]any{map[string]any{"availability": nil, "allowed": test.allowed}}, got["data"].(map[string]any)["viewerAccess"]); diff != "" {
+				t.Errorf("exact query for %v (-want +got):\n%s", vars, diff)
+			}
+			if got := execGQL(devActor, create, vars); (got["errors"] == nil) != test.allowed {
+				t.Errorf("createValkey for %v: expected allowed=%t, got %v", vars, test.allowed, got)
+			}
+		}
+	})
 
 	t.Run("deployment key permission matches preflight", func(t *testing.T) {
 		rotate := `mutation { changeDeploymentKey(input:{teamSlug:"payments"}) { deploymentKey { id } } }`
@@ -377,15 +485,61 @@ func TestViewerAccessPreflightBatchHiddenTargetsAndExpiryRace(t *testing.T) {
 			return result["data"].(map[string]any)
 		}
 		create := `mutation { createAccessRole(input: {
-			teamSlug: "vault-team", name: "Job editor", description: "Limited access", permissions: ["jobs.update"]
-		}) { role { id permissions } } }`
-		grant := `mutation($role: ID!, $recipient: ID!, $deadline: Time!) { grantAccessRole(input: {
-			roleID: $role, recipientID: $recipient, teamSlug: "vault-team",
-			condition: "resource.environment == \"dev\"", expiresAt: $deadline
-		}) { grant { id recipientID expiresAt grantedPermissions managed } } }`
-		list := `query { accessGrants(filter:{teamSlug:"vault-team"}, first:1) { nodes { id } pageInfo { totalCount } } }`
-		if got := execGQL(devActor, list, nil); got["errors"] == nil {
-			t.Fatalf("caller without binding read can list grants: %v", got)
+			teamSlug: "vault-team", name: "Vault job editor", description: "Limited access", permissions: ["jobs.update"]
+		}) { role { id permissions category grantScopes } } }`
+		set := `mutation($input: SetAccessGrantsInput!) {
+			setAccessGrants(input: $input) {
+				recipient { ... on User { id } ... on ServiceAccount { id } }
+				grants { revision nodes { id roleID recipientID expiresAt condition managed scope teamSlug } }
+			}
+		}`
+		list := `query($id: ID!, $team: Slug) {
+			node(id: $id) {
+				... on User { accessGrants(filter: {teamSlug: $team}) { revision nodes { id roleID } } }
+				... on ServiceAccount { accessGrants(filter: {teamSlug: $team}) { revision nodes { id roleID } } }
+			}
+		}`
+		recipientID := devActor.ID().String()
+		initialRead := run(devActor, list, map[string]any{"id": recipientID, "team": "vault-team"})
+		if got := initialRead["node"].(map[string]any)["accessGrants"].(map[string]any)["nodes"].([]any); len(got) != 0 {
+			t.Fatalf("expected no prior grants on the team: %v", got)
+		}
+		preflight := run(devActor, `{
+			viewerAccess(checks:[
+				{permission: "iam.bindings.read", teamSlug: "vault-team"}
+				{permission: "iam.bindings.read"}
+				{permission: "iam.bindings.manage", teamSlug: "vault-team"}
+			]) { allowed }
+		}`, nil)["viewerAccess"]
+		wantAccess := []any{map[string]any{"allowed": true}, map[string]any{"allowed": false}, map[string]any{"allowed": false}}
+		if diff := cmp.Diff(wantAccess, preflight); diff != "" {
+			t.Errorf("default IAM read preflight (-want +got):\n%s", diff)
+		}
+		if got := execGQL(devActor, `{ accessGrants { nodes { id } } }`, nil); got["errors"] == nil {
+			t.Errorf("default team read should not allow listing tenant grants: %v", got)
+		}
+		save := func(team *string, revision any, grants []any, reason string) map[string]any {
+			t.Helper()
+			input := map[string]any{"recipientID": recipientID, "expectedRevision": revision, "grants": grants}
+			if team != nil {
+				input["teamSlug"] = *team
+			}
+			if reason != "" {
+				input["revokeReason"] = reason
+			}
+			result := run(tadminActor, set, map[string]any{"input": input})["setAccessGrants"].(map[string]any)
+			if result["recipient"].(map[string]any)["id"] != recipientID {
+				t.Fatalf("unexpected recipient: %v", result["recipient"])
+			}
+			return result["grants"].(map[string]any)
+		}
+		read := func(team *string) map[string]any {
+			t.Helper()
+			vars := map[string]any{"id": recipientID}
+			if team != nil {
+				vars["team"] = *team
+			}
+			return run(tadminActor, list, vars)["node"].(map[string]any)["accessGrants"].(map[string]any)
 		}
 
 		mode = iam.ModeShadow
@@ -401,36 +555,383 @@ func TestViewerAccessPreflightBatchHiddenTargetsAndExpiryRace(t *testing.T) {
 		mode = iam.ModeEnforce
 
 		role := run(tadminActor, create, nil)["createAccessRole"].(map[string]any)["role"].(map[string]any)
-		binding := run(tadminActor, grant, map[string]any{
-			"role": role["id"], "recipient": devActor.ID().String(), "deadline": deadline.Format(time.RFC3339),
-		})["grantAccessRole"].(map[string]any)["grant"].(map[string]any)
-		if binding["recipientID"] != devActor.ID().String() || binding["managed"] != false ||
+		if role["category"] != "CUSTOM" || !cmp.Equal(role["grantScopes"], []any{"TEAM"}) {
+			t.Errorf("unexpected custom role metadata: %v", role)
+		}
+		roles := run(devActor, `{ accessRoles(filter: {teamSlug: "vault-team"}) { nodes { id } } }`, nil)["accessRoles"].(map[string]any)["nodes"].([]any)
+		if !slices.ContainsFunc(roles, func(node any) bool { return node.(map[string]any)["id"] == role["id"] }) {
+			t.Errorf("default team read did not list the team's custom role: %v", roles)
+		}
+		vault := new("vault-team")
+		existing := read(vault)
+		unauthorizedInput := map[string]any{
+			"recipientID": recipientID, "teamSlug": *vault, "expectedRevision": existing["revision"],
+			"grants": []any{map[string]any{"roleID": role["id"]}},
+		}
+		if got := execGQL(devActor, set, map[string]any{"input": unauthorizedInput}); !strings.Contains(fmt.Sprint(got["errors"]), "You do not have permission to manage access in this scope.") {
+			t.Fatalf("baseline readers must not be able to grant roles: %v", got)
+		}
+		saved := save(vault, existing["revision"], []any{map[string]any{
+			"roleID": role["id"], "expiresAt": deadline.Format(time.RFC3339), "condition": `resource.environment == "dev"`,
+		}}, "")
+		binding := saved["nodes"].([]any)[0].(map[string]any)
+		if binding["recipientID"] != recipientID || binding["managed"] != false ||
 			binding["expiresAt"] != deadline.Format(time.RFC3339) {
 			t.Errorf("unexpected grant result: %v", binding)
 		}
-		gotGrants := run(tadminActor, list, nil)["accessGrants"].(map[string]any)["nodes"].([]any)
+		gotGrants := read(vault)["nodes"].([]any)
 		if len(gotGrants) != 1 || gotGrants[0].(map[string]any)["id"] != binding["id"] {
 			t.Errorf("unexpected grant list: %v", gotGrants)
 		}
-		lookup := `query($id: ID!) { node(id:$id) { id ... on AccessGrant { grantedPermissions } } }`
-		if got := execGQL(devActor, lookup, map[string]any{"id": binding["id"]}); got["errors"] == nil {
-			t.Errorf("caller without binding read resolved a private grant by ID: %v", got)
+		lookup := `query($id: ID!) { node(id:$id) { id ... on AccessGrant { revokedAt revokeReason } } }`
+		if got := run(devActor, lookup, map[string]any{"id": binding["id"]})["node"].(map[string]any)["id"]; got != binding["id"] {
+			t.Errorf("default team read did not resolve an active team grant: %v", got)
 		}
-		run(tadminActor, lookup, map[string]any{"id": binding["id"]})
-		renew := `mutation($id: ID!, $deadline: Time!) { renewAccessGrant(input:{grantID:$id,expiresAt:$deadline}) {
-			grant { id expiresAt condition }
-		} }`
-		renewedDeadline := deadline.Add(time.Minute).Format(time.RFC3339)
-		renewed := run(tadminActor, renew, map[string]any{"id": binding["id"], "deadline": renewedDeadline})["renewAccessGrant"].(map[string]any)["grant"].(map[string]any)
-		if renewed["id"] != binding["id"] || renewed["expiresAt"] != renewedDeadline || renewed["condition"] != nil {
-			t.Errorf("unexpected renewal result: %v", renewed)
+		updatedDeadline := deadline.Add(time.Minute).Format(time.RFC3339)
+		updated := save(vault, saved["revision"], []any{map[string]any{
+			"grantID": binding["id"], "roleID": role["id"], "expiresAt": updatedDeadline,
+		}}, "")
+		same := updated["nodes"].([]any)[0].(map[string]any)
+		if same["id"] != binding["id"] || same["expiresAt"] != updatedDeadline || same["condition"] != nil {
+			t.Errorf("unexpected updated grant: %v", same)
 		}
-		revoke := `mutation($id: ID!) { revokeAccessGrant(input:{grantID:$id,reason:"test complete"}) {
-			grant { revokedAt revokeReason }
-		} }`
-		revoked := run(tadminActor, revoke, map[string]any{"id": binding["id"]})["revokeAccessGrant"].(map[string]any)["grant"].(map[string]any)
+		save(vault, updated["revision"], []any{}, "test complete")
+		revoked := run(tadminActor, lookup, map[string]any{"id": binding["id"]})["node"].(map[string]any)
 		if revoked["revokedAt"] == nil || revoked["revokeReason"] != "test complete" {
 			t.Errorf("unexpected revocation result: %v", revoked)
+		}
+		if got := execGQL(devActor, lookup, map[string]any{"id": binding["id"]}); got["errors"] == nil {
+			t.Errorf("default team read should not resolve a revoked grant by ID: %v", got)
+		}
+		history := `{ accessGrants(filter: {teamSlug: "vault-team", includeHistorical: true}) { nodes { id } } }`
+		if got := execGQL(devActor, history, nil); got["errors"] == nil {
+			t.Errorf("default team read should not list grant history: %v", got)
+		}
+		if got := run(tadminActor, history, nil)["accessGrants"].(map[string]any)["nodes"].([]any); len(got) != 1 {
+			t.Errorf("an explicit reader should still see the revoked grant: %v", got)
+		}
+		activity := run(tadminActor, `query {
+			team(slug: "vault-team") {
+				activityLog(filter: { activityTypes: [ACCESS_GRANT_ADDED, ACCESS_GRANT_UPDATED, ACCESS_GRANT_REVOKED] }) {
+					nodes { actor message ... on AccessGrantActivityLogEntry { data { recipientIdentity } } }
+				}
+			}
+		}`, nil)["team"].(map[string]any)["activityLog"].(map[string]any)["nodes"].([]any)
+		wantActivity := []any{}
+		for _, message := range []string{"Revoked the Vault job editor grant for ", "Updated the Vault job editor grant for ", "Granted Vault job editor to "} {
+			wantActivity = append(wantActivity, map[string]any{
+				"actor": tadminActor.Email, "message": message + devActor.Email,
+				"data": map[string]any{"recipientIdentity": devActor.Email},
+			})
+		}
+		if diff := cmp.Diff(wantActivity, activity); diff != "" {
+			t.Errorf("grant activity (-want +got):\n%s", diff)
+		}
+
+		catalog := run(tadminActor, `query {
+			team: accessRoles(filter: {grantScope: TEAM}) {
+				nodes { name manualGrantAllowed }
+			}
+			manual: accessRoles(filter: {grantScope: TEAM, manualOnly: true}) {
+				nodes { name }
+			}
+			tenant: accessRoles(filter: {grantScope: TENANT}) {
+				nodes { id name category grantScopes manualGrantAllowed }
+			}
+		}`, nil)
+		findRole := func(group, name string) map[string]any {
+			for _, node := range catalog[group].(map[string]any)["nodes"].([]any) {
+				if role := node.(map[string]any); role["name"] == name {
+					return role
+				}
+			}
+			return nil
+		}
+		repoRole := "GitHub repository deployment"
+		if findRole("team", repoRole)["manualGrantAllowed"] != false || findRole("manual", repoRole) != nil {
+			t.Errorf("managed repository role should be visible outside the manual picker: %v", catalog)
+		}
+		adminRole := "Tenant administrator"
+		if !cmp.Equal(findRole("tenant", adminRole)["grantScopes"], []any{"TENANT"}) || findRole("team", adminRole) != nil {
+			t.Errorf("tenant administrator should not appear in the team picker: %v", catalog)
+		}
+
+		for _, name := range []string{"Owner", "Editor"} {
+			role := findRole("tenant", name)
+			if role["category"] != "TEAM_ACCESS" || role["manualGrantAllowed"] != true ||
+				!cmp.Equal(role["grantScopes"], []any{"TENANT", "TEAM"}) {
+				t.Fatalf("unexpected %s role metadata: %v", name, role)
+			}
+		}
+		tenantExisting := read(nil)
+		priorGrants := tenantExisting["nodes"].([]any)
+		keep := make([]any, 0, len(priorGrants))
+		for _, grant := range priorGrants {
+			node := grant.(map[string]any)
+			keep = append(keep, map[string]any{"grantID": node["id"], "roleID": node["roleID"]})
+		}
+		editorID := findRole("tenant", "Editor")["id"]
+		tenantSaved := save(nil, tenantExisting["revision"], append(slices.Clone(keep),
+			map[string]any{"roleID": editorID},
+			map[string]any{"roleID": findRole("tenant", "Job editor")["id"]},
+		), "")
+		nodes := tenantSaved["nodes"].([]any)
+		if len(nodes) != len(keep)+2 {
+			t.Fatalf("expected two new grants for one recipient: %v", tenantSaved)
+		}
+		editorIndex := slices.IndexFunc(nodes, func(node any) bool {
+			return node.(map[string]any)["roleID"] == editorID
+		})
+		if editorIndex < 0 {
+			t.Fatalf("tenant Editor grant not returned: %v", nodes)
+		}
+		tenantGrant := nodes[editorIndex].(map[string]any)
+		if tenantGrant["scope"] != "TENANT" || tenantGrant["teamSlug"] != nil {
+			t.Errorf("unexpected tenant Editor grant: %v", tenantGrant)
+		}
+		tenantGrants := run(tadminActor, `query {
+			accessGrants(filter: {scope: TENANT}) { nodes { id scope } }
+		}`, nil)["accessGrants"].(map[string]any)["nodes"].([]any)
+		if !slices.ContainsFunc(tenantGrants, func(node any) bool {
+			return node.(map[string]any)["id"] == tenantGrant["id"]
+		}) {
+			t.Errorf("tenant Editor grant not listed: %v", tenantGrants)
+		}
+
+		// The earlier conditional grant cannot read this secret after it was relabelled.
+		gvr := schema.GroupVersionResource{Version: "v1", Resource: "secrets"}
+		client := func(_ context.Context, env string) (dynamic.NamespaceableResourceInterface, error) {
+			return dynamicClients[env].Resource(gvr), nil
+		}
+		ctx := secret.NewLoaderContext(makeReqCtx(devActor), secretWatcher, client, dynamicClients, []string{"dev", "prod"}, log)
+		input := secret.ViewSecretValuesInput{Team: payments, Environment: "dev", Name: "relabelled", Reason: "Validate inherited secret access"}
+		if payload, err := secret.ViewSecretValues(ctx, input); err != nil || payload == nil {
+			t.Errorf("expected inherited secret access, payload returned=%v, error=%v", payload != nil, err)
+		}
+		save(nil, tenantSaved["revision"], keep, "test complete")
+
+		var serviceID uuid.UUID
+		if err := pool.QueryRow(baseCtx, `
+			INSERT INTO service_accounts (name, description, team_slug)
+			VALUES ('vault-agent', 'Vault automation', 'vault-team') RETURNING id
+		`).Scan(&serviceID); err != nil {
+			t.Fatal(err)
+		}
+		accountID := (&serviceaccount.ServiceAccount{UUID: serviceID}).ID().String()
+		if got := execGQL(&serviceaccount.ServiceAccount{UUID: serviceID, Name: "vault-agent"},
+			`{ accessGrants(filter: {teamSlug: "vault-team"}) { nodes { id } } }`, nil); got["errors"] == nil {
+			t.Errorf("service accounts should still need a scoped grant to read team IAM: %v", got)
+		}
+		readAccount := func(team string) map[string]any {
+			t.Helper()
+			return run(tadminActor, list, map[string]any{"id": accountID, "team": team})["node"].(map[string]any)["accessGrants"].(map[string]any)
+		}
+		accountInput := map[string]any{
+			"recipientID": accountID, "teamSlug": *vault, "expectedRevision": readAccount(*vault)["revision"],
+			"grants": []any{map[string]any{"roleID": role["id"]}},
+		}
+		accountResult := run(tadminActor, set, map[string]any{"input": accountInput})["setAccessGrants"].(map[string]any)
+		if accountResult["recipient"].(map[string]any)["id"] != accountID || len(readAccount(*vault)["nodes"].([]any)) != 1 {
+			t.Errorf("service account grant not grouped under its recipient: %v", accountResult)
+		}
+		accountInput["teamSlug"] = payments.String()
+		accountInput["expectedRevision"] = readAccount(payments.String())["revision"]
+		accountInput["grants"] = []any{map[string]any{"roleID": findRole("tenant", "Job editor")["id"]}}
+		if got := execGQL(tadminActor, set, map[string]any{"input": accountInput}); !strings.Contains(fmt.Sprint(got["errors"]), "only in its own team") {
+			t.Errorf("expected a team-owned service account scope error: %v", got)
+		}
+	})
+
+	t.Run("changing legacy membership reconciles only its backfilled grant", func(t *testing.T) {
+		const email = "legacy-member@example.com"
+		var id uuid.UUID
+		if err := pool.QueryRow(baseCtx, `
+			INSERT INTO users (name, email, external_id) VALUES ('Legacy member', $1, 'ext-legacy-member') RETURNING id
+		`, email).Scan(&id); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := pool.Exec(baseCtx, `INSERT INTO user_roles (user_id, role_name, target_team_slug) VALUES ($1, 'Team owner', $2)`,
+			id, payments); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := iam.BackfillFromLegacy(setupCtx, pool); err != nil {
+			t.Fatal(err)
+		}
+		member := iam.UserPrincipal(id, email)
+		for _, input := range []iam.GrantBindingInput{
+			{Principal: member, RoleID: iam.RoleIDJobWriter, ScopeType: iam.ScopeTeam, TeamSlug: &payments},
+			{Principal: member, RoleID: iam.RoleIDJobWriter, ScopeType: iam.ScopeTenant},
+		} {
+			if _, err := iam.GrantBinding(setupCtx, tadminPrincipal, input); err != nil {
+				t.Fatal(err)
+			}
+		}
+		adminCheck, err := iam.TeamTargetCheck(iam.PermissionIAMGrantAdminsManage, payments, iam.TargetKindRoleBinding, payments.String())
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := iam.AuthorizePrincipal(setupCtx, member, adminCheck); err != nil {
+			t.Fatalf("backfilled Owner did not confer grant administration: %v", err)
+		}
+		legacyActor := authz.ActorFromContext(setupCtx)
+		if err := team.SetMemberRole(setupCtx, team.SetTeamMemberRoleInput{
+			UserID: id, UserEmail: email, TeamSlug: payments, Role: team.TeamMemberRoleMember,
+		}, legacyActor); err != nil {
+			t.Fatal(err)
+		}
+		if err := iam.AuthorizePrincipal(setupCtx, member, adminCheck); !errors.Is(err, iam.ErrPermissionDenied) {
+			t.Errorf("demoted legacy member retained Owner access: %v", err)
+		}
+		if report, err := iam.BackfillFromLegacy(setupCtx, pool); err != nil || report.UserBindingsCreated != 0 || report.UserBindingsRevoked != 0 {
+			t.Fatalf("legacy role change left changes for backfill to reconcile: report=%+v, err=%v", report, err)
+		}
+		check, err := iam.ExistingResourceCheck(secret.PermissionReadValues, payments, "dev", secret.TargetKindSecret, "example", nil, "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := iam.AuthorizePrincipal(setupCtx, member, check); err != nil {
+			t.Fatalf("backfilled Editor grant did not confer team access: %v", err)
+		}
+		if err := team.RemoveMember(setupCtx, team.RemoveTeamMemberInput{UserID: id, UserEmail: email, TeamSlug: payments},
+			legacyActor); err != nil {
+			t.Fatal(err)
+		}
+		if err := iam.AuthorizePrincipal(setupCtx, member, check); !errors.Is(err, iam.ErrPermissionDenied) {
+			t.Errorf("removed legacy membership still grants team access: %v", err)
+		}
+		for _, scope := range []iam.RecipientGrantScope{
+			{Principal: member, Scope: iam.ScopeTeam, Team: &payments},
+			{Principal: member, Scope: iam.ScopeTenant},
+		} {
+			grants, err := iam.ListRecipientGrants(setupCtx, tadminPrincipal, scope)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(grants.Bindings) != 1 || grants.Bindings[0].RoleID != iam.RoleIDJobWriter {
+				t.Errorf("expected only the manual grant at %s scope: %v", scope.Scope, grants.Bindings)
+			}
+		}
+		for _, event := range []struct{ action, role string }{{"REMOVED", "Owner"}, {"ADDED", "Editor"}, {"REMOVED", "Editor"}} {
+			var actor string
+			err := pool.QueryRow(baseCtx, `SELECT actor FROM activity_log_entries
+				WHERE resource_type = 'ACCESS_GRANT' AND action = $2 AND team_slug = $1 AND resource_name = $3`, payments, event.action, event.role).Scan(&actor)
+			if err != nil || actor != tadminActor.Email {
+				t.Errorf("missing legacy grant activity %+v: actor=%q, err=%v", event, actor, err)
+			}
+		}
+	})
+
+	t.Run("scoped Postgres connector", func(t *testing.T) {
+		var ownerID uuid.UUID
+		if err := pool.QueryRow(baseCtx, `
+			INSERT INTO users (name, email, external_id) VALUES ('Database owner', 'db-owner@example.com', 'ext-db-owner')
+			RETURNING id
+		`).Scan(&ownerID); err != nil {
+			t.Fatal(err)
+		}
+		owner := iam.UserPrincipal(ownerID, "db-owner@example.com")
+		if _, err := iam.GrantBinding(setupCtx, tadminPrincipal, iam.GrantBindingInput{
+			Principal: owner, ScopeType: iam.ScopeTeam, TeamSlug: &payments, RoleID: iam.RoleIDTeamOwner,
+		}); err != nil {
+			t.Fatal(err)
+		}
+		role, err := iam.CreateRole(setupCtx, tadminPrincipal, iam.CreateRoleInput{
+			OwnerScope: iam.RoleOwnerTeam, OwnerTeamSlug: &payments, Name: "Postgres connector",
+			Permissions: []iam.Permission{naisp.PermissionAccessGrant},
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		condition := `resource.environment == "dev" && resource.name == "orders"`
+		for _, principal := range []iam.Principal{devPrincipal, tadminPrincipal} {
+			if _, err := iam.GrantBinding(setupCtx, owner, iam.GrantBindingInput{
+				Principal: principal, ScopeType: iam.ScopeTeam, TeamSlug: &payments,
+				RoleID: role.ID, ConditionCEL: &condition, ExpiresAt: &deadline,
+			}); err != nil {
+				t.Fatal(err)
+			}
+		}
+
+		objects := []struct {
+			gvr schema.GroupVersionResource
+			obj map[string]any
+		}{
+			{schema.GroupVersionResource{Group: "nais.io", Version: "v1", Resource: "postgres"}, map[string]any{
+				"apiVersion": "nais.io/v1", "kind": "Postgres",
+				"metadata": map[string]any{"name": "orders", "namespace": "payments", "generation": int64(1)},
+				"spec":     map[string]any{"majorVersion": "18"},
+				"status": map[string]any{
+					"clusterName": "pg-orders", "observedGeneration": int64(1), "reconcilePhase": "Completed",
+					"conditions": []any{map[string]any{
+						"type": "cluster.postgresql.cnpg.io/ObservedState", "status": "True",
+						"message": "Cluster is in phase: Cluster in healthy state",
+					}},
+				},
+			}},
+			{schema.GroupVersionResource{Group: "postgresql.cnpg.io", Version: "v1", Resource: "clusters"}, map[string]any{
+				"apiVersion": "postgresql.cnpg.io/v1", "kind": "Cluster",
+				"metadata": map[string]any{"name": "pg-orders", "namespace": "payments"},
+				"status":   map[string]any{"conditions": []any{map[string]any{"type": "Ready", "status": "True"}}},
+			}},
+		}
+		for _, item := range objects {
+			if _, err := dynamicClients["dev"].Resource(item.gvr).Namespace(payments.String()).Create(
+				baseCtx, &unstructured.Unstructured{Object: item.obj}, metav1.CreateOptions{},
+			); err != nil {
+				t.Fatal(err)
+			}
+		}
+
+		create := `mutation($name: String!) { createPostgresAccess(input: {
+			postgres: $name, teamSlug: "payments", environmentName: "dev",
+			accessLevel: READ, reason: "Test a scoped database connection"
+		}) { name expiresAt } }`
+		orders := map[string]any{"name": "orders"}
+		mode = iam.ModeShadow
+		legacy := execGQL(devActor, create, orders)
+		mode = iam.ModeEnforce
+		if !strings.Contains(fmt.Sprint(legacy["errors"]), "postgres:access:grant") {
+			t.Fatalf("shadow should still require legacy membership: %v", legacy)
+		}
+		if got := execGQL(devActor, create, map[string]any{"name": "another-db"}); !strings.Contains(fmt.Sprint(got["errors"]), "postgres.access.grant") {
+			t.Fatalf("condition did not restrict the database: %v", got)
+		}
+		labelCondition := `resource.name == "label-dependent" && !("protected" in resource.labels)`
+		if _, err := iam.GrantBinding(setupCtx, owner, iam.GrantBindingInput{
+			Principal: devPrincipal, ScopeType: iam.ScopeTeam, TeamSlug: &payments,
+			RoleID: role.ID, ConditionCEL: &labelCondition, ExpiresAt: &deadline,
+		}); err != nil {
+			t.Fatal(err)
+		}
+		if got := execGQL(devActor, create, map[string]any{"name": "label-dependent"}); !strings.Contains(fmt.Sprint(got["errors"]), "postgres.access.grant") {
+			t.Fatalf("missing database labels were treated as known: %v", got)
+		}
+		result := execGQL(devActor, create, orders)
+		if result["errors"] != nil {
+			t.Fatalf("connector could not request personal access without team membership: %v", result)
+		}
+		access := result["data"].(map[string]any)["createPostgresAccess"].(map[string]any)
+		id := (&naisp.PostgresAccess{TeamSlug: payments, EnvironmentName: "dev", Name: access["name"].(string)}).ID().String()
+		query := `query($id: ID!) {
+			node(id: $id) { ... on PostgresAccess { name state connection { relayEndpoint } } }
+		}`
+		vars := map[string]any{"id": id}
+		got := execGQL(devActor, query, vars)
+		if got["errors"] != nil {
+			t.Fatalf("connector could not poll its own access: %v", got)
+		}
+		if want := map[string]any{"name": access["name"], "state": "PENDING", "connection": nil}; !cmp.Equal(got["data"].(map[string]any)["node"], want) {
+			t.Errorf("unexpected access status: %v", got)
+		}
+		if got := execGQL(tadminActor, query, vars); !strings.Contains(fmt.Sprint(got["errors"]), "not authorized") {
+			t.Errorf("another connector could read connection details for this access: %v", got)
+		}
+		before := currentNow
+		currentNow = deadline
+		got = execGQL(devActor, query, vars)
+		currentNow = before
+		if !strings.Contains(fmt.Sprint(got["errors"]), "Resource not found") {
+			t.Errorf("expired grant could still resolve the access: %v", got)
 		}
 	})
 
@@ -440,7 +941,7 @@ func TestViewerAccessPreflightBatchHiddenTargetsAndExpiryRace(t *testing.T) {
 	}
 	checkoutID := checkoutApp.ID().String()
 
-	t.Run("resource apply requires a direct team grant", func(t *testing.T) {
+	t.Run("explicit direct-grant preflight excludes inherited grants", func(t *testing.T) {
 		query := `query($id:ID!) {
 			viewerAccess(checks:[
 				{permission:"applications.update",targetID:$id},

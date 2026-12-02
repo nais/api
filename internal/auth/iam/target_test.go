@@ -97,9 +97,7 @@ func TestRESTAndGraphQLTargetEquivalenceAndAntiSpoofing(t *testing.T) {
 		t.Fatalf("UpdateResourceCheck: %v", err)
 	}
 
-	wantRESTCheck := gqlCheck
-	wantRESTCheck.TeamBindingOnly = true
-	if diff := cmp.Diff(wantRESTCheck, restCheck); diff != "" {
+	if diff := cmp.Diff(gqlCheck, restCheck); diff != "" {
 		t.Errorf("REST and GraphQL CheckRequest mismatch (-gql +rest):\n%s", diff)
 	}
 

@@ -1,6 +1,9 @@
 package postgres
 
-import "github.com/nais/api/internal/auth/iam"
+import (
+	"github.com/nais/api/internal/auth/iam"
+	"github.com/nais/api/internal/slug"
+)
 
 const (
 	TargetKindPostgres       iam.TargetKind = "Postgres"
@@ -72,4 +75,9 @@ func init() {
 	)
 
 	iam.RegisterApplyResource("nais.io/v1", "Postgres", TargetKindPostgres, PermissionCreate, PermissionUpdate)
+}
+
+func AccessCheck(team slug.Slug, environment, database string) (iam.CheckRequest, error) {
+	// The access permission exposes database coordinates, but not database labels.
+	return iam.UnresolvedLabelsCheck(PermissionAccessGrant, team, environment, TargetKindPostgresAccess, database)
 }

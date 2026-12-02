@@ -4,12 +4,14 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/nais/api/internal/activitylog"
 	"github.com/nais/api/internal/auth/iam/iamsql"
 	"github.com/nais/api/internal/database"
 	"github.com/nais/api/internal/slug"
@@ -46,6 +48,150 @@ type legacyRepoRow struct {
 	teamSlug slug.Slug
 	repoName string
 	repoID   *string
+}
+
+const legacyUserRolesSourceKey = "legacy_user_roles"
+
+func (b *Binding) fromLegacyTeamMembership() bool {
+	return b.Source == BindingSourceMigrationBackfill && b.SourceKey == legacyUserRolesSourceKey &&
+		b.PrincipalKind == PrincipalUser && b.ScopeType == ScopeTeam && isPredefinedTeamRole(b.RoleID)
+}
+
+func removeLegacyRoleForGrant(ctx context.Context, q *iamsql.Queries, binding *Binding) error {
+	role := legacyTeamRoleMember
+	if binding.RoleID == RoleIDTeamOwner {
+		role = legacyTeamRoleOwner
+	}
+	// Remove the original role so legacy checks cannot bypass the IAM change or backfill undo it.
+	return q.DeleteLegacyUserTeamRole(ctx, iamsql.DeleteLegacyUserTeamRoleParams{
+		UserID: *binding.UserID, TeamSlug: *binding.ScopeTeamSlug, RoleName: role,
+	})
+}
+
+// RevokeLegacyTeamMemberGrants is called in the same transaction that removes legacy team membership.
+func RevokeLegacyTeamMemberGrants(ctx context.Context, actor, recipient Principal, team slug.Slug) error {
+	_, err := revokeLegacyTeamMemberGrants(ctx, actor, recipient, team, nil, "removed from legacy team membership")
+	return err
+}
+
+// ChangeLegacyTeamMemberGrantRole replaces a copied grant in the transaction changing the legacy role.
+func ChangeLegacyTeamMemberGrantRole(ctx context.Context, actor, recipient Principal, team slug.Slug, roleName string) error {
+	roleID, ok := PredefinedRoleIDForLegacyName(roleName)
+	if !ok || !isPredefinedTeamRole(roleID) {
+		return fmt.Errorf("%w: invalid legacy membership role %q", ErrInvalidTarget, roleName)
+	}
+	revoked, err := revokeLegacyTeamMemberGrants(ctx, actor, recipient, team, &roleID, "legacy team membership role changed")
+	if err != nil || revoked == 0 {
+		return err
+	}
+	role, _ := LookupPredefinedRole(roleID)
+	permissions, err := permissionsForLegacyBinding(role, ScopeTeam, &team)
+	if err != nil {
+		return err
+	}
+	q, err := db(ctx)
+	if err != nil {
+		return err
+	}
+	issuer := actor
+	if issuer.Kind == PrincipalGitHubRepository {
+		issuer.Kind = PrincipalServiceAccount
+	}
+	binding, created, err := ensureLegacyUserBinding(ctx, q, issuer, recipient.UserID, roleID, ScopeTeam, &team, permissions)
+	if err != nil || !created {
+		return err
+	}
+	if err := recordAudit(ctx, q, actor, "BINDING_GRANTED", ScopeTeam, &team, &roleID, &binding.ID, map[string]any{
+		"recipientIdentity": recipient.Identity,
+		"source":            BindingSourceMigrationBackfill,
+	}); err != nil {
+		return err
+	}
+	return recordGrantActivity(ctx, actor, activitylog.ActivityLogEntryActionAdded, RecipientGrantScope{
+		Principal: recipient, Scope: ScopeTeam, Team: &team,
+	}, roleID)
+}
+
+func revokeLegacyTeamMemberGrants(ctx context.Context, actor, recipient Principal, team slug.Slug, keepRoleID *uuid.UUID, reason string) (int, error) {
+	q, err := db(ctx)
+	if err != nil {
+		return 0, err
+	}
+	revokedByKind := actor.Kind
+	if revokedByKind == PrincipalGitHubRepository {
+		revokedByKind = PrincipalServiceAccount
+	}
+	revoked, err := q.RevokeLegacyTeamMemberGrants(ctx, iamsql.RevokeLegacyTeamMemberGrantsParams{
+		UserID: recipient.UserID, TeamSlug: team,
+		RevokedAt:         pgtype.Timestamptz{Time: nowUTC(ctx), Valid: true},
+		RevokedByKind:     new(string(revokedByKind)),
+		RevokedByIdentity: &actor.Identity,
+		KeepRoleID:        keepRoleID,
+		RevokeReason:      reason,
+	})
+	if err != nil {
+		return 0, err
+	}
+	scope := RecipientGrantScope{Principal: recipient, Scope: ScopeTeam, Team: &team}
+	for _, row := range revoked {
+		if err := recordAudit(ctx, q, actor, "BINDING_REVOKED", ScopeTeam, &team, &row.RoleID, &row.ID, map[string]any{
+			"reason": row.RevokeReason,
+		}); err != nil {
+			return 0, err
+		}
+		if err := recordGrantActivity(ctx, actor, activitylog.ActivityLogEntryActionRemoved, scope, row.RoleID); err != nil {
+			return 0, err
+		}
+	}
+	return len(revoked), nil
+}
+
+func ensureLegacyUserBinding(ctx context.Context, q *iamsql.Queries, issuer Principal, userID, roleID uuid.UUID, scope ScopeType, team *slug.Slug, permissions []string) (*iamsql.IamBinding, bool, error) {
+	existing, err := q.FindActiveAutomatedBinding(ctx, iamsql.FindActiveAutomatedBindingParams{
+		Source:        string(BindingSourceMigrationBackfill),
+		SourceKey:     legacyUserRolesSourceKey,
+		PrincipalKind: string(PrincipalUser),
+		UserID:        &userID,
+		RoleID:        roleID,
+		ScopeType:     string(scope),
+		ScopeTeamSlug: team,
+	})
+	if !errors.Is(err, pgx.ErrNoRows) {
+		return existing, false, err
+	}
+	var issuerID *uuid.UUID
+	if issuer.Kind == PrincipalUser {
+		issuerID = &issuer.UserID
+	}
+	created, err := q.CreateBinding(ctx, iamsql.CreateBindingParams{
+		PrincipalKind:      string(PrincipalUser),
+		UserID:             &userID,
+		RoleID:             roleID,
+		GrantedPermissions: permissions,
+		ScopeType:          string(scope),
+		ScopeTeamSlug:      team,
+		SyncExternal:       scope == ScopeTeam && isPredefinedTeamRole(roleID),
+		Source:             string(BindingSourceMigrationBackfill),
+		SourceKey:          legacyUserRolesSourceKey,
+		IssuedByKind:       string(issuer.Kind),
+		IssuedByIdentity:   issuer.Identity,
+		IssuedByUserID:     issuerID,
+	})
+	return created, err == nil, err
+}
+
+func permissionsForLegacyBinding(role RoleDefinition, scope ScopeType, team *slug.Slug) ([]string, error) {
+	if scope == ScopeTenant {
+		if role.ID == RoleIDTeamOwner {
+			return nil, ErrRoleVisibility
+		}
+		// Backfill keeps the previous tenant permission ceiling; a new grant can include team-only permissions.
+		role.Permissions = slices.DeleteFunc(slices.Clone(role.Permissions), func(permission Permission) bool {
+			spec, ok := LookupPermission(permission)
+			return !ok || !spec.SupportsScope(ScopeTenant)
+		})
+	}
+	return permissionsForBinding(&role, scope, team)
 }
 
 // BackfillFromLegacy idempotently reconciles legacy admins, user_roles,
@@ -94,8 +240,8 @@ func BackfillFromLegacy(ctx context.Context, pool *pgxpool.Pool) (*BackfillRepor
 			return err
 		}
 
-		// Load legacy user_roles
-		uRows, err := tx.Query(ctx, `SELECT user_id, role_name, target_team_slug FROM user_roles ORDER BY user_id ASC, role_name ASC`)
+		// Hold the source rows so changes cannot finish before any copied grant is visible.
+		uRows, err := tx.Query(ctx, `SELECT user_id, role_name, target_team_slug FROM user_roles ORDER BY id ASC FOR SHARE`)
 		if err != nil {
 			return fmt.Errorf("query user_roles: %w", err)
 		}
@@ -126,81 +272,62 @@ func BackfillFromLegacy(ctx context.Context, pool *pgxpool.Pool) (*BackfillRepor
 			if ur.teamSlug != nil {
 				scopeType = ScopeTeam
 			}
-			permissions, err := permissionsForBinding(&roleDef, scopeType, ur.teamSlug)
+			permissions, err := permissionsForLegacyBinding(roleDef, scopeType, ur.teamSlug)
 			if err != nil {
 				report.UnmappedIdentities = append(report.UnmappedIdentities, fmt.Sprintf("user:%s:invalid_scope:%s:%s", ur.userID, ur.roleName, scopeType))
 				continue
 			}
 
-			syncExt := scopeType == ScopeTeam && (roleID == RoleIDTeamMember || roleID == RoleIDTeamOwner)
-			uid := ur.userID
-			existing, err := q.FindActiveAutomatedBinding(ctx, iamsql.FindActiveAutomatedBindingParams{
-				Source:        string(BindingSourceMigrationBackfill),
-				SourceKey:     "legacy_user_roles",
-				PrincipalKind: string(PrincipalUser),
-				UserID:        &uid,
-				RoleID:        roleID,
-				ScopeType:     string(scopeType),
-				ScopeTeamSlug: ur.teamSlug,
-			})
-			if err == nil {
-				keepUserBindingIDs[existing.ID] = struct{}{}
-				continue
-			}
-			if !errors.Is(err, pgx.ErrNoRows) {
-				return err
-			}
-
-			created, err := q.CreateBinding(ctx, iamsql.CreateBindingParams{
-				PrincipalKind:      string(PrincipalUser),
-				UserID:             &uid,
-				RoleID:             roleID,
-				GrantedPermissions: permissions,
-				ScopeType:          string(scopeType),
-				ScopeTeamSlug:      ur.teamSlug,
-				SyncExternal:       syncExt,
-				Source:             string(BindingSourceMigrationBackfill),
-				SourceKey:          "legacy_user_roles",
-				IssuedByKind:       string(sys.Kind),
-				IssuedByIdentity:   sys.Identity,
-			})
+			binding, created, err := ensureLegacyUserBinding(ctx, q, sys, ur.userID, roleID, scopeType, ur.teamSlug, permissions)
 			if err != nil {
 				return err
 			}
-			keepUserBindingIDs[created.ID] = struct{}{}
-			report.UserBindingsCreated++
+			keepUserBindingIDs[binding.ID] = struct{}{}
+			if created {
+				report.UserBindingsCreated++
+			}
 		}
 
 		// Revoke stale backfilled user bindings.
 		staleUserRows, err := tx.Query(ctx, `
-			SELECT id FROM iam_bindings
-			WHERE revoked_at IS NULL AND source = 'MIGRATION_BACKFILL' AND source_key = 'legacy_user_roles'
+			SELECT id, revision FROM iam_bindings
+			WHERE revoked_at IS NULL AND source = 'MIGRATION_BACKFILL' AND source_key = $1
 			ORDER BY id ASC
-		`)
+		`, legacyUserRolesSourceKey)
 		if err != nil {
 			return err
 		}
-		var staleUserIDs []uuid.UUID
+		type bindingVersion struct {
+			id       uuid.UUID
+			revision int64
+		}
+		var staleUserBindings []bindingVersion
 		for staleUserRows.Next() {
-			var id uuid.UUID
-			if err := staleUserRows.Scan(&id); err != nil {
+			var version bindingVersion
+			if err := staleUserRows.Scan(&version.id, &version.revision); err != nil {
 				staleUserRows.Close()
 				return err
 			}
-			if _, keep := keepUserBindingIDs[id]; !keep {
-				staleUserIDs = append(staleUserIDs, id)
+			if _, keep := keepUserBindingIDs[version.id]; !keep {
+				staleUserBindings = append(staleUserBindings, version)
 			}
 		}
 		staleUserRows.Close()
-		for _, id := range staleUserIDs {
+		if err := staleUserRows.Err(); err != nil {
+			return err
+		}
+		for _, version := range staleUserBindings {
 			reason := "removed from legacy user_roles"
 			if _, err := q.RevokeBinding(ctx, iamsql.RevokeBindingParams{
-				ID:                id,
+				ID:                version.id,
+				ExpectedRevision:  &version.revision,
 				RevokedAt:         pgtype.Timestamptz{Time: now, Valid: true},
 				RevokedByKind:     new(string(sys.Kind)),
 				RevokedByIdentity: new(sys.Identity),
 				RevokeReason:      &reason,
-			}); err != nil {
+			}); errors.Is(err, pgx.ErrNoRows) {
+				continue
+			} else if err != nil {
 				return err
 			}
 			report.UserBindingsRevoked++
@@ -243,7 +370,7 @@ func BackfillFromLegacy(ctx context.Context, pool *pgxpool.Pool) (*BackfillRepor
 			if sr.teamSlug != nil {
 				scopeType = ScopeTeam
 			}
-			permissions, err := permissionsForBinding(&roleDef, scopeType, sr.teamSlug)
+			permissions, err := permissionsForLegacyBinding(roleDef, scopeType, sr.teamSlug)
 			if err != nil {
 				report.UnmappedIdentities = append(report.UnmappedIdentities, fmt.Sprintf("service_account:%s:invalid_scope:%s:%s", sr.saName, sr.roleName, scopeType))
 				continue

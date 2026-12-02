@@ -5,16 +5,21 @@ package gengql
 import (
 	"context"
 	"errors"
+	"fmt"
 	"math"
 	"strconv"
 	"sync/atomic"
 	"time"
 
 	"github.com/99designs/gqlgen/graphql"
+	"github.com/nais/api/internal/activitylog"
 	"github.com/nais/api/internal/auth/iam"
+	"github.com/nais/api/internal/auth/middleware/github"
 	"github.com/nais/api/internal/graph/ident"
 	"github.com/nais/api/internal/graph/pagination"
+	"github.com/nais/api/internal/serviceaccount"
 	"github.com/nais/api/internal/slug"
+	"github.com/nais/api/internal/user"
 	"github.com/vektah/gqlparser/v2/ast"
 )
 
@@ -27,6 +32,44 @@ type AccessGrantResolver interface {
 // endregion ************************** generated!.gotpl **************************
 
 // region    ***************************** args.gotpl *****************************
+
+func (ec *executionContext) field_SetAccessGrantsPayload_grants_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "first",
+		func(ctx context.Context, v any) (*int, error) {
+			return ec.unmarshalOInt2ᚖint(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["first"] = arg0
+	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "after",
+		func(ctx context.Context, v any) (*pagination.Cursor, error) {
+			return ec.unmarshalOCursor2ᚖgithubᚗcomᚋnaisᚋapiᚋinternalᚋgraphᚋpaginationᚐCursor(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["after"] = arg1
+	arg2, err := graphql.ProcessArgField(ctx, rawArgs, "last",
+		func(ctx context.Context, v any) (*int, error) {
+			return ec.unmarshalOInt2ᚖint(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["last"] = arg2
+	arg3, err := graphql.ProcessArgField(ctx, rawArgs, "before",
+		func(ctx context.Context, v any) (*pagination.Cursor, error) {
+			return ec.unmarshalOCursor2ᚖgithubᚗcomᚋnaisᚋapiᚋinternalᚋgraphᚋpaginationᚐCursor(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["before"] = arg3
+	return args, nil
+}
 
 // endregion ***************************** args.gotpl *****************************
 
@@ -151,6 +194,29 @@ func (ec *executionContext) fieldContext_AccessGrant_teamSlug(_ context.Context,
 	return graphql.NewScalarFieldContext("AccessGrant", field, true, false, errors.New("field of type Slug does not have child fields"))
 }
 
+func (ec *executionContext) _AccessGrant_scope(ctx context.Context, field graphql.CollectedField, obj *iam.AccessGrant) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_AccessGrant_scope(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Scope(), nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v iam.ScopeType) graphql.Marshaler {
+			return ec.marshalNAccessGrantScope2githubᚗcomᚋnaisᚋapiᚋinternalᚋauthᚋiamᚐScopeType(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_AccessGrant_scope(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("AccessGrant", field, true, false, errors.New("field of type AccessGrantScope does not have child fields"))
+}
+
 func (ec *executionContext) _AccessGrant_condition(ctx context.Context, field graphql.CollectedField, obj *iam.AccessGrant) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -243,29 +309,6 @@ func (ec *executionContext) fieldContext_AccessGrant_createdAt(_ context.Context
 	return graphql.NewScalarFieldContext("AccessGrant", field, false, false, errors.New("field of type Time does not have child fields"))
 }
 
-func (ec *executionContext) _AccessGrant_issuedByIdentity(ctx context.Context, field graphql.CollectedField, obj *iam.AccessGrant) (ret graphql.Marshaler) {
-	return graphql.ResolveField(
-		ctx,
-		ec.OperationContext,
-		field,
-		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return ec.fieldContext_AccessGrant_issuedByIdentity(ctx, field)
-		},
-		func(ctx context.Context) (any, error) {
-			return obj.IssuedByIdentity, nil
-		},
-		nil,
-		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
-			return ec.marshalNString2string(ctx, selections, v)
-		},
-		true,
-		true,
-	)
-}
-func (ec *executionContext) fieldContext_AccessGrant_issuedByIdentity(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
-	return graphql.NewScalarFieldContext("AccessGrant", field, false, false, errors.New("field of type String does not have child fields"))
-}
-
 func (ec *executionContext) _AccessGrant_revokeReason(ctx context.Context, field graphql.CollectedField, obj *iam.AccessGrant) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -312,30 +355,278 @@ func (ec *executionContext) fieldContext_AccessGrant_managed(_ context.Context, 
 	return graphql.NewScalarFieldContext("AccessGrant", field, true, false, errors.New("field of type Boolean does not have child fields"))
 }
 
-func (ec *executionContext) _AccessGrant_grantedPermissions(ctx context.Context, field graphql.CollectedField, obj *iam.AccessGrant) (ret graphql.Marshaler) {
+func (ec *executionContext) _AccessGrantActivityLogEntry_id(ctx context.Context, field graphql.CollectedField, obj *iam.AccessGrantActivityLogEntry) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
 		ec.OperationContext,
 		field,
 		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return ec.fieldContext_AccessGrant_grantedPermissions(ctx, field)
+			return ec.fieldContext_AccessGrantActivityLogEntry_id(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
-			return obj.GrantedPermissions(), nil
+			return obj.ID(), nil
 		},
 		nil,
-		func(ctx context.Context, selections ast.SelectionSet, v []string) graphql.Marshaler {
-			return ec.marshalNString2ᚕstringᚄ(ctx, selections, v)
+		func(ctx context.Context, selections ast.SelectionSet, v ident.Ident) graphql.Marshaler {
+			return ec.marshalNID2githubᚗcomᚋnaisᚋapiᚋinternalᚋgraphᚋidentᚐIdent(ctx, selections, v)
 		},
 		true,
 		true,
 	)
 }
-func (ec *executionContext) fieldContext_AccessGrant_grantedPermissions(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
-	return graphql.NewScalarFieldContext("AccessGrant", field, true, false, errors.New("field of type String does not have child fields"))
+func (ec *executionContext) fieldContext_AccessGrantActivityLogEntry_id(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("AccessGrantActivityLogEntry", field, true, false, errors.New("field of type ID does not have child fields"))
 }
 
-func (ec *executionContext) _AccessGrantConnection_nodes(ctx context.Context, field graphql.CollectedField, obj *pagination.Connection[*iam.AccessGrant]) (ret graphql.Marshaler) {
+func (ec *executionContext) _AccessGrantActivityLogEntry_actor(ctx context.Context, field graphql.CollectedField, obj *iam.AccessGrantActivityLogEntry) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_AccessGrantActivityLogEntry_actor(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Actor, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_AccessGrantActivityLogEntry_actor(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("AccessGrantActivityLogEntry", field, false, false, errors.New("field of type String does not have child fields"))
+}
+
+func (ec *executionContext) _AccessGrantActivityLogEntry_gitHubActorClaims(ctx context.Context, field graphql.CollectedField, obj *iam.AccessGrantActivityLogEntry) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_AccessGrantActivityLogEntry_gitHubActorClaims(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.GitHubActorClaims, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *github.GitHubActorClaims) graphql.Marshaler {
+			return ec.marshalOGitHubActorClaims2ᚖgithubᚗcomᚋnaisᚋapiᚋinternalᚋauthᚋmiddlewareᚋgithubᚐGitHubActorClaims(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_AccessGrantActivityLogEntry_gitHubActorClaims(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "AccessGrantActivityLogEntry",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_GitHubActorClaims(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _AccessGrantActivityLogEntry_createdAt(ctx context.Context, field graphql.CollectedField, obj *iam.AccessGrantActivityLogEntry) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_AccessGrantActivityLogEntry_createdAt(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.CreatedAt, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v time.Time) graphql.Marshaler {
+			return ec.marshalNTime2timeᚐTime(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_AccessGrantActivityLogEntry_createdAt(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("AccessGrantActivityLogEntry", field, false, false, errors.New("field of type Time does not have child fields"))
+}
+
+func (ec *executionContext) _AccessGrantActivityLogEntry_message(ctx context.Context, field graphql.CollectedField, obj *iam.AccessGrantActivityLogEntry) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_AccessGrantActivityLogEntry_message(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Message, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_AccessGrantActivityLogEntry_message(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("AccessGrantActivityLogEntry", field, false, false, errors.New("field of type String does not have child fields"))
+}
+
+func (ec *executionContext) _AccessGrantActivityLogEntry_resourceType(ctx context.Context, field graphql.CollectedField, obj *iam.AccessGrantActivityLogEntry) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_AccessGrantActivityLogEntry_resourceType(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.ResourceType, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v activitylog.ActivityLogEntryResourceType) graphql.Marshaler {
+			return ec.marshalNActivityLogEntryResourceType2githubᚗcomᚋnaisᚋapiᚋinternalᚋactivitylogᚐActivityLogEntryResourceType(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_AccessGrantActivityLogEntry_resourceType(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("AccessGrantActivityLogEntry", field, false, false, errors.New("field of type ActivityLogEntryResourceType does not have child fields"))
+}
+
+func (ec *executionContext) _AccessGrantActivityLogEntry_resourceName(ctx context.Context, field graphql.CollectedField, obj *iam.AccessGrantActivityLogEntry) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_AccessGrantActivityLogEntry_resourceName(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.ResourceName, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_AccessGrantActivityLogEntry_resourceName(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("AccessGrantActivityLogEntry", field, false, false, errors.New("field of type String does not have child fields"))
+}
+
+func (ec *executionContext) _AccessGrantActivityLogEntry_teamSlug(ctx context.Context, field graphql.CollectedField, obj *iam.AccessGrantActivityLogEntry) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_AccessGrantActivityLogEntry_teamSlug(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.TeamSlug, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *slug.Slug) graphql.Marshaler {
+			return ec.marshalOSlug2ᚖgithubᚗcomᚋnaisᚋapiᚋinternalᚋslugᚐSlug(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_AccessGrantActivityLogEntry_teamSlug(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("AccessGrantActivityLogEntry", field, false, false, errors.New("field of type Slug does not have child fields"))
+}
+
+func (ec *executionContext) _AccessGrantActivityLogEntry_environmentName(ctx context.Context, field graphql.CollectedField, obj *iam.AccessGrantActivityLogEntry) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_AccessGrantActivityLogEntry_environmentName(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.EnvironmentName, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *string) graphql.Marshaler {
+			return ec.marshalOString2ᚖstring(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_AccessGrantActivityLogEntry_environmentName(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("AccessGrantActivityLogEntry", field, false, false, errors.New("field of type String does not have child fields"))
+}
+
+func (ec *executionContext) _AccessGrantActivityLogEntry_data(ctx context.Context, field graphql.CollectedField, obj *iam.AccessGrantActivityLogEntry) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_AccessGrantActivityLogEntry_data(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Data, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *iam.AccessGrantActivityLogEntryData) graphql.Marshaler {
+			return ec.marshalNAccessGrantActivityLogEntryData2ᚖgithubᚗcomᚋnaisᚋapiᚋinternalᚋauthᚋiamᚐAccessGrantActivityLogEntryData(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_AccessGrantActivityLogEntry_data(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "AccessGrantActivityLogEntry",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_AccessGrantActivityLogEntryData(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _AccessGrantActivityLogEntryData_recipientIdentity(ctx context.Context, field graphql.CollectedField, obj *iam.AccessGrantActivityLogEntryData) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_AccessGrantActivityLogEntryData_recipientIdentity(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.RecipientIdentity, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_AccessGrantActivityLogEntryData_recipientIdentity(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("AccessGrantActivityLogEntryData", field, false, false, errors.New("field of type String does not have child fields"))
+}
+
+func (ec *executionContext) _AccessGrantConnection_nodes(ctx context.Context, field graphql.CollectedField, obj *iam.AccessGrantConnection) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
 		ec.OperationContext,
@@ -367,7 +658,7 @@ func (ec *executionContext) fieldContext_AccessGrantConnection_nodes(_ context.C
 	return fc, nil
 }
 
-func (ec *executionContext) _AccessGrantConnection_edges(ctx context.Context, field graphql.CollectedField, obj *pagination.Connection[*iam.AccessGrant]) (ret graphql.Marshaler) {
+func (ec *executionContext) _AccessGrantConnection_edges(ctx context.Context, field graphql.CollectedField, obj *iam.AccessGrantConnection) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
 		ec.OperationContext,
@@ -399,7 +690,7 @@ func (ec *executionContext) fieldContext_AccessGrantConnection_edges(_ context.C
 	return fc, nil
 }
 
-func (ec *executionContext) _AccessGrantConnection_pageInfo(ctx context.Context, field graphql.CollectedField, obj *pagination.Connection[*iam.AccessGrant]) (ret graphql.Marshaler) {
+func (ec *executionContext) _AccessGrantConnection_pageInfo(ctx context.Context, field graphql.CollectedField, obj *iam.AccessGrantConnection) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
 		ec.OperationContext,
@@ -429,6 +720,29 @@ func (ec *executionContext) fieldContext_AccessGrantConnection_pageInfo(_ contex
 		},
 	}
 	return fc, nil
+}
+
+func (ec *executionContext) _AccessGrantConnection_revision(ctx context.Context, field graphql.CollectedField, obj *iam.AccessGrantConnection) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_AccessGrantConnection_revision(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Revision, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *string) graphql.Marshaler {
+			return ec.marshalOString2ᚖstring(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_AccessGrantConnection_revision(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("AccessGrantConnection", field, false, false, errors.New("field of type String does not have child fields"))
 }
 
 func (ec *executionContext) _AccessGrantEdge_node(ctx context.Context, field graphql.CollectedField, obj *pagination.Edge[*iam.AccessGrant]) (ret graphql.Marshaler) {
@@ -936,6 +1250,75 @@ func (ec *executionContext) fieldContext_AccessRole_permissions(_ context.Contex
 	return graphql.NewScalarFieldContext("AccessRole", field, true, false, errors.New("field of type String does not have child fields"))
 }
 
+func (ec *executionContext) _AccessRole_category(ctx context.Context, field graphql.CollectedField, obj *iam.AccessRole) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_AccessRole_category(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Category(), nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_AccessRole_category(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("AccessRole", field, true, false, errors.New("field of type String does not have child fields"))
+}
+
+func (ec *executionContext) _AccessRole_grantScopes(ctx context.Context, field graphql.CollectedField, obj *iam.AccessRole) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_AccessRole_grantScopes(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.GrantScopes(), nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v []iam.ScopeType) graphql.Marshaler {
+			return ec.marshalNAccessGrantScope2ᚕgithubᚗcomᚋnaisᚋapiᚋinternalᚋauthᚋiamᚐScopeTypeᚄ(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_AccessRole_grantScopes(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("AccessRole", field, true, false, errors.New("field of type AccessGrantScope does not have child fields"))
+}
+
+func (ec *executionContext) _AccessRole_manualGrantAllowed(ctx context.Context, field graphql.CollectedField, obj *iam.AccessRole) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_AccessRole_manualGrantAllowed(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.ManualGrantAllowed(), nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v bool) graphql.Marshaler {
+			return ec.marshalNBoolean2bool(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_AccessRole_manualGrantAllowed(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("AccessRole", field, true, false, errors.New("field of type Boolean does not have child fields"))
+}
+
 func (ec *executionContext) _AccessRoleConnection_nodes(ctx context.Context, field graphql.CollectedField, obj *pagination.Connection[*iam.AccessRole]) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -1142,98 +1525,69 @@ func (ec *executionContext) fieldContext_DeleteAccessRolePayload_deletedID(_ con
 	return graphql.NewScalarFieldContext("DeleteAccessRolePayload", field, false, false, errors.New("field of type ID does not have child fields"))
 }
 
-func (ec *executionContext) _GrantAccessRolePayload_grant(ctx context.Context, field graphql.CollectedField, obj *iam.GrantAccessRolePayload) (ret graphql.Marshaler) {
+func (ec *executionContext) _SetAccessGrantsPayload_recipient(ctx context.Context, field graphql.CollectedField, obj *iam.SetAccessGrantsPayload) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
 		ec.OperationContext,
 		field,
 		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return ec.fieldContext_GrantAccessRolePayload_grant(ctx, field)
+			return ec.fieldContext_SetAccessGrantsPayload_recipient(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
-			return obj.Grant, nil
+			return obj.Recipient, nil
 		},
 		nil,
-		func(ctx context.Context, selections ast.SelectionSet, v *iam.AccessGrant) graphql.Marshaler {
-			return ec.marshalNAccessGrant2ᚖgithubᚗcomᚋnaisᚋapiᚋinternalᚋauthᚋiamᚐAccessGrant(ctx, selections, v)
+		func(ctx context.Context, selections ast.SelectionSet, v iam.AccessGrantRecipient) graphql.Marshaler {
+			return ec.marshalNAccessGrantRecipient2githubᚗcomᚋnaisᚋapiᚋinternalᚋauthᚋiamᚐAccessGrantRecipient(ctx, selections, v)
 		},
 		true,
 		true,
 	)
 }
-func (ec *executionContext) fieldContext_GrantAccessRolePayload_grant(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
-	fc = &graphql.FieldContext{
-		Object:     "GrantAccessRolePayload",
-		Field:      field,
-		IsMethod:   false,
-		IsResolver: false,
-		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return ec.childFields_AccessGrant(ctx, field)
-		},
-	}
-	return fc, nil
+func (ec *executionContext) fieldContext_SetAccessGrantsPayload_recipient(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("SetAccessGrantsPayload", field, false, false, errors.New("field of type AccessGrantRecipient does not have child fields"))
 }
 
-func (ec *executionContext) _RenewAccessGrantPayload_grant(ctx context.Context, field graphql.CollectedField, obj *iam.RenewAccessGrantPayload) (ret graphql.Marshaler) {
+func (ec *executionContext) _SetAccessGrantsPayload_grants(ctx context.Context, field graphql.CollectedField, obj *iam.SetAccessGrantsPayload) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
 		ec.OperationContext,
 		field,
 		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return ec.fieldContext_RenewAccessGrantPayload_grant(ctx, field)
+			return ec.fieldContext_SetAccessGrantsPayload_grants(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
-			return obj.Grant, nil
+			fc := graphql.GetFieldContext(ctx)
+			return obj.Grants(fc.Args["first"].(*int), fc.Args["after"].(*pagination.Cursor), fc.Args["last"].(*int), fc.Args["before"].(*pagination.Cursor))
 		},
 		nil,
-		func(ctx context.Context, selections ast.SelectionSet, v *iam.AccessGrant) graphql.Marshaler {
-			return ec.marshalNAccessGrant2ᚖgithubᚗcomᚋnaisᚋapiᚋinternalᚋauthᚋiamᚐAccessGrant(ctx, selections, v)
+		func(ctx context.Context, selections ast.SelectionSet, v *iam.AccessGrantConnection) graphql.Marshaler {
+			return ec.marshalNAccessGrantConnection2ᚖgithubᚗcomᚋnaisᚋapiᚋinternalᚋauthᚋiamᚐAccessGrantConnection(ctx, selections, v)
 		},
 		true,
 		true,
 	)
 }
-func (ec *executionContext) fieldContext_RenewAccessGrantPayload_grant(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+func (ec *executionContext) fieldContext_SetAccessGrantsPayload_grants(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	fc = &graphql.FieldContext{
-		Object:     "RenewAccessGrantPayload",
+		Object:     "SetAccessGrantsPayload",
 		Field:      field,
-		IsMethod:   false,
+		IsMethod:   true,
 		IsResolver: false,
 		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return ec.childFields_AccessGrant(ctx, field)
+			return ec.childFields_AccessGrantConnection(ctx, field)
 		},
 	}
-	return fc, nil
-}
-
-func (ec *executionContext) _RevokeAccessGrantPayload_grant(ctx context.Context, field graphql.CollectedField, obj *iam.RevokeAccessGrantPayload) (ret graphql.Marshaler) {
-	return graphql.ResolveField(
-		ctx,
-		ec.OperationContext,
-		field,
-		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return ec.fieldContext_RevokeAccessGrantPayload_grant(ctx, field)
-		},
-		func(ctx context.Context) (any, error) {
-			return obj.Grant, nil
-		},
-		nil,
-		func(ctx context.Context, selections ast.SelectionSet, v *iam.AccessGrant) graphql.Marshaler {
-			return ec.marshalNAccessGrant2ᚖgithubᚗcomᚋnaisᚋapiᚋinternalᚋauthᚋiamᚐAccessGrant(ctx, selections, v)
-		},
-		true,
-		true,
-	)
-}
-func (ec *executionContext) fieldContext_RevokeAccessGrantPayload_grant(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
-	fc = &graphql.FieldContext{
-		Object:     "RevokeAccessGrantPayload",
-		Field:      field,
-		IsMethod:   false,
-		IsResolver: false,
-		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return ec.childFields_AccessGrant(ctx, field)
-		},
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_SetAccessGrantsPayload_grants_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
 	}
 	return fc, nil
 }
@@ -1362,6 +1716,29 @@ func (ec *executionContext) fieldContext_ViewerAccessStatus_preview(_ context.Co
 	return graphql.NewScalarFieldContext("ViewerAccessStatus", field, false, false, errors.New("field of type Boolean does not have child fields"))
 }
 
+func (ec *executionContext) _ViewerAccessStatus_availability(ctx context.Context, field graphql.CollectedField, obj *iam.ViewerAccessStatus) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_ViewerAccessStatus_availability(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Availability, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *iam.AccessAvailability) graphql.Marshaler {
+			return ec.marshalOAccessAvailability2ᚖgithubᚗcomᚋnaisᚋapiᚋinternalᚋauthᚋiamᚐAccessAvailability(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_ViewerAccessStatus_availability(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("ViewerAccessStatus", field, false, false, errors.New("field of type AccessAvailability does not have child fields"))
+}
+
 // endregion **************************** field.gotpl *****************************
 
 // region    **************************** input.gotpl *****************************
@@ -1377,7 +1754,7 @@ func (ec *executionContext) unmarshalInputAccessGrantFilter(ctx context.Context,
 		asMap[k] = v
 	}
 
-	fieldsInOrder := [...]string{"teamSlug", "includeHistorical"}
+	fieldsInOrder := [...]string{"teamSlug", "scope", "includeHistorical"}
 	for _, k := range fieldsInOrder {
 		v, ok := asMap[k]
 		if !ok {
@@ -1391,6 +1768,13 @@ func (ec *executionContext) unmarshalInputAccessGrantFilter(ctx context.Context,
 				return it, err
 			}
 			it.TeamSlug = data
+		case "scope":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("scope"))
+			data, err := ec.unmarshalOAccessGrantScope2ᚖgithubᚗcomᚋnaisᚋapiᚋinternalᚋauthᚋiamᚐScopeType(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.Scope = data
 		case "includeHistorical":
 			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("includeHistorical"))
 			data, err := ec.unmarshalOBoolean2ᚖbool(ctx, v)
@@ -1398,6 +1782,57 @@ func (ec *executionContext) unmarshalInputAccessGrantFilter(ctx context.Context,
 				return it, err
 			}
 			it.IncludeHistorical = data
+		}
+	}
+	return it, nil
+}
+
+func (ec *executionContext) unmarshalInputAccessGrantSelectionInput(ctx context.Context, obj any) (iam.AccessGrantSelectionInput, error) {
+	var it iam.AccessGrantSelectionInput
+	if obj == nil {
+		return it, nil
+	}
+
+	asMap := map[string]any{}
+	for k, v := range obj.(map[string]any) {
+		asMap[k] = v
+	}
+
+	fieldsInOrder := [...]string{"grantID", "roleID", "condition", "expiresAt"}
+	for _, k := range fieldsInOrder {
+		v, ok := asMap[k]
+		if !ok {
+			continue
+		}
+		switch k {
+		case "grantID":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("grantID"))
+			data, err := ec.unmarshalOID2ᚖgithubᚗcomᚋnaisᚋapiᚋinternalᚋgraphᚋidentᚐIdent(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.GrantID = data
+		case "roleID":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("roleID"))
+			data, err := ec.unmarshalNID2githubᚗcomᚋnaisᚋapiᚋinternalᚋgraphᚋidentᚐIdent(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.RoleID = data
+		case "condition":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("condition"))
+			data, err := ec.unmarshalOString2ᚖstring(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.Condition = data
+		case "expiresAt":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("expiresAt"))
+			data, err := ec.unmarshalOTime2ᚖtimeᚐTime(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.ExpiresAt = data
 		}
 	}
 	return it, nil
@@ -1414,7 +1849,7 @@ func (ec *executionContext) unmarshalInputAccessRoleFilter(ctx context.Context, 
 		asMap[k] = v
 	}
 
-	fieldsInOrder := [...]string{"teamSlug"}
+	fieldsInOrder := [...]string{"teamSlug", "grantScope", "manualOnly"}
 	for _, k := range fieldsInOrder {
 		v, ok := asMap[k]
 		if !ok {
@@ -1428,6 +1863,20 @@ func (ec *executionContext) unmarshalInputAccessRoleFilter(ctx context.Context, 
 				return it, err
 			}
 			it.TeamSlug = data
+		case "grantScope":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("grantScope"))
+			data, err := ec.unmarshalOAccessGrantScope2ᚖgithubᚗcomᚋnaisᚋapiᚋinternalᚋauthᚋiamᚐScopeType(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.GrantScope = data
+		case "manualOnly":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("manualOnly"))
+			data, err := ec.unmarshalOBoolean2ᚖbool(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.ManualOnly = data
 		}
 	}
 	return it, nil
@@ -1514,8 +1963,8 @@ func (ec *executionContext) unmarshalInputDeleteAccessRoleInput(ctx context.Cont
 	return it, nil
 }
 
-func (ec *executionContext) unmarshalInputGrantAccessRoleInput(ctx context.Context, obj any) (iam.GrantAccessRoleInput, error) {
-	var it iam.GrantAccessRoleInput
+func (ec *executionContext) unmarshalInputServiceAccountAccessGrantsFilter(ctx context.Context, obj any) (iam.ServiceAccountAccessGrantsFilter, error) {
+	var it iam.ServiceAccountAccessGrantsFilter
 	if obj == nil {
 		return it, nil
 	}
@@ -1525,20 +1974,43 @@ func (ec *executionContext) unmarshalInputGrantAccessRoleInput(ctx context.Conte
 		asMap[k] = v
 	}
 
-	fieldsInOrder := [...]string{"roleID", "recipientID", "teamSlug", "condition", "expiresAt"}
+	fieldsInOrder := [...]string{"teamSlug"}
 	for _, k := range fieldsInOrder {
 		v, ok := asMap[k]
 		if !ok {
 			continue
 		}
 		switch k {
-		case "roleID":
-			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("roleID"))
-			data, err := ec.unmarshalNID2githubᚗcomᚋnaisᚋapiᚋinternalᚋgraphᚋidentᚐIdent(ctx, v)
+		case "teamSlug":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("teamSlug"))
+			data, err := ec.unmarshalOSlug2ᚖgithubᚗcomᚋnaisᚋapiᚋinternalᚋslugᚐSlug(ctx, v)
 			if err != nil {
 				return it, err
 			}
-			it.RoleID = data
+			it.TeamSlug = data
+		}
+	}
+	return it, nil
+}
+
+func (ec *executionContext) unmarshalInputSetAccessGrantsInput(ctx context.Context, obj any) (iam.SetAccessGrantsInput, error) {
+	var it iam.SetAccessGrantsInput
+	if obj == nil {
+		return it, nil
+	}
+
+	asMap := map[string]any{}
+	for k, v := range obj.(map[string]any) {
+		asMap[k] = v
+	}
+
+	fieldsInOrder := [...]string{"recipientID", "teamSlug", "expectedRevision", "grants", "revokeReason"}
+	for _, k := range fieldsInOrder {
+		v, ok := asMap[k]
+		if !ok {
+			continue
+		}
+		switch k {
 		case "recipientID":
 			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("recipientID"))
 			data, err := ec.unmarshalNID2githubᚗcomᚋnaisᚋapiᚋinternalᚋgraphᚋidentᚐIdent(ctx, v)
@@ -1553,101 +2025,27 @@ func (ec *executionContext) unmarshalInputGrantAccessRoleInput(ctx context.Conte
 				return it, err
 			}
 			it.TeamSlug = data
-		case "condition":
-			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("condition"))
-			data, err := ec.unmarshalOString2ᚖstring(ctx, v)
-			if err != nil {
-				return it, err
-			}
-			it.Condition = data
-		case "expiresAt":
-			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("expiresAt"))
-			data, err := ec.unmarshalOTime2ᚖtimeᚐTime(ctx, v)
-			if err != nil {
-				return it, err
-			}
-			it.ExpiresAt = data
-		}
-	}
-	return it, nil
-}
-
-func (ec *executionContext) unmarshalInputRenewAccessGrantInput(ctx context.Context, obj any) (iam.RenewAccessGrantInput, error) {
-	var it iam.RenewAccessGrantInput
-	if obj == nil {
-		return it, nil
-	}
-
-	asMap := map[string]any{}
-	for k, v := range obj.(map[string]any) {
-		asMap[k] = v
-	}
-
-	fieldsInOrder := [...]string{"grantID", "condition", "expiresAt"}
-	for _, k := range fieldsInOrder {
-		v, ok := asMap[k]
-		if !ok {
-			continue
-		}
-		switch k {
-		case "grantID":
-			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("grantID"))
-			data, err := ec.unmarshalNID2githubᚗcomᚋnaisᚋapiᚋinternalᚋgraphᚋidentᚐIdent(ctx, v)
-			if err != nil {
-				return it, err
-			}
-			it.GrantID = data
-		case "condition":
-			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("condition"))
-			data, err := ec.unmarshalOString2ᚖstring(ctx, v)
-			if err != nil {
-				return it, err
-			}
-			it.Condition = data
-		case "expiresAt":
-			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("expiresAt"))
-			data, err := ec.unmarshalOTime2ᚖtimeᚐTime(ctx, v)
-			if err != nil {
-				return it, err
-			}
-			it.ExpiresAt = data
-		}
-	}
-	return it, nil
-}
-
-func (ec *executionContext) unmarshalInputRevokeAccessGrantInput(ctx context.Context, obj any) (iam.RevokeAccessGrantInput, error) {
-	var it iam.RevokeAccessGrantInput
-	if obj == nil {
-		return it, nil
-	}
-
-	asMap := map[string]any{}
-	for k, v := range obj.(map[string]any) {
-		asMap[k] = v
-	}
-
-	fieldsInOrder := [...]string{"grantID", "reason"}
-	for _, k := range fieldsInOrder {
-		v, ok := asMap[k]
-		if !ok {
-			continue
-		}
-		switch k {
-		case "grantID":
-			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("grantID"))
-			data, err := ec.unmarshalNID2githubᚗcomᚋnaisᚋapiᚋinternalᚋgraphᚋidentᚐIdent(ctx, v)
-			if err != nil {
-				return it, err
-			}
-			it.GrantID = data
-		case "reason":
-			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("reason"))
+		case "expectedRevision":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("expectedRevision"))
 			data, err := ec.unmarshalNString2string(ctx, v)
 			if err != nil {
 				return it, err
 			}
-			it.Reason = data
+			it.ExpectedRevision = data
+		case "grants":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("grants"))
+			data, err := ec.unmarshalNAccessGrantSelectionInput2ᚕᚖgithubᚗcomᚋnaisᚋapiᚋinternalᚋauthᚋiamᚐAccessGrantSelectionInputᚄ(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.Grants = data
+		case "revokeReason":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("revokeReason"))
+			data, err := ec.unmarshalOString2ᚖstring(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.RevokeReason = data
 		}
 	}
 	return it, nil
@@ -1704,6 +2102,36 @@ func (ec *executionContext) unmarshalInputUpdateAccessRoleInput(ctx context.Cont
 	return it, nil
 }
 
+func (ec *executionContext) unmarshalInputUserAccessGrantsFilter(ctx context.Context, obj any) (iam.UserAccessGrantsFilter, error) {
+	var it iam.UserAccessGrantsFilter
+	if obj == nil {
+		return it, nil
+	}
+
+	asMap := map[string]any{}
+	for k, v := range obj.(map[string]any) {
+		asMap[k] = v
+	}
+
+	fieldsInOrder := [...]string{"teamSlug"}
+	for _, k := range fieldsInOrder {
+		v, ok := asMap[k]
+		if !ok {
+			continue
+		}
+		switch k {
+		case "teamSlug":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("teamSlug"))
+			data, err := ec.unmarshalOSlug2ᚖgithubᚗcomᚋnaisᚋapiᚋinternalᚋslugᚐSlug(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.TeamSlug = data
+		}
+	}
+	return it, nil
+}
+
 func (ec *executionContext) unmarshalInputViewerAccessCheckInput(ctx context.Context, obj any) (iam.ViewerAccessCheckInput, error) {
 	var it iam.ViewerAccessCheckInput
 	if obj == nil {
@@ -1718,8 +2146,11 @@ func (ec *executionContext) unmarshalInputViewerAccessCheckInput(ctx context.Con
 	if _, present := asMap["requireDirectTeamGrant"]; !present {
 		asMap["requireDirectTeamGrant"] = false
 	}
+	if _, present := asMap["checkAvailability"]; !present {
+		asMap["checkAvailability"] = false
+	}
 
-	fieldsInOrder := [...]string{"permission", "targetID", "teamSlug", "environmentName", "resourceName", "proposedLabels", "requireDirectTeamGrant"}
+	fieldsInOrder := [...]string{"permission", "targetID", "teamSlug", "environmentName", "resourceName", "proposedLabels", "requireDirectTeamGrant", "checkAvailability"}
 	for _, k := range fieldsInOrder {
 		v, ok := asMap[k]
 		if !ok {
@@ -1775,6 +2206,13 @@ func (ec *executionContext) unmarshalInputViewerAccessCheckInput(ctx context.Con
 				return it, err
 			}
 			it.RequireDirectTeamGrant = data
+		case "checkAvailability":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("checkAvailability"))
+			data, err := ec.unmarshalNBoolean2bool(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.CheckAvailability = data
 		}
 	}
 	return it, nil
@@ -1783,6 +2221,33 @@ func (ec *executionContext) unmarshalInputViewerAccessCheckInput(ctx context.Con
 // endregion **************************** input.gotpl *****************************
 
 // region    ************************** interface.gotpl ***************************
+
+func (ec *executionContext) _AccessGrantRecipient(ctx context.Context, sel ast.SelectionSet, obj iam.AccessGrantRecipient) graphql.Marshaler {
+	switch obj := (obj).(type) {
+	case nil:
+		return graphql.Null
+	case serviceaccount.ServiceAccount:
+		return ec._ServiceAccount(ctx, sel, &obj)
+	case *serviceaccount.ServiceAccount:
+		if obj == nil {
+			return graphql.Null
+		}
+		return ec._ServiceAccount(ctx, sel, obj)
+	case user.User:
+		return ec._User(ctx, sel, &obj)
+	case *user.User:
+		if obj == nil {
+			return graphql.Null
+		}
+		return ec._User(ctx, sel, obj)
+	default:
+		if typedObj, ok := obj.(graphql.Marshaler); ok {
+			return typedObj
+		} else {
+			panic(fmt.Errorf("unexpected type %T; non-generated variants of AccessGrantRecipient must implement graphql.Marshaler", obj))
+		}
+	}
+}
 
 // endregion ************************** interface.gotpl ***************************
 
@@ -1846,6 +2311,11 @@ func (ec *executionContext) _AccessGrant(ctx context.Context, sel ast.SelectionS
 			out.Values[i] = ec._AccessGrant_repositoryName(ctx, field, obj)
 		case "teamSlug":
 			out.Values[i] = ec._AccessGrant_teamSlug(ctx, field, obj)
+		case "scope":
+			out.Values[i] = ec._AccessGrant_scope(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				atomic.AddUint32(&out.Invalids, 1)
+			}
 		case "condition":
 			out.Values[i] = ec._AccessGrant_condition(ctx, field, obj)
 		case "expiresAt":
@@ -1857,20 +2327,10 @@ func (ec *executionContext) _AccessGrant(ctx context.Context, sel ast.SelectionS
 			if out.Values[i] == graphql.Null {
 				atomic.AddUint32(&out.Invalids, 1)
 			}
-		case "issuedByIdentity":
-			out.Values[i] = ec._AccessGrant_issuedByIdentity(ctx, field, obj)
-			if out.Values[i] == graphql.Null {
-				atomic.AddUint32(&out.Invalids, 1)
-			}
 		case "revokeReason":
 			out.Values[i] = ec._AccessGrant_revokeReason(ctx, field, obj)
 		case "managed":
 			out.Values[i] = ec._AccessGrant_managed(ctx, field, obj)
-			if out.Values[i] == graphql.Null {
-				atomic.AddUint32(&out.Invalids, 1)
-			}
-		case "grantedPermissions":
-			out.Values[i] = ec._AccessGrant_grantedPermissions(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
 				atomic.AddUint32(&out.Invalids, 1)
 			}
@@ -1897,9 +2357,123 @@ func (ec *executionContext) _AccessGrant(ctx context.Context, sel ast.SelectionS
 	return out
 }
 
+var accessGrantActivityLogEntryImplementors = []string{"AccessGrantActivityLogEntry", "ActivityLogEntry", "Node"}
+
+func (ec *executionContext) _AccessGrantActivityLogEntry(ctx context.Context, sel ast.SelectionSet, obj *iam.AccessGrantActivityLogEntry) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, accessGrantActivityLogEntryImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := make(map[string]*graphql.FieldSet)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("AccessGrantActivityLogEntry")
+		case "id":
+			out.Values[i] = ec._AccessGrantActivityLogEntry_id(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "actor":
+			out.Values[i] = ec._AccessGrantActivityLogEntry_actor(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "gitHubActorClaims":
+			out.Values[i] = ec._AccessGrantActivityLogEntry_gitHubActorClaims(ctx, field, obj)
+		case "createdAt":
+			out.Values[i] = ec._AccessGrantActivityLogEntry_createdAt(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "message":
+			out.Values[i] = ec._AccessGrantActivityLogEntry_message(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "resourceType":
+			out.Values[i] = ec._AccessGrantActivityLogEntry_resourceType(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "resourceName":
+			out.Values[i] = ec._AccessGrantActivityLogEntry_resourceName(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "teamSlug":
+			out.Values[i] = ec._AccessGrantActivityLogEntry_teamSlug(ctx, field, obj)
+		case "environmentName":
+			out.Values[i] = ec._AccessGrantActivityLogEntry_environmentName(ctx, field, obj)
+		case "data":
+			out.Values[i] = ec._AccessGrantActivityLogEntry_data(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	atomic.AddInt32(&ec.Deferred, int32(min(len(deferred), math.MaxInt32)))
+
+	for label, dfs := range deferred {
+		ec.ProcessDeferredGroup(graphql.DeferredGroup{
+			Label:    label,
+			Path:     graphql.GetPath(ctx),
+			FieldSet: dfs,
+			Context:  ctx,
+		})
+	}
+
+	return out
+}
+
+var accessGrantActivityLogEntryDataImplementors = []string{"AccessGrantActivityLogEntryData"}
+
+func (ec *executionContext) _AccessGrantActivityLogEntryData(ctx context.Context, sel ast.SelectionSet, obj *iam.AccessGrantActivityLogEntryData) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, accessGrantActivityLogEntryDataImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := make(map[string]*graphql.FieldSet)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("AccessGrantActivityLogEntryData")
+		case "recipientIdentity":
+			out.Values[i] = ec._AccessGrantActivityLogEntryData_recipientIdentity(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	atomic.AddInt32(&ec.Deferred, int32(min(len(deferred), math.MaxInt32)))
+
+	for label, dfs := range deferred {
+		ec.ProcessDeferredGroup(graphql.DeferredGroup{
+			Label:    label,
+			Path:     graphql.GetPath(ctx),
+			FieldSet: dfs,
+			Context:  ctx,
+		})
+	}
+
+	return out
+}
+
 var accessGrantConnectionImplementors = []string{"AccessGrantConnection"}
 
-func (ec *executionContext) _AccessGrantConnection(ctx context.Context, sel ast.SelectionSet, obj *pagination.Connection[*iam.AccessGrant]) graphql.Marshaler {
+func (ec *executionContext) _AccessGrantConnection(ctx context.Context, sel ast.SelectionSet, obj *iam.AccessGrantConnection) graphql.Marshaler {
 	fields := graphql.CollectFields(ec.OperationContext, sel, accessGrantConnectionImplementors)
 
 	out := graphql.NewFieldSet(fields)
@@ -1923,6 +2497,8 @@ func (ec *executionContext) _AccessGrantConnection(ctx context.Context, sel ast.
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
+		case "revision":
+			out.Values[i] = ec._AccessGrantConnection_revision(ctx, field, obj)
 		default:
 			panic("unknown field " + strconv.Quote(field.Name))
 		}
@@ -2190,6 +2766,21 @@ func (ec *executionContext) _AccessRole(ctx context.Context, sel ast.SelectionSe
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
+		case "category":
+			out.Values[i] = ec._AccessRole_category(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "grantScopes":
+			out.Values[i] = ec._AccessRole_grantScopes(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "manualGrantAllowed":
+			out.Values[i] = ec._AccessRole_manualGrantAllowed(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
 		default:
 			panic("unknown field " + strconv.Quote(field.Name))
 		}
@@ -2384,97 +2975,24 @@ func (ec *executionContext) _DeleteAccessRolePayload(ctx context.Context, sel as
 	return out
 }
 
-var grantAccessRolePayloadImplementors = []string{"GrantAccessRolePayload"}
+var setAccessGrantsPayloadImplementors = []string{"SetAccessGrantsPayload"}
 
-func (ec *executionContext) _GrantAccessRolePayload(ctx context.Context, sel ast.SelectionSet, obj *iam.GrantAccessRolePayload) graphql.Marshaler {
-	fields := graphql.CollectFields(ec.OperationContext, sel, grantAccessRolePayloadImplementors)
+func (ec *executionContext) _SetAccessGrantsPayload(ctx context.Context, sel ast.SelectionSet, obj *iam.SetAccessGrantsPayload) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, setAccessGrantsPayloadImplementors)
 
 	out := graphql.NewFieldSet(fields)
 	deferred := make(map[string]*graphql.FieldSet)
 	for i, field := range fields {
 		switch field.Name {
 		case "__typename":
-			out.Values[i] = graphql.MarshalString("GrantAccessRolePayload")
-		case "grant":
-			out.Values[i] = ec._GrantAccessRolePayload_grant(ctx, field, obj)
+			out.Values[i] = graphql.MarshalString("SetAccessGrantsPayload")
+		case "recipient":
+			out.Values[i] = ec._SetAccessGrantsPayload_recipient(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
-		default:
-			panic("unknown field " + strconv.Quote(field.Name))
-		}
-	}
-	out.Dispatch(ctx)
-	if out.Invalids > 0 {
-		return graphql.Null
-	}
-
-	atomic.AddInt32(&ec.Deferred, int32(min(len(deferred), math.MaxInt32)))
-
-	for label, dfs := range deferred {
-		ec.ProcessDeferredGroup(graphql.DeferredGroup{
-			Label:    label,
-			Path:     graphql.GetPath(ctx),
-			FieldSet: dfs,
-			Context:  ctx,
-		})
-	}
-
-	return out
-}
-
-var renewAccessGrantPayloadImplementors = []string{"RenewAccessGrantPayload"}
-
-func (ec *executionContext) _RenewAccessGrantPayload(ctx context.Context, sel ast.SelectionSet, obj *iam.RenewAccessGrantPayload) graphql.Marshaler {
-	fields := graphql.CollectFields(ec.OperationContext, sel, renewAccessGrantPayloadImplementors)
-
-	out := graphql.NewFieldSet(fields)
-	deferred := make(map[string]*graphql.FieldSet)
-	for i, field := range fields {
-		switch field.Name {
-		case "__typename":
-			out.Values[i] = graphql.MarshalString("RenewAccessGrantPayload")
-		case "grant":
-			out.Values[i] = ec._RenewAccessGrantPayload_grant(ctx, field, obj)
-			if out.Values[i] == graphql.Null {
-				out.Invalids++
-			}
-		default:
-			panic("unknown field " + strconv.Quote(field.Name))
-		}
-	}
-	out.Dispatch(ctx)
-	if out.Invalids > 0 {
-		return graphql.Null
-	}
-
-	atomic.AddInt32(&ec.Deferred, int32(min(len(deferred), math.MaxInt32)))
-
-	for label, dfs := range deferred {
-		ec.ProcessDeferredGroup(graphql.DeferredGroup{
-			Label:    label,
-			Path:     graphql.GetPath(ctx),
-			FieldSet: dfs,
-			Context:  ctx,
-		})
-	}
-
-	return out
-}
-
-var revokeAccessGrantPayloadImplementors = []string{"RevokeAccessGrantPayload"}
-
-func (ec *executionContext) _RevokeAccessGrantPayload(ctx context.Context, sel ast.SelectionSet, obj *iam.RevokeAccessGrantPayload) graphql.Marshaler {
-	fields := graphql.CollectFields(ec.OperationContext, sel, revokeAccessGrantPayloadImplementors)
-
-	out := graphql.NewFieldSet(fields)
-	deferred := make(map[string]*graphql.FieldSet)
-	for i, field := range fields {
-		switch field.Name {
-		case "__typename":
-			out.Values[i] = graphql.MarshalString("RevokeAccessGrantPayload")
-		case "grant":
-			out.Values[i] = ec._RevokeAccessGrantPayload_grant(ctx, field, obj)
+		case "grants":
+			out.Values[i] = ec._SetAccessGrantsPayload_grants(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
@@ -2571,6 +3089,8 @@ func (ec *executionContext) _ViewerAccessStatus(ctx context.Context, sel ast.Sel
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
+		case "availability":
+			out.Values[i] = ec._ViewerAccessStatus_availability(ctx, field, obj)
 		default:
 			panic("unknown field " + strconv.Quote(field.Name))
 		}
@@ -2624,11 +3144,21 @@ func (ec *executionContext) marshalNAccessGrant2ᚖgithubᚗcomᚋnaisᚋapiᚋi
 	return ec._AccessGrant(ctx, sel, v)
 }
 
-func (ec *executionContext) marshalNAccessGrantConnection2githubᚗcomᚋnaisᚋapiᚋinternalᚋgraphᚋpaginationᚐConnection(ctx context.Context, sel ast.SelectionSet, v pagination.Connection[*iam.AccessGrant]) graphql.Marshaler {
+func (ec *executionContext) marshalNAccessGrantActivityLogEntryData2ᚖgithubᚗcomᚋnaisᚋapiᚋinternalᚋauthᚋiamᚐAccessGrantActivityLogEntryData(ctx context.Context, sel ast.SelectionSet, v *iam.AccessGrantActivityLogEntryData) graphql.Marshaler {
+	if v == nil {
+		if !graphql.HasFieldError(ctx, graphql.GetFieldContext(ctx)) {
+			graphql.AddErrorf(ctx, "the requested element is null which the schema does not allow")
+		}
+		return graphql.Null
+	}
+	return ec._AccessGrantActivityLogEntryData(ctx, sel, v)
+}
+
+func (ec *executionContext) marshalNAccessGrantConnection2githubᚗcomᚋnaisᚋapiᚋinternalᚋauthᚋiamᚐAccessGrantConnection(ctx context.Context, sel ast.SelectionSet, v iam.AccessGrantConnection) graphql.Marshaler {
 	return ec._AccessGrantConnection(ctx, sel, &v)
 }
 
-func (ec *executionContext) marshalNAccessGrantConnection2ᚖgithubᚗcomᚋnaisᚋapiᚋinternalᚋgraphᚋpaginationᚐConnection(ctx context.Context, sel ast.SelectionSet, v *pagination.Connection[*iam.AccessGrant]) graphql.Marshaler {
+func (ec *executionContext) marshalNAccessGrantConnection2ᚖgithubᚗcomᚋnaisᚋapiᚋinternalᚋauthᚋiamᚐAccessGrantConnection(ctx context.Context, sel ast.SelectionSet, v *iam.AccessGrantConnection) graphql.Marshaler {
 	if v == nil {
 		if !graphql.HasFieldError(ctx, graphql.GetFieldContext(ctx)) {
 			graphql.AddErrorf(ctx, "the requested element is null which the schema does not allow")
@@ -2656,6 +3186,77 @@ func (ec *executionContext) marshalNAccessGrantEdge2ᚕgithubᚗcomᚋnaisᚋapi
 	}
 
 	return ret
+}
+
+func (ec *executionContext) marshalNAccessGrantRecipient2githubᚗcomᚋnaisᚋapiᚋinternalᚋauthᚋiamᚐAccessGrantRecipient(ctx context.Context, sel ast.SelectionSet, v iam.AccessGrantRecipient) graphql.Marshaler {
+	if v == nil {
+		if !graphql.HasFieldError(ctx, graphql.GetFieldContext(ctx)) {
+			graphql.AddErrorf(ctx, "the requested element is null which the schema does not allow")
+		}
+		return graphql.Null
+	}
+	return ec._AccessGrantRecipient(ctx, sel, v)
+}
+
+func (ec *executionContext) unmarshalNAccessGrantScope2githubᚗcomᚋnaisᚋapiᚋinternalᚋauthᚋiamᚐScopeType(ctx context.Context, v any) (iam.ScopeType, error) {
+	var res iam.ScopeType
+	err := res.UnmarshalGQL(v)
+	return res, graphql.ErrorOnPath(ctx, err)
+}
+
+func (ec *executionContext) marshalNAccessGrantScope2githubᚗcomᚋnaisᚋapiᚋinternalᚋauthᚋiamᚐScopeType(ctx context.Context, sel ast.SelectionSet, v iam.ScopeType) graphql.Marshaler {
+	return v
+}
+
+func (ec *executionContext) unmarshalNAccessGrantScope2ᚕgithubᚗcomᚋnaisᚋapiᚋinternalᚋauthᚋiamᚐScopeTypeᚄ(ctx context.Context, v any) ([]iam.ScopeType, error) {
+	var vSlice []any
+	vSlice = graphql.CoerceList(v)
+	var err error
+	res := make([]iam.ScopeType, len(vSlice))
+	for i := range vSlice {
+		ctx := graphql.WithPathContext(ctx, graphql.NewPathWithIndex(i))
+		res[i], err = ec.unmarshalNAccessGrantScope2githubᚗcomᚋnaisᚋapiᚋinternalᚋauthᚋiamᚐScopeType(ctx, vSlice[i])
+		if err != nil {
+			return nil, err
+		}
+	}
+	return res, nil
+}
+
+func (ec *executionContext) marshalNAccessGrantScope2ᚕgithubᚗcomᚋnaisᚋapiᚋinternalᚋauthᚋiamᚐScopeTypeᚄ(ctx context.Context, sel ast.SelectionSet, v []iam.ScopeType) graphql.Marshaler {
+	ret := graphql.MarshalSliceConcurrently(ctx, len(v), 0, false, func(ctx context.Context, i int) graphql.Marshaler {
+		fc := graphql.GetFieldContext(ctx)
+		fc.Result = &v[i]
+		return ec.marshalNAccessGrantScope2githubᚗcomᚋnaisᚋapiᚋinternalᚋauthᚋiamᚐScopeType(ctx, sel, v[i])
+	})
+
+	for _, e := range ret {
+		if e == graphql.Null {
+			return graphql.Null
+		}
+	}
+
+	return ret
+}
+
+func (ec *executionContext) unmarshalNAccessGrantSelectionInput2ᚕᚖgithubᚗcomᚋnaisᚋapiᚋinternalᚋauthᚋiamᚐAccessGrantSelectionInputᚄ(ctx context.Context, v any) ([]*iam.AccessGrantSelectionInput, error) {
+	var vSlice []any
+	vSlice = graphql.CoerceList(v)
+	var err error
+	res := make([]*iam.AccessGrantSelectionInput, len(vSlice))
+	for i := range vSlice {
+		ctx := graphql.WithPathContext(ctx, graphql.NewPathWithIndex(i))
+		res[i], err = ec.unmarshalNAccessGrantSelectionInput2ᚖgithubᚗcomᚋnaisᚋapiᚋinternalᚋauthᚋiamᚐAccessGrantSelectionInput(ctx, vSlice[i])
+		if err != nil {
+			return nil, err
+		}
+	}
+	return res, nil
+}
+
+func (ec *executionContext) unmarshalNAccessGrantSelectionInput2ᚖgithubᚗcomᚋnaisᚋapiᚋinternalᚋauthᚋiamᚐAccessGrantSelectionInput(ctx context.Context, v any) (*iam.AccessGrantSelectionInput, error) {
+	res, err := ec.unmarshalInputAccessGrantSelectionInput(ctx, v)
+	return &res, graphql.ErrorOnPath(ctx, err)
 }
 
 func (ec *executionContext) marshalNAccessPermission2ᚕᚖgithubᚗcomᚋnaisᚋapiᚋinternalᚋauthᚋiamᚐAccessPermissionᚄ(ctx context.Context, sel ast.SelectionSet, v []*iam.AccessPermission) graphql.Marshaler {
@@ -2816,61 +3417,23 @@ func (ec *executionContext) marshalNDeleteAccessRolePayload2ᚖgithubᚗcomᚋna
 	return ec._DeleteAccessRolePayload(ctx, sel, v)
 }
 
-func (ec *executionContext) unmarshalNGrantAccessRoleInput2githubᚗcomᚋnaisᚋapiᚋinternalᚋauthᚋiamᚐGrantAccessRoleInput(ctx context.Context, v any) (iam.GrantAccessRoleInput, error) {
-	res, err := ec.unmarshalInputGrantAccessRoleInput(ctx, v)
+func (ec *executionContext) unmarshalNSetAccessGrantsInput2githubᚗcomᚋnaisᚋapiᚋinternalᚋauthᚋiamᚐSetAccessGrantsInput(ctx context.Context, v any) (iam.SetAccessGrantsInput, error) {
+	res, err := ec.unmarshalInputSetAccessGrantsInput(ctx, v)
 	return res, graphql.ErrorOnPath(ctx, err)
 }
 
-func (ec *executionContext) marshalNGrantAccessRolePayload2githubᚗcomᚋnaisᚋapiᚋinternalᚋauthᚋiamᚐGrantAccessRolePayload(ctx context.Context, sel ast.SelectionSet, v iam.GrantAccessRolePayload) graphql.Marshaler {
-	return ec._GrantAccessRolePayload(ctx, sel, &v)
+func (ec *executionContext) marshalNSetAccessGrantsPayload2githubᚗcomᚋnaisᚋapiᚋinternalᚋauthᚋiamᚐSetAccessGrantsPayload(ctx context.Context, sel ast.SelectionSet, v iam.SetAccessGrantsPayload) graphql.Marshaler {
+	return ec._SetAccessGrantsPayload(ctx, sel, &v)
 }
 
-func (ec *executionContext) marshalNGrantAccessRolePayload2ᚖgithubᚗcomᚋnaisᚋapiᚋinternalᚋauthᚋiamᚐGrantAccessRolePayload(ctx context.Context, sel ast.SelectionSet, v *iam.GrantAccessRolePayload) graphql.Marshaler {
+func (ec *executionContext) marshalNSetAccessGrantsPayload2ᚖgithubᚗcomᚋnaisᚋapiᚋinternalᚋauthᚋiamᚐSetAccessGrantsPayload(ctx context.Context, sel ast.SelectionSet, v *iam.SetAccessGrantsPayload) graphql.Marshaler {
 	if v == nil {
 		if !graphql.HasFieldError(ctx, graphql.GetFieldContext(ctx)) {
 			graphql.AddErrorf(ctx, "the requested element is null which the schema does not allow")
 		}
 		return graphql.Null
 	}
-	return ec._GrantAccessRolePayload(ctx, sel, v)
-}
-
-func (ec *executionContext) unmarshalNRenewAccessGrantInput2githubᚗcomᚋnaisᚋapiᚋinternalᚋauthᚋiamᚐRenewAccessGrantInput(ctx context.Context, v any) (iam.RenewAccessGrantInput, error) {
-	res, err := ec.unmarshalInputRenewAccessGrantInput(ctx, v)
-	return res, graphql.ErrorOnPath(ctx, err)
-}
-
-func (ec *executionContext) marshalNRenewAccessGrantPayload2githubᚗcomᚋnaisᚋapiᚋinternalᚋauthᚋiamᚐRenewAccessGrantPayload(ctx context.Context, sel ast.SelectionSet, v iam.RenewAccessGrantPayload) graphql.Marshaler {
-	return ec._RenewAccessGrantPayload(ctx, sel, &v)
-}
-
-func (ec *executionContext) marshalNRenewAccessGrantPayload2ᚖgithubᚗcomᚋnaisᚋapiᚋinternalᚋauthᚋiamᚐRenewAccessGrantPayload(ctx context.Context, sel ast.SelectionSet, v *iam.RenewAccessGrantPayload) graphql.Marshaler {
-	if v == nil {
-		if !graphql.HasFieldError(ctx, graphql.GetFieldContext(ctx)) {
-			graphql.AddErrorf(ctx, "the requested element is null which the schema does not allow")
-		}
-		return graphql.Null
-	}
-	return ec._RenewAccessGrantPayload(ctx, sel, v)
-}
-
-func (ec *executionContext) unmarshalNRevokeAccessGrantInput2githubᚗcomᚋnaisᚋapiᚋinternalᚋauthᚋiamᚐRevokeAccessGrantInput(ctx context.Context, v any) (iam.RevokeAccessGrantInput, error) {
-	res, err := ec.unmarshalInputRevokeAccessGrantInput(ctx, v)
-	return res, graphql.ErrorOnPath(ctx, err)
-}
-
-func (ec *executionContext) marshalNRevokeAccessGrantPayload2githubᚗcomᚋnaisᚋapiᚋinternalᚋauthᚋiamᚐRevokeAccessGrantPayload(ctx context.Context, sel ast.SelectionSet, v iam.RevokeAccessGrantPayload) graphql.Marshaler {
-	return ec._RevokeAccessGrantPayload(ctx, sel, &v)
-}
-
-func (ec *executionContext) marshalNRevokeAccessGrantPayload2ᚖgithubᚗcomᚋnaisᚋapiᚋinternalᚋauthᚋiamᚐRevokeAccessGrantPayload(ctx context.Context, sel ast.SelectionSet, v *iam.RevokeAccessGrantPayload) graphql.Marshaler {
-	if v == nil {
-		if !graphql.HasFieldError(ctx, graphql.GetFieldContext(ctx)) {
-			graphql.AddErrorf(ctx, "the requested element is null which the schema does not allow")
-		}
-		return graphql.Null
-	}
-	return ec._RevokeAccessGrantPayload(ctx, sel, v)
+	return ec._SetAccessGrantsPayload(ctx, sel, v)
 }
 
 func (ec *executionContext) unmarshalNUpdateAccessRoleInput2githubᚗcomᚋnaisᚋapiᚋinternalᚋauthᚋiamᚐUpdateAccessRoleInput(ctx context.Context, v any) (iam.UpdateAccessRoleInput, error) {
@@ -2948,6 +3511,22 @@ func (ec *executionContext) marshalNViewerAccessStatus2ᚖgithubᚗcomᚋnaisᚋ
 	return ec._ViewerAccessStatus(ctx, sel, v)
 }
 
+func (ec *executionContext) unmarshalOAccessAvailability2ᚖgithubᚗcomᚋnaisᚋapiᚋinternalᚋauthᚋiamᚐAccessAvailability(ctx context.Context, v any) (*iam.AccessAvailability, error) {
+	if v == nil {
+		return nil, nil
+	}
+	var res = new(iam.AccessAvailability)
+	err := res.UnmarshalGQL(v)
+	return res, graphql.ErrorOnPath(ctx, err)
+}
+
+func (ec *executionContext) marshalOAccessAvailability2ᚖgithubᚗcomᚋnaisᚋapiᚋinternalᚋauthᚋiamᚐAccessAvailability(ctx context.Context, sel ast.SelectionSet, v *iam.AccessAvailability) graphql.Marshaler {
+	if v == nil {
+		return graphql.Null
+	}
+	return v
+}
+
 func (ec *executionContext) unmarshalOAccessGrantFilter2ᚖgithubᚗcomᚋnaisᚋapiᚋinternalᚋauthᚋiamᚐAccessGrantFilter(ctx context.Context, v any) (*iam.AccessGrantFilter, error) {
 	if v == nil {
 		return nil, nil
@@ -2956,11 +3535,43 @@ func (ec *executionContext) unmarshalOAccessGrantFilter2ᚖgithubᚗcomᚋnais�
 	return &res, graphql.ErrorOnPath(ctx, err)
 }
 
+func (ec *executionContext) unmarshalOAccessGrantScope2ᚖgithubᚗcomᚋnaisᚋapiᚋinternalᚋauthᚋiamᚐScopeType(ctx context.Context, v any) (*iam.ScopeType, error) {
+	if v == nil {
+		return nil, nil
+	}
+	var res = new(iam.ScopeType)
+	err := res.UnmarshalGQL(v)
+	return res, graphql.ErrorOnPath(ctx, err)
+}
+
+func (ec *executionContext) marshalOAccessGrantScope2ᚖgithubᚗcomᚋnaisᚋapiᚋinternalᚋauthᚋiamᚐScopeType(ctx context.Context, sel ast.SelectionSet, v *iam.ScopeType) graphql.Marshaler {
+	if v == nil {
+		return graphql.Null
+	}
+	return v
+}
+
 func (ec *executionContext) unmarshalOAccessRoleFilter2ᚖgithubᚗcomᚋnaisᚋapiᚋinternalᚋauthᚋiamᚐAccessRoleFilter(ctx context.Context, v any) (*iam.AccessRoleFilter, error) {
 	if v == nil {
 		return nil, nil
 	}
 	res, err := ec.unmarshalInputAccessRoleFilter(ctx, v)
+	return &res, graphql.ErrorOnPath(ctx, err)
+}
+
+func (ec *executionContext) unmarshalOServiceAccountAccessGrantsFilter2ᚖgithubᚗcomᚋnaisᚋapiᚋinternalᚋauthᚋiamᚐServiceAccountAccessGrantsFilter(ctx context.Context, v any) (*iam.ServiceAccountAccessGrantsFilter, error) {
+	if v == nil {
+		return nil, nil
+	}
+	res, err := ec.unmarshalInputServiceAccountAccessGrantsFilter(ctx, v)
+	return &res, graphql.ErrorOnPath(ctx, err)
+}
+
+func (ec *executionContext) unmarshalOUserAccessGrantsFilter2ᚖgithubᚗcomᚋnaisᚋapiᚋinternalᚋauthᚋiamᚐUserAccessGrantsFilter(ctx context.Context, v any) (*iam.UserAccessGrantsFilter, error) {
+	if v == nil {
+		return nil, nil
+	}
+	res, err := ec.unmarshalInputUserAccessGrantsFilter(ctx, v)
 	return &res, graphql.ErrorOnPath(ctx, err)
 }
 

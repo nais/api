@@ -80,9 +80,7 @@ type MutationResolver interface {
 	CreateAccessRole(ctx context.Context, input iam.CreateAccessRoleInput) (*iam.CreateAccessRolePayload, error)
 	UpdateAccessRole(ctx context.Context, input iam.UpdateAccessRoleInput) (*iam.UpdateAccessRolePayload, error)
 	DeleteAccessRole(ctx context.Context, input iam.DeleteAccessRoleInput) (*iam.DeleteAccessRolePayload, error)
-	GrantAccessRole(ctx context.Context, input iam.GrantAccessRoleInput) (*iam.GrantAccessRolePayload, error)
-	RenewAccessGrant(ctx context.Context, input iam.RenewAccessGrantInput) (*iam.RenewAccessGrantPayload, error)
-	RevokeAccessGrant(ctx context.Context, input iam.RevokeAccessGrantInput) (*iam.RevokeAccessGrantPayload, error)
+	SetAccessGrants(ctx context.Context, input iam.SetAccessGrantsInput) (*iam.SetAccessGrantsPayload, error)
 	DeleteJob(ctx context.Context, input job.DeleteJobInput) (*job.DeleteJobPayload, error)
 	DeleteJobRun(ctx context.Context, input job.DeleteJobRunInput) (*job.DeleteJobRunPayload, error)
 	TriggerJob(ctx context.Context, input job.TriggerJobInput) (*job.TriggerJobPayload, error)
@@ -162,7 +160,7 @@ type QueryResolver interface {
 	ViewerAccess(ctx context.Context, checks []*iam.ViewerAccessCheckInput) ([]*iam.ViewerAccessStatus, error)
 	AccessPermissions(ctx context.Context, first *int, after *pagination.Cursor, last *int, before *pagination.Cursor) (*pagination.Connection[*iam.AccessPermission], error)
 	AccessRoles(ctx context.Context, filter *iam.AccessRoleFilter, first *int, after *pagination.Cursor, last *int, before *pagination.Cursor) (*pagination.Connection[*iam.AccessRole], error)
-	AccessGrants(ctx context.Context, filter *iam.AccessGrantFilter, first *int, after *pagination.Cursor, last *int, before *pagination.Cursor) (*pagination.Connection[*iam.AccessGrant], error)
+	AccessGrants(ctx context.Context, filter *iam.AccessGrantFilter, first *int, after *pagination.Cursor, last *int, before *pagination.Cursor) (*iam.AccessGrantConnection, error)
 	Issues(ctx context.Context, first *int, after *pagination.Cursor, last *int, before *pagination.Cursor, orderBy *issue.IssueOrder, filter *issue.TenantIssueFilter) (*issue.IssueConnection, error)
 	CurrentUnitPrices(ctx context.Context) (*price.CurrentUnitPrices, error)
 	Reconcilers(ctx context.Context, first *int, after *pagination.Cursor, last *int, before *pagination.Cursor) (*pagination.Connection[*reconciler.Reconciler], error)
@@ -836,20 +834,6 @@ func (ec *executionContext) field_Mutation_enableReconciler_args(ctx context.Con
 	return args, nil
 }
 
-func (ec *executionContext) field_Mutation_grantAccessRole_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
-	var err error
-	args := map[string]any{}
-	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "input",
-		func(ctx context.Context, v any) (iam.GrantAccessRoleInput, error) {
-			return ec.unmarshalNGrantAccessRoleInput2githubᚗcomᚋnaisᚋapiᚋinternalᚋauthᚋiamᚐGrantAccessRoleInput(ctx, v)
-		})
-	if err != nil {
-		return nil, err
-	}
-	args["input"] = arg0
-	return args, nil
-}
-
 func (ec *executionContext) field_Mutation_removeConfigValue_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
 	var err error
 	args := map[string]any{}
@@ -920,20 +904,6 @@ func (ec *executionContext) field_Mutation_removeWorkloadFromServiceAccount_args
 	return args, nil
 }
 
-func (ec *executionContext) field_Mutation_renewAccessGrant_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
-	var err error
-	args := map[string]any{}
-	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "input",
-		func(ctx context.Context, v any) (iam.RenewAccessGrantInput, error) {
-			return ec.unmarshalNRenewAccessGrantInput2githubᚗcomᚋnaisᚋapiᚋinternalᚋauthᚋiamᚐRenewAccessGrantInput(ctx, v)
-		})
-	if err != nil {
-		return nil, err
-	}
-	args["input"] = arg0
-	return args, nil
-}
-
 func (ec *executionContext) field_Mutation_requestTeamDeletion_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
 	var err error
 	args := map[string]any{}
@@ -962,20 +932,6 @@ func (ec *executionContext) field_Mutation_restartApplication_args(ctx context.C
 	return args, nil
 }
 
-func (ec *executionContext) field_Mutation_revokeAccessGrant_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
-	var err error
-	args := map[string]any{}
-	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "input",
-		func(ctx context.Context, v any) (iam.RevokeAccessGrantInput, error) {
-			return ec.unmarshalNRevokeAccessGrantInput2githubᚗcomᚋnaisᚋapiᚋinternalᚋauthᚋiamᚐRevokeAccessGrantInput(ctx, v)
-		})
-	if err != nil {
-		return nil, err
-	}
-	args["input"] = arg0
-	return args, nil
-}
-
 func (ec *executionContext) field_Mutation_revokeRoleFromServiceAccount_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
 	var err error
 	args := map[string]any{}
@@ -996,6 +952,20 @@ func (ec *executionContext) field_Mutation_revokeTeamAccessToUnleash_args(ctx co
 	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "input",
 		func(ctx context.Context, v any) (unleash.RevokeTeamAccessToUnleashInput, error) {
 			return ec.unmarshalNRevokeTeamAccessToUnleashInput2githubᚗcomᚋnaisᚋapiᚋinternalᚋunleashᚐRevokeTeamAccessToUnleashInput(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["input"] = arg0
+	return args, nil
+}
+
+func (ec *executionContext) field_Mutation_setAccessGrants_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "input",
+		func(ctx context.Context, v any) (iam.SetAccessGrantsInput, error) {
+			return ec.unmarshalNSetAccessGrantsInput2githubᚗcomᚋnaisᚋapiᚋinternalᚋauthᚋiamᚐSetAccessGrantsInput(ctx, v)
 		})
 	if err != nil {
 		return nil, err
@@ -2846,34 +2816,34 @@ func (ec *executionContext) fieldContext_Mutation_deleteAccessRole(ctx context.C
 	return fc, nil
 }
 
-func (ec *executionContext) _Mutation_grantAccessRole(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+func (ec *executionContext) _Mutation_setAccessGrants(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
 		ec.OperationContext,
 		field,
 		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return ec.fieldContext_Mutation_grantAccessRole(ctx, field)
+			return ec.fieldContext_Mutation_setAccessGrants(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
 			fc := graphql.GetFieldContext(ctx)
-			return ec.Resolvers.Mutation().GrantAccessRole(ctx, fc.Args["input"].(iam.GrantAccessRoleInput))
+			return ec.Resolvers.Mutation().SetAccessGrants(ctx, fc.Args["input"].(iam.SetAccessGrantsInput))
 		},
 		nil,
-		func(ctx context.Context, selections ast.SelectionSet, v *iam.GrantAccessRolePayload) graphql.Marshaler {
-			return ec.marshalNGrantAccessRolePayload2ᚖgithubᚗcomᚋnaisᚋapiᚋinternalᚋauthᚋiamᚐGrantAccessRolePayload(ctx, selections, v)
+		func(ctx context.Context, selections ast.SelectionSet, v *iam.SetAccessGrantsPayload) graphql.Marshaler {
+			return ec.marshalNSetAccessGrantsPayload2ᚖgithubᚗcomᚋnaisᚋapiᚋinternalᚋauthᚋiamᚐSetAccessGrantsPayload(ctx, selections, v)
 		},
 		true,
 		true,
 	)
 }
-func (ec *executionContext) fieldContext_Mutation_grantAccessRole(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+func (ec *executionContext) fieldContext_Mutation_setAccessGrants(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	fc = &graphql.FieldContext{
 		Object:     "Mutation",
 		Field:      field,
 		IsMethod:   true,
 		IsResolver: true,
 		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return ec.childFields_GrantAccessRolePayload(ctx, field)
+			return ec.childFields_SetAccessGrantsPayload(ctx, field)
 		},
 	}
 	defer func() {
@@ -2883,95 +2853,7 @@ func (ec *executionContext) fieldContext_Mutation_grantAccessRole(ctx context.Co
 		}
 	}()
 	ctx = graphql.WithFieldContext(ctx, fc)
-	if fc.Args, err = ec.field_Mutation_grantAccessRole_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
-		ec.Error(ctx, err)
-		return fc, err
-	}
-	return fc, nil
-}
-
-func (ec *executionContext) _Mutation_renewAccessGrant(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
-	return graphql.ResolveField(
-		ctx,
-		ec.OperationContext,
-		field,
-		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return ec.fieldContext_Mutation_renewAccessGrant(ctx, field)
-		},
-		func(ctx context.Context) (any, error) {
-			fc := graphql.GetFieldContext(ctx)
-			return ec.Resolvers.Mutation().RenewAccessGrant(ctx, fc.Args["input"].(iam.RenewAccessGrantInput))
-		},
-		nil,
-		func(ctx context.Context, selections ast.SelectionSet, v *iam.RenewAccessGrantPayload) graphql.Marshaler {
-			return ec.marshalNRenewAccessGrantPayload2ᚖgithubᚗcomᚋnaisᚋapiᚋinternalᚋauthᚋiamᚐRenewAccessGrantPayload(ctx, selections, v)
-		},
-		true,
-		true,
-	)
-}
-func (ec *executionContext) fieldContext_Mutation_renewAccessGrant(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
-	fc = &graphql.FieldContext{
-		Object:     "Mutation",
-		Field:      field,
-		IsMethod:   true,
-		IsResolver: true,
-		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return ec.childFields_RenewAccessGrantPayload(ctx, field)
-		},
-	}
-	defer func() {
-		if r := recover(); r != nil {
-			err = ec.Recover(ctx, r)
-			ec.Error(ctx, err)
-		}
-	}()
-	ctx = graphql.WithFieldContext(ctx, fc)
-	if fc.Args, err = ec.field_Mutation_renewAccessGrant_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
-		ec.Error(ctx, err)
-		return fc, err
-	}
-	return fc, nil
-}
-
-func (ec *executionContext) _Mutation_revokeAccessGrant(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
-	return graphql.ResolveField(
-		ctx,
-		ec.OperationContext,
-		field,
-		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return ec.fieldContext_Mutation_revokeAccessGrant(ctx, field)
-		},
-		func(ctx context.Context) (any, error) {
-			fc := graphql.GetFieldContext(ctx)
-			return ec.Resolvers.Mutation().RevokeAccessGrant(ctx, fc.Args["input"].(iam.RevokeAccessGrantInput))
-		},
-		nil,
-		func(ctx context.Context, selections ast.SelectionSet, v *iam.RevokeAccessGrantPayload) graphql.Marshaler {
-			return ec.marshalNRevokeAccessGrantPayload2ᚖgithubᚗcomᚋnaisᚋapiᚋinternalᚋauthᚋiamᚐRevokeAccessGrantPayload(ctx, selections, v)
-		},
-		true,
-		true,
-	)
-}
-func (ec *executionContext) fieldContext_Mutation_revokeAccessGrant(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
-	fc = &graphql.FieldContext{
-		Object:     "Mutation",
-		Field:      field,
-		IsMethod:   true,
-		IsResolver: true,
-		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return ec.childFields_RevokeAccessGrantPayload(ctx, field)
-		},
-	}
-	defer func() {
-		if r := recover(); r != nil {
-			err = ec.Recover(ctx, r)
-			ec.Error(ctx, err)
-		}
-	}()
-	ctx = graphql.WithFieldContext(ctx, fc)
-	if fc.Args, err = ec.field_Mutation_revokeAccessGrant_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+	if fc.Args, err = ec.field_Mutation_setAccessGrants_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
 		ec.Error(ctx, err)
 		return fc, err
 	}
@@ -6528,8 +6410,8 @@ func (ec *executionContext) _Query_accessGrants(ctx context.Context, field graph
 			return ec.Resolvers.Query().AccessGrants(ctx, fc.Args["filter"].(*iam.AccessGrantFilter), fc.Args["first"].(*int), fc.Args["after"].(*pagination.Cursor), fc.Args["last"].(*int), fc.Args["before"].(*pagination.Cursor))
 		},
 		nil,
-		func(ctx context.Context, selections ast.SelectionSet, v *pagination.Connection[*iam.AccessGrant]) graphql.Marshaler {
-			return ec.marshalNAccessGrantConnection2ᚖgithubᚗcomᚋnaisᚋapiᚋinternalᚋgraphᚋpaginationᚐConnection(ctx, selections, v)
+		func(ctx context.Context, selections ast.SelectionSet, v *iam.AccessGrantConnection) graphql.Marshaler {
+			return ec.marshalNAccessGrantConnection2ᚖgithubᚗcomᚋnaisᚋapiᚋinternalᚋauthᚋiamᚐAccessGrantConnection(ctx, selections, v)
 		},
 		true,
 		true,
@@ -8380,6 +8262,13 @@ func (ec *executionContext) _Node(ctx context.Context, sel ast.SelectionSet, obj
 			return graphql.Null
 		}
 		return ec._ApplicationCreatedActivityLogEntry(ctx, sel, obj)
+	case iam.AccessGrantActivityLogEntry:
+		return ec._AccessGrantActivityLogEntry(ctx, sel, &obj)
+	case *iam.AccessGrantActivityLogEntry:
+		if obj == nil {
+			return graphql.Null
+		}
+		return ec._AccessGrantActivityLogEntry(ctx, sel, obj)
 	case event.WorkloadEvent:
 		if obj == nil {
 			return graphql.Null
@@ -8769,23 +8658,9 @@ func (ec *executionContext) _Mutation(ctx context.Context, sel ast.SelectionSet)
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
-		case "grantAccessRole":
+		case "setAccessGrants":
 			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
-				return ec._Mutation_grantAccessRole(ctx, field)
-			})
-			if out.Values[i] == graphql.Null {
-				out.Invalids++
-			}
-		case "renewAccessGrant":
-			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
-				return ec._Mutation_renewAccessGrant(ctx, field)
-			})
-			if out.Values[i] == graphql.Null {
-				out.Invalids++
-			}
-		case "revokeAccessGrant":
-			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
-				return ec._Mutation_revokeAccessGrant(ctx, field)
+				return ec._Mutation_setAccessGrants(ctx, field)
 			})
 			if out.Values[i] == graphql.Null {
 				out.Invalids++

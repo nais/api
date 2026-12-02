@@ -7,6 +7,16 @@ WHERE
 	id = @id
 ;
 
+-- name: LockCustomRole :one
+SELECT
+	*
+FROM
+	iam_custom_roles
+WHERE
+	id = @id
+FOR UPDATE
+;
+
 -- name: GetTenantCustomRoleByName :one
 SELECT
 	*
@@ -197,13 +207,15 @@ RETURNING
 	*
 ;
 
--- name: RenewBinding :one
+-- name: UpdateEditableBinding :one
 UPDATE iam_bindings
 SET
 	granted_permissions = @granted_permissions,
 	condition_cel = sqlc.narg('condition_cel'),
 	expires_at = sqlc.narg('expires_at'),
 	sync_external = @sync_external,
+	source = 'MANUAL',
+	source_key = '',
 	issued_by_kind = @issued_by_kind,
 	issued_by_identity = @issued_by_identity,
 	issued_by_user_id = sqlc.narg('issued_by_user_id'),
@@ -254,6 +266,44 @@ WITH
 			AND scope_type = @scope_type
 			AND COALESCE(scope_team_slug::TEXT, '') = COALESCE((sqlc.narg('scope_team_slug')::slug)::TEXT, '')
 			AND NOT (user_id = ANY (@keep_user_ids::UUID[]))
+		RETURNING
+			*
+	)
+SELECT
+	*
+FROM
+	revoked
+ORDER BY
+	id ASC
+;
+
+-- name: DeleteLegacyUserTeamRole :exec
+DELETE FROM user_roles
+WHERE
+	user_id = @user_id
+	AND target_team_slug = @team_slug::slug
+	AND role_name = @role_name
+;
+
+-- name: RevokeLegacyTeamMemberGrants :many
+WITH
+	revoked AS (
+		UPDATE iam_bindings
+		SET
+			revoked_at = @revoked_at,
+			revoked_by_kind = @revoked_by_kind,
+			revoked_by_identity = @revoked_by_identity,
+			revoke_reason = @revoke_reason::TEXT,
+			revision = revision + 1
+		WHERE
+			revoked_at IS NULL
+			AND source = 'MIGRATION_BACKFILL'
+			AND source_key = 'legacy_user_roles'
+			AND principal_kind = 'USER'
+			AND scope_type = 'TEAM'
+			AND scope_team_slug = @team_slug::slug
+			AND user_id = @user_id::UUID
+			AND role_id IS DISTINCT FROM sqlc.narg('keep_role_id')::UUID
 		RETURNING
 			*
 	)
@@ -458,6 +508,14 @@ WHERE
 	scope_type = @scope_type
 	AND COALESCE(scope_team_slug::TEXT, '') = COALESCE((sqlc.narg('scope_team_slug')::slug)::TEXT, '')
 	AND (
+		sqlc.narg('user_id')::UUID IS NULL
+		OR user_id = sqlc.narg('user_id')
+	)
+	AND (
+		sqlc.narg('service_account_id')::UUID IS NULL
+		OR service_account_id = sqlc.narg('service_account_id')
+	)
+	AND (
 		@include_historical::BOOLEAN
 		OR (
 			revoked_at IS NULL
@@ -470,6 +528,11 @@ WHERE
 ORDER BY
 	created_at DESC,
 	id ASC
+;
+
+-- name: LockRecipientGrants :exec
+SELECT
+	PG_ADVISORY_XACT_LOCK(HASHTEXTEXTENDED (@lock_key::TEXT, 0))
 ;
 
 -- name: InsertAuditEntry :one

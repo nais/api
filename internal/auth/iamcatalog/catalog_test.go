@@ -12,7 +12,10 @@ import (
 	"github.com/nais/api/internal/auth/iam"
 	"github.com/nais/api/internal/auth/iamcatalog"
 	"github.com/nais/api/internal/graph/ident"
+	"github.com/nais/api/internal/persistence/opensearch"
 	"github.com/nais/api/internal/persistence/postgres"
+	"github.com/nais/api/internal/persistence/valkey"
+	"github.com/nais/api/internal/vulnerability"
 	"github.com/nais/api/internal/workload/secret"
 	"github.com/nais/api/pkg/apiclient/protoapi"
 	"github.com/vektah/gqlparser/v2"
@@ -138,6 +141,28 @@ func TestPermissionCatalogIntegrity(t *testing.T) {
 		if len(role.Permissions) == 0 {
 			t.Errorf("predefined role %q (%s) has no permissions", role.Name, role.ID)
 		}
+	}
+}
+
+func TestResourceRolePermissions(t *testing.T) {
+	for _, tt := range []struct {
+		name        string
+		permissions []iam.Permission
+	}{
+		{"Valkey editor", []iam.Permission{valkey.PermissionCreate, valkey.PermissionUpdate, valkey.PermissionDelete}},
+		{"OpenSearch editor", []iam.Permission{opensearch.PermissionCreate, opensearch.PermissionUpdate, opensearch.PermissionDelete}},
+		{"Vulnerability manager", []iam.Permission{vulnerability.PermissionUpdate}},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			role, ok := iam.LookupPredefinedRoleByName(tt.name)
+			if !ok {
+				t.Fatal("role missing from the built-in catalog")
+			}
+			slices.Sort(tt.permissions)
+			if diff := cmp.Diff(tt.permissions, role.Permissions); diff != "" {
+				t.Errorf("role permissions (-want +got):\n%s", diff)
+			}
+		})
 	}
 }
 

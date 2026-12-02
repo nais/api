@@ -48,16 +48,56 @@ extend type Query {
 extend type Mutation {
 	"Create a custom access role without granting it to anyone."
 	createAccessRole(input: CreateAccessRoleInput!): CreateAccessRolePayload!
-	"Update a custom access role. New permissions must be approved separately on existing grants."
+	"Update a custom access role. Changes to permissions take effect on all active grants of that role."
 	updateAccessRole(input: UpdateAccessRoleInput!): UpdateAccessRolePayload!
 	"Delete a custom access role that does not have active grants."
 	deleteAccessRole(input: DeleteAccessRoleInput!): DeleteAccessRolePayload!
-	"Grant an access role with an optional condition and expiry."
-	grantAccessRole(input: GrantAccessRoleInput!): GrantAccessRolePayload!
-	"Reapprove a manually issued grant and replace its condition and expiry."
-	renewAccessGrant(input: RenewAccessGrantInput!): RenewAccessGrantPayload!
-	"Revoke a manually issued grant without deleting its history."
-	revokeAccessGrant(input: RevokeAccessGrantInput!): RevokeAccessGrantPayload!
+	"Replace the active editable grants issued to one recipient at a single scope."
+	setAccessGrants(input: SetAccessGrantsInput!): SetAccessGrantsPayload!
+}
+
+extend type User {
+	"Active grants issued directly to this user at the selected scope."
+	accessGrants(
+		"Select the scope to list."
+		filter: UserAccessGrantsFilter
+		"Return the first grants in the list."
+		first: Int
+		"Continue after this cursor."
+		after: Cursor
+		"Return the last grants in the list."
+		last: Int
+		"Return grants before this cursor."
+		before: Cursor
+	): AccessGrantConnection!
+}
+
+extend type ServiceAccount {
+	"Active grants issued directly to this service account at the selected scope."
+	accessGrants(
+		"Select the scope to list."
+		filter: ServiceAccountAccessGrantsFilter
+		"Return the first grants in the list."
+		first: Int
+		"Continue after this cursor."
+		after: Cursor
+		"Return the last grants in the list."
+		last: Int
+		"Return grants before this cursor."
+		before: Cursor
+	): AccessGrantConnection!
+}
+
+"Selects a user's grant scope."
+input UserAccessGrantsFilter {
+	"The team whose grants to list. Omit to list grants issued at tenant level."
+	teamSlug: Slug
+}
+
+"Selects a service account's grant scope."
+input ServiceAccountAccessGrantsFilter {
+	"The team whose grants to list. Omit to list grants issued at tenant level."
+	teamSlug: Slug
 }
 
 """
@@ -95,9 +135,16 @@ input ViewerAccessCheckInput {
 	proposedLabels: [ResourceLabelInput!]
 
 	"""
-	Require a grant issued directly on the target team, as required for resource apply. Tenant-wide grants do not count.
+	Require a grant issued directly to the target team. Grants for all teams do not count.
 	"""
 	requireDirectTeamGrant: Boolean! = false
+
+	"""
+	Check whether to offer a creation form, not whether creation is authorized.
+	Requires a team slug and a supported permission, currently `valkeys.create`.
+	Omit the target ID, environment, name, and proposed labels.
+	"""
+	checkAvailability: Boolean! = false
 }
 
 """
@@ -124,6 +171,21 @@ type ViewerAccessStatus {
 	Whether legacy authorization is still active. When true, this result previews the new policy and does not reflect legacy access.
 	"""
 	preview: Boolean!
+
+	"""
+	Whether to offer the creation form. Null for exact checks. When present, `allowed` is false and `decision` is `UNRESOLVED_ATTRIBUTES`.
+	"""
+	availability: AccessAvailability
+}
+
+"Whether a caller could create a resource in any eligible environment for the team."
+enum AccessAvailability {
+	"At least one eligible environment permits creation without needing more inputs to assess availability."
+	AVAILABLE
+	"No eligible environment permits creation."
+	UNAVAILABLE
+	"Creation may be permissible, but more inputs are needed to decide."
+	NEEDS_INPUT
 }
 
 """
@@ -156,9 +218,9 @@ type AccessPermission implements Node {
 	description: String!
 	"The kind of resource the permission applies to."
 	targetKind: String!
-	"Whether a grant can provide this permission at tenant scope."
+	"Whether this permission applies to tenant-level targets."
 	tenantScope: Boolean!
-	"Whether a grant can provide this permission at team scope."
+	"Whether this permission applies to team-level targets, including through a tenant-level grant."
 	teamScope: Boolean!
 	"Whether this permission can be included in a custom role."
 	customRoleAllowed: Boolean!
@@ -182,7 +244,7 @@ type AccessPermissionEdge {
 	cursor: Cursor!
 }
 
-"A named set of permissions that can be granted at tenant or team scope."
+"A named set of permissions that can be assigned through an access grant."
 type AccessRole implements Node {
 	"The global identifier of the role."
 	id: ID!
@@ -196,12 +258,30 @@ type AccessRole implements Node {
 	ownerTeamSlug: Slug
 	"The permissions currently in the role."
 	permissions: [String!]!
+	"The group the role is shown under."
+	category: String!
+	"The scopes at which new grants of this role can be issued."
+	grantScopes: [AccessGrantScope!]!
+	"Whether this role can be granted manually."
+	manualGrantAllowed: Boolean!
+}
+
+"The scope at which an access grant is issued."
+enum AccessGrantScope {
+	"A grant at tenant level. Team permissions in the grant apply to every team."
+	TENANT
+	"A grant for a single team."
+	TEAM
 }
 
 "Selects which access roles to list."
 input AccessRoleFilter {
-	"List roles available to this team. Omit to list tenant roles."
+	"Include this team's custom roles. Omit to list only built-in and tenant-defined roles."
 	teamSlug: Slug
+	"Only list roles that can be granted at this scope."
+	grantScope: AccessGrantScope
+	"Only list roles that can be granted manually."
+	manualOnly: Boolean
 }
 
 "A page of access roles."
@@ -232,8 +312,10 @@ type AccessGrant implements Node {
 	recipientID: ID
 	"The repository name if the grant was issued to a repository."
 	repositoryName: String
-	"The team the grant applies to. Null for tenant-wide grants."
+	"The team the grant applies to. Only set for single-team grants."
 	teamSlug: Slug
+	"The scope at which the grant was issued."
+	scope: AccessGrantScope!
 	"The condition that restricts the grant, if set."
 	condition: String
 	"The instant at which the grant ceases to authorize actions, if set."
@@ -242,20 +324,18 @@ type AccessGrant implements Node {
 	revokedAt: Time
 	"The instant at which the grant was created."
 	createdAt: Time!
-	"The identity that last issued or renewed the grant."
-	issuedByIdentity: String!
 	"The reason given when the grant was revoked."
 	revokeReason: String
-	"Whether this grant is managed by another source rather than by access administrators."
+	"Whether this grant is controlled by its source and cannot be changed through access management."
 	managed: Boolean!
-	"The permissions approved at issuance or renewal. A permission must also still be in the role."
-	grantedPermissions: [String!]!
 }
 
 "Selects which access grants to list."
 input AccessGrantFilter {
-	"List grants issued to this team. Omit to list tenant-wide grants."
+	"List grants issued to this team. Only accepted at TEAM scope."
 	teamSlug: Slug
+	"The scope to list. Defaults to TEAM with a team slug, or TENANT otherwise."
+	scope: AccessGrantScope
 	"Include revoked and expired grants. Defaults to false."
 	includeHistorical: Boolean
 }
@@ -268,6 +348,8 @@ type AccessGrantConnection {
 	edges: [AccessGrantEdge!]!
 	"Pagination information."
 	pageInfo: PageInfo!
+	"The revision to send when saving grants for this recipient and scope. Null on lists for multiple recipients."
+	revision: String
 }
 
 "An access grant and its cursor."
@@ -326,52 +408,92 @@ type DeleteAccessRolePayload {
 	deletedID: ID!
 }
 
-"Values for granting an access role."
-input GrantAccessRoleInput {
-	"The access role to grant."
-	roleID: ID!
-	"The user, service account, or verified repository receiving the role."
+"The desired active editable grants for one recipient at one scope."
+input SetAccessGrantsInput {
+	"The user or service account receiving the grants."
 	recipientID: ID!
-	"The team the grant applies to. Omit for a tenant-wide grant."
+	"The team whose grants to replace. Omit to replace grants issued at tenant level."
 	teamSlug: Slug
+	"The revision from the recipient's grants at this scope. Read all pages before replacing the grants."
+	expectedRevision: String!
+	"The grants to keep, update, or add. Omitted active editable grants are revoked. Managed and inherited grants are unchanged."
+	grants: [AccessGrantSelectionInput!]!
+	"The audit reason, required if any active editable grant is omitted."
+	revokeReason: String
+}
+
+"One grant in a recipient's desired selection."
+input AccessGrantSelectionInput {
+	"The ID of a current editable grant to keep or change. Omit to create a grant."
+	grantID: ID
+	"The access role to grant. To change the role of an existing grant, omit that grant and add a new one."
+	roleID: ID!
 	"An optional condition, for example `resource.environment == \"dev\"`."
 	condition: String
 	"The instant at which the grant ceases to authorize actions, if set."
 	expiresAt: Time
 }
 
-"The issued access grant."
-type GrantAccessRolePayload {
-	"The new grant."
-	grant: AccessGrant!
+"A user or service account that receives access grants."
+union AccessGrantRecipient = User | ServiceAccount
+
+"The recipient and active grants after replacing the editable grants at the selected scope."
+type SetAccessGrantsPayload {
+	"The recipient of the grants."
+	recipient: AccessGrantRecipient!
+	"The recipient's active grants issued at the selected scope, including managed grants."
+	grants(
+		"Return the first grants in the list."
+		first: Int
+		"Continue after this cursor."
+		after: Cursor
+		"Return the last grants in the list."
+		last: Int
+		"Return grants before this cursor."
+		before: Cursor
+	): AccessGrantConnection!
 }
 
-"Values for reapproving an access grant."
-input RenewAccessGrantInput {
-	"The grant to renew."
-	grantID: ID!
-	"The replacement condition. Omit to remove the condition."
-	condition: String
-	"The replacement expiry. Omit for a grant without an expiry."
-	expiresAt: Time
+extend enum ActivityLogEntryResourceType {
+	"A role grant issued to a recipient."
+	ACCESS_GRANT
 }
 
-"The renewed access grant."
-type RenewAccessGrantPayload {
-	"The renewed grant."
-	grant: AccessGrant!
+extend enum ActivityLogActivityType {
+	"An access role was granted."
+	ACCESS_GRANT_ADDED
+	"An access grant was updated."
+	ACCESS_GRANT_UPDATED
+	"An access grant was revoked."
+	ACCESS_GRANT_REVOKED
 }
 
-"Identifies an access grant to revoke."
-input RevokeAccessGrantInput {
-	"The grant to revoke."
-	grantID: ID!
-	"The reason for cancelling access."
-	reason: String!
+"An activity log entry for a change to an access grant."
+type AccessGrantActivityLogEntry implements ActivityLogEntry & Node {
+	"The global identifier of the entry."
+	id: ID!
+	"The identity of the actor who changed the grant."
+	actor: String!
+	"GitHub Actions OIDC claims when the actor was a GitHub repository."
+	gitHubActorClaims: GitHubActorClaims
+	"When the change was recorded."
+	createdAt: Time!
+	"A short description of the change."
+	message: String!
+	"The type of resource that changed."
+	resourceType: ActivityLogEntryResourceType!
+	"The name of the granted role."
+	resourceName: String!
+	"The team where the grant was issued, if any."
+	teamSlug: Slug
+	"The environment associated with the activity, if any."
+	environmentName: String
+	"The recipient of the grant."
+	data: AccessGrantActivityLogEntryData!
 }
 
-"The revoked access grant."
-type RevokeAccessGrantPayload {
-	"The grant after revocation."
-	grant: AccessGrant!
+"The recipient of an access grant change."
+type AccessGrantActivityLogEntryData {
+	"The identity of the user or service account receiving the grant."
+	recipientIdentity: String!
 }

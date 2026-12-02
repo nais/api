@@ -39,6 +39,7 @@ type Querier interface {
 	SlugAvailable(ctx context.Context, argSlug slug.Slug) (bool, error)
 	Update(ctx context.Context, arg UpdateParams) (*Team, error)
 	UpdateExternalReferences(ctx context.Context, arg UpdateExternalReferencesParams) error
+	UpdateMemberRole(ctx context.Context, arg UpdateMemberRoleParams) (int64, error)
 	UpsertEnvironment(ctx context.Context, arg UpsertEnvironmentParams) error
 	UserIsMember(ctx context.Context, arg UserIsMemberParams) (bool, error)
 	UserIsOwner(ctx context.Context, arg UserIsOwnerParams) (bool, error)

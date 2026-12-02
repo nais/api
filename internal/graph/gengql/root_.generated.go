@@ -173,25 +173,42 @@ type DirectiveRoot struct {
 
 type ComplexityRoot struct {
 	AccessGrant struct {
-		Condition          func(childComplexity int) int
-		CreatedAt          func(childComplexity int) int
-		ExpiresAt          func(childComplexity int) int
-		GrantedPermissions func(childComplexity int) int
-		ID                 func(childComplexity int) int
-		IssuedByIdentity   func(childComplexity int) int
-		Managed            func(childComplexity int) int
-		RecipientID        func(childComplexity int) int
-		RepositoryName     func(childComplexity int) int
-		RevokeReason       func(childComplexity int) int
-		RevokedAt          func(childComplexity int) int
-		RoleID             func(childComplexity int) int
-		TeamSlug           func(childComplexity int) int
+		Condition      func(childComplexity int) int
+		CreatedAt      func(childComplexity int) int
+		ExpiresAt      func(childComplexity int) int
+		ID             func(childComplexity int) int
+		Managed        func(childComplexity int) int
+		RecipientID    func(childComplexity int) int
+		RepositoryName func(childComplexity int) int
+		RevokeReason   func(childComplexity int) int
+		RevokedAt      func(childComplexity int) int
+		RoleID         func(childComplexity int) int
+		Scope          func(childComplexity int) int
+		TeamSlug       func(childComplexity int) int
+	}
+
+	AccessGrantActivityLogEntry struct {
+		Actor             func(childComplexity int) int
+		CreatedAt         func(childComplexity int) int
+		Data              func(childComplexity int) int
+		EnvironmentName   func(childComplexity int) int
+		GitHubActorClaims func(childComplexity int) int
+		ID                func(childComplexity int) int
+		Message           func(childComplexity int) int
+		ResourceName      func(childComplexity int) int
+		ResourceType      func(childComplexity int) int
+		TeamSlug          func(childComplexity int) int
+	}
+
+	AccessGrantActivityLogEntryData struct {
+		RecipientIdentity func(childComplexity int) int
 	}
 
 	AccessGrantConnection struct {
 		Edges    func(childComplexity int) int
 		Nodes    func(childComplexity int) int
 		PageInfo func(childComplexity int) int
+		Revision func(childComplexity int) int
 	}
 
 	AccessGrantEdge struct {
@@ -221,12 +238,15 @@ type ComplexityRoot struct {
 	}
 
 	AccessRole struct {
-		Description   func(childComplexity int) int
-		ID            func(childComplexity int) int
-		Name          func(childComplexity int) int
-		OwnerTeamSlug func(childComplexity int) int
-		Permissions   func(childComplexity int) int
-		Predefined    func(childComplexity int) int
+		Category           func(childComplexity int) int
+		Description        func(childComplexity int) int
+		GrantScopes        func(childComplexity int) int
+		ID                 func(childComplexity int) int
+		ManualGrantAllowed func(childComplexity int) int
+		Name               func(childComplexity int) int
+		OwnerTeamSlug      func(childComplexity int) int
+		Permissions        func(childComplexity int) int
+		Predefined         func(childComplexity int) int
 	}
 
 	AccessRoleConnection struct {
@@ -1148,10 +1168,6 @@ type ComplexityRoot struct {
 		WorkflowSha          func(childComplexity int) int
 	}
 
-	GrantAccessRolePayload struct {
-		Grant func(childComplexity int) int
-	}
-
 	IDPortenAuthIntegration struct {
 		Name func(childComplexity int) int
 	}
@@ -1696,18 +1712,16 @@ type ComplexityRoot struct {
 		DeleteWebhook                    func(childComplexity int, input webhook.DeleteWebhookInput) int
 		DisableReconciler                func(childComplexity int, input reconciler.DisableReconcilerInput) int
 		EnableReconciler                 func(childComplexity int, input reconciler.EnableReconcilerInput) int
-		GrantAccessRole                  func(childComplexity int, input iam.GrantAccessRoleInput) int
 		RemoveConfigValue                func(childComplexity int, input config.RemoveConfigValueInput) int
 		RemoveRepositoryFromTeam         func(childComplexity int, input repository.RemoveRepositoryFromTeamInput) int
 		RemoveSecretValue                func(childComplexity int, input secret.RemoveSecretValueInput) int
 		RemoveTeamMember                 func(childComplexity int, input team.RemoveTeamMemberInput) int
 		RemoveWorkloadFromServiceAccount func(childComplexity int, input serviceaccount.RemoveWorkloadFromServiceAccountInput) int
-		RenewAccessGrant                 func(childComplexity int, input iam.RenewAccessGrantInput) int
 		RequestTeamDeletion              func(childComplexity int, input team.RequestTeamDeletionInput) int
 		RestartApplication               func(childComplexity int, input application.RestartApplicationInput) int
-		RevokeAccessGrant                func(childComplexity int, input iam.RevokeAccessGrantInput) int
 		RevokeRoleFromServiceAccount     func(childComplexity int, input serviceaccount.RevokeRoleFromServiceAccountInput) int
 		RevokeTeamAccessToUnleash        func(childComplexity int, input unleash.RevokeTeamAccessToUnleashInput) int
+		SetAccessGrants                  func(childComplexity int, input iam.SetAccessGrantsInput) int
 		SetTeamMemberRole                func(childComplexity int, input team.SetTeamMemberRoleInput) int
 		SetVulnerabilitySuppressions     func(childComplexity int, input v0s.SetVulnerabilitySuppressionsInput) int
 		StartOpenSearchMaintenance       func(childComplexity int, input servicemaintenance.StartOpenSearchMaintenanceInput) int
@@ -2385,10 +2399,6 @@ type ComplexityRoot struct {
 		ServiceAccount func(childComplexity int) int
 	}
 
-	RenewAccessGrantPayload struct {
-		Grant func(childComplexity int) int
-	}
-
 	Repository struct {
 		ID   func(childComplexity int) int
 		Name func(childComplexity int) int
@@ -2447,10 +2457,6 @@ type ComplexityRoot struct {
 
 	RestartApplicationPayload struct {
 		Application func(childComplexity int) int
-	}
-
-	RevokeAccessGrantPayload struct {
-		Grant func(childComplexity int) int
 	}
 
 	RevokeRoleFromServiceAccountPayload struct {
@@ -2698,6 +2704,7 @@ type ComplexityRoot struct {
 	}
 
 	ServiceAccount struct {
+		AccessGrants     func(childComplexity int, filter *iam.ServiceAccountAccessGrantsFilter, first *int, after *pagination.Cursor, last *int, before *pagination.Cursor) int
 		ActivityLog      func(childComplexity int, first *int, after *pagination.Cursor, last *int, before *pagination.Cursor, filter *activitylog.ActivityLogFilter) int
 		CreatedAt        func(childComplexity int) int
 		Description      func(childComplexity int) int
@@ -2930,6 +2937,11 @@ type ComplexityRoot struct {
 		ResourceName      func(childComplexity int) int
 		ResourceType      func(childComplexity int) int
 		TeamSlug          func(childComplexity int) int
+	}
+
+	SetAccessGrantsPayload struct {
+		Grants    func(childComplexity int, first *int, after *pagination.Cursor, last *int, before *pagination.Cursor) int
+		Recipient func(childComplexity int) int
 	}
 
 	SetTeamMemberRolePayload struct {
@@ -3732,13 +3744,14 @@ type ComplexityRoot struct {
 	}
 
 	User struct {
-		Email      func(childComplexity int) int
-		ExternalID func(childComplexity int) int
-		ID         func(childComplexity int) int
-		IsAdmin    func(childComplexity int) int
-		Name       func(childComplexity int) int
-		Source     func(childComplexity int) int
-		Teams      func(childComplexity int, first *int, after *pagination.Cursor, last *int, before *pagination.Cursor, orderBy *team.UserTeamOrder) int
+		AccessGrants func(childComplexity int, filter *iam.UserAccessGrantsFilter, first *int, after *pagination.Cursor, last *int, before *pagination.Cursor) int
+		Email        func(childComplexity int) int
+		ExternalID   func(childComplexity int) int
+		ID           func(childComplexity int) int
+		IsAdmin      func(childComplexity int) int
+		Name         func(childComplexity int) int
+		Source       func(childComplexity int) int
+		Teams        func(childComplexity int, first *int, after *pagination.Cursor, last *int, before *pagination.Cursor, orderBy *team.UserTeamOrder) int
 	}
 
 	UserConnection struct {
@@ -3979,10 +3992,11 @@ type ComplexityRoot struct {
 	}
 
 	ViewerAccessStatus struct {
-		Allowed    func(childComplexity int) int
-		Decision   func(childComplexity int) int
-		Permission func(childComplexity int) int
-		Preview    func(childComplexity int) int
+		Allowed      func(childComplexity int) int
+		Availability func(childComplexity int) int
+		Decision     func(childComplexity int) int
+		Permission   func(childComplexity int) int
+		Preview      func(childComplexity int) int
 	}
 
 	Vulnerability struct {
@@ -4521,26 +4535,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 
 		return e.ComplexityRoot.AccessGrant.ExpiresAt(childComplexity), true
 
-	case "AccessGrant.grantedPermissions":
-		if e.ComplexityRoot.AccessGrant.GrantedPermissions == nil {
-			break
-		}
-
-		return e.ComplexityRoot.AccessGrant.GrantedPermissions(childComplexity), true
-
 	case "AccessGrant.id":
 		if e.ComplexityRoot.AccessGrant.ID == nil {
 			break
 		}
 
 		return e.ComplexityRoot.AccessGrant.ID(childComplexity), true
-
-	case "AccessGrant.issuedByIdentity":
-		if e.ComplexityRoot.AccessGrant.IssuedByIdentity == nil {
-			break
-		}
-
-		return e.ComplexityRoot.AccessGrant.IssuedByIdentity(childComplexity), true
 
 	case "AccessGrant.managed":
 		if e.ComplexityRoot.AccessGrant.Managed == nil {
@@ -4584,12 +4584,96 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 
 		return e.ComplexityRoot.AccessGrant.RoleID(childComplexity), true
 
+	case "AccessGrant.scope":
+		if e.ComplexityRoot.AccessGrant.Scope == nil {
+			break
+		}
+
+		return e.ComplexityRoot.AccessGrant.Scope(childComplexity), true
+
 	case "AccessGrant.teamSlug":
 		if e.ComplexityRoot.AccessGrant.TeamSlug == nil {
 			break
 		}
 
 		return e.ComplexityRoot.AccessGrant.TeamSlug(childComplexity), true
+
+	case "AccessGrantActivityLogEntry.actor":
+		if e.ComplexityRoot.AccessGrantActivityLogEntry.Actor == nil {
+			break
+		}
+
+		return e.ComplexityRoot.AccessGrantActivityLogEntry.Actor(childComplexity), true
+
+	case "AccessGrantActivityLogEntry.createdAt":
+		if e.ComplexityRoot.AccessGrantActivityLogEntry.CreatedAt == nil {
+			break
+		}
+
+		return e.ComplexityRoot.AccessGrantActivityLogEntry.CreatedAt(childComplexity), true
+
+	case "AccessGrantActivityLogEntry.data":
+		if e.ComplexityRoot.AccessGrantActivityLogEntry.Data == nil {
+			break
+		}
+
+		return e.ComplexityRoot.AccessGrantActivityLogEntry.Data(childComplexity), true
+
+	case "AccessGrantActivityLogEntry.environmentName":
+		if e.ComplexityRoot.AccessGrantActivityLogEntry.EnvironmentName == nil {
+			break
+		}
+
+		return e.ComplexityRoot.AccessGrantActivityLogEntry.EnvironmentName(childComplexity), true
+
+	case "AccessGrantActivityLogEntry.gitHubActorClaims":
+		if e.ComplexityRoot.AccessGrantActivityLogEntry.GitHubActorClaims == nil {
+			break
+		}
+
+		return e.ComplexityRoot.AccessGrantActivityLogEntry.GitHubActorClaims(childComplexity), true
+
+	case "AccessGrantActivityLogEntry.id":
+		if e.ComplexityRoot.AccessGrantActivityLogEntry.ID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.AccessGrantActivityLogEntry.ID(childComplexity), true
+
+	case "AccessGrantActivityLogEntry.message":
+		if e.ComplexityRoot.AccessGrantActivityLogEntry.Message == nil {
+			break
+		}
+
+		return e.ComplexityRoot.AccessGrantActivityLogEntry.Message(childComplexity), true
+
+	case "AccessGrantActivityLogEntry.resourceName":
+		if e.ComplexityRoot.AccessGrantActivityLogEntry.ResourceName == nil {
+			break
+		}
+
+		return e.ComplexityRoot.AccessGrantActivityLogEntry.ResourceName(childComplexity), true
+
+	case "AccessGrantActivityLogEntry.resourceType":
+		if e.ComplexityRoot.AccessGrantActivityLogEntry.ResourceType == nil {
+			break
+		}
+
+		return e.ComplexityRoot.AccessGrantActivityLogEntry.ResourceType(childComplexity), true
+
+	case "AccessGrantActivityLogEntry.teamSlug":
+		if e.ComplexityRoot.AccessGrantActivityLogEntry.TeamSlug == nil {
+			break
+		}
+
+		return e.ComplexityRoot.AccessGrantActivityLogEntry.TeamSlug(childComplexity), true
+
+	case "AccessGrantActivityLogEntryData.recipientIdentity":
+		if e.ComplexityRoot.AccessGrantActivityLogEntryData.RecipientIdentity == nil {
+			break
+		}
+
+		return e.ComplexityRoot.AccessGrantActivityLogEntryData.RecipientIdentity(childComplexity), true
 
 	case "AccessGrantConnection.edges":
 		if e.ComplexityRoot.AccessGrantConnection.Edges == nil {
@@ -4611,6 +4695,13 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.AccessGrantConnection.PageInfo(childComplexity), true
+
+	case "AccessGrantConnection.revision":
+		if e.ComplexityRoot.AccessGrantConnection.Revision == nil {
+			break
+		}
+
+		return e.ComplexityRoot.AccessGrantConnection.Revision(childComplexity), true
 
 	case "AccessGrantEdge.cursor":
 		if e.ComplexityRoot.AccessGrantEdge.Cursor == nil {
@@ -4710,6 +4801,13 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 
 		return e.ComplexityRoot.AccessPermissionEdge.Node(childComplexity), true
 
+	case "AccessRole.category":
+		if e.ComplexityRoot.AccessRole.Category == nil {
+			break
+		}
+
+		return e.ComplexityRoot.AccessRole.Category(childComplexity), true
+
 	case "AccessRole.description":
 		if e.ComplexityRoot.AccessRole.Description == nil {
 			break
@@ -4717,12 +4815,26 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 
 		return e.ComplexityRoot.AccessRole.Description(childComplexity), true
 
+	case "AccessRole.grantScopes":
+		if e.ComplexityRoot.AccessRole.GrantScopes == nil {
+			break
+		}
+
+		return e.ComplexityRoot.AccessRole.GrantScopes(childComplexity), true
+
 	case "AccessRole.id":
 		if e.ComplexityRoot.AccessRole.ID == nil {
 			break
 		}
 
 		return e.ComplexityRoot.AccessRole.ID(childComplexity), true
+
+	case "AccessRole.manualGrantAllowed":
+		if e.ComplexityRoot.AccessRole.ManualGrantAllowed == nil {
+			break
+		}
+
+		return e.ComplexityRoot.AccessRole.ManualGrantAllowed(childComplexity), true
 
 	case "AccessRole.name":
 		if e.ComplexityRoot.AccessRole.Name == nil {
@@ -8354,13 +8466,6 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 
 		return e.ComplexityRoot.GitHubActorClaims.WorkflowSha(childComplexity), true
 
-	case "GrantAccessRolePayload.grant":
-		if e.ComplexityRoot.GrantAccessRolePayload.Grant == nil {
-			break
-		}
-
-		return e.ComplexityRoot.GrantAccessRolePayload.Grant(childComplexity), true
-
 	case "IDPortenAuthIntegration.name":
 		if e.ComplexityRoot.IDPortenAuthIntegration.Name == nil {
 			break
@@ -11028,18 +11133,6 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 
 		return e.ComplexityRoot.Mutation.EnableReconciler(childComplexity, args["input"].(reconciler.EnableReconcilerInput)), true
 
-	case "Mutation.grantAccessRole":
-		if e.ComplexityRoot.Mutation.GrantAccessRole == nil {
-			break
-		}
-
-		args, err := ec.field_Mutation_grantAccessRole_args(ctx, rawArgs)
-		if err != nil {
-			return 0, false
-		}
-
-		return e.ComplexityRoot.Mutation.GrantAccessRole(childComplexity, args["input"].(iam.GrantAccessRoleInput)), true
-
 	case "Mutation.removeConfigValue":
 		if e.ComplexityRoot.Mutation.RemoveConfigValue == nil {
 			break
@@ -11100,18 +11193,6 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 
 		return e.ComplexityRoot.Mutation.RemoveWorkloadFromServiceAccount(childComplexity, args["input"].(serviceaccount.RemoveWorkloadFromServiceAccountInput)), true
 
-	case "Mutation.renewAccessGrant":
-		if e.ComplexityRoot.Mutation.RenewAccessGrant == nil {
-			break
-		}
-
-		args, err := ec.field_Mutation_renewAccessGrant_args(ctx, rawArgs)
-		if err != nil {
-			return 0, false
-		}
-
-		return e.ComplexityRoot.Mutation.RenewAccessGrant(childComplexity, args["input"].(iam.RenewAccessGrantInput)), true
-
 	case "Mutation.requestTeamDeletion":
 		if e.ComplexityRoot.Mutation.RequestTeamDeletion == nil {
 			break
@@ -11136,18 +11217,6 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 
 		return e.ComplexityRoot.Mutation.RestartApplication(childComplexity, args["input"].(application.RestartApplicationInput)), true
 
-	case "Mutation.revokeAccessGrant":
-		if e.ComplexityRoot.Mutation.RevokeAccessGrant == nil {
-			break
-		}
-
-		args, err := ec.field_Mutation_revokeAccessGrant_args(ctx, rawArgs)
-		if err != nil {
-			return 0, false
-		}
-
-		return e.ComplexityRoot.Mutation.RevokeAccessGrant(childComplexity, args["input"].(iam.RevokeAccessGrantInput)), true
-
 	case "Mutation.revokeRoleFromServiceAccount":
 		if e.ComplexityRoot.Mutation.RevokeRoleFromServiceAccount == nil {
 			break
@@ -11171,6 +11240,18 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Mutation.RevokeTeamAccessToUnleash(childComplexity, args["input"].(unleash.RevokeTeamAccessToUnleashInput)), true
+
+	case "Mutation.setAccessGrants":
+		if e.ComplexityRoot.Mutation.SetAccessGrants == nil {
+			break
+		}
+
+		args, err := ec.field_Mutation_setAccessGrants_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Mutation.SetAccessGrants(childComplexity, args["input"].(iam.SetAccessGrantsInput)), true
 
 	case "Mutation.setTeamMemberRole":
 		if e.ComplexityRoot.Mutation.SetTeamMemberRole == nil {
@@ -14538,13 +14619,6 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 
 		return e.ComplexityRoot.RemoveWorkloadFromServiceAccountPayload.ServiceAccount(childComplexity), true
 
-	case "RenewAccessGrantPayload.grant":
-		if e.ComplexityRoot.RenewAccessGrantPayload.Grant == nil {
-			break
-		}
-
-		return e.ComplexityRoot.RenewAccessGrantPayload.Grant(childComplexity), true
-
 	case "Repository.id":
 		if e.ComplexityRoot.Repository.ID == nil {
 			break
@@ -14775,13 +14849,6 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.RestartApplicationPayload.Application(childComplexity), true
-
-	case "RevokeAccessGrantPayload.grant":
-		if e.ComplexityRoot.RevokeAccessGrantPayload.Grant == nil {
-			break
-		}
-
-		return e.ComplexityRoot.RevokeAccessGrantPayload.Grant(childComplexity), true
 
 	case "RevokeRoleFromServiceAccountPayload.serviceAccount":
 		if e.ComplexityRoot.RevokeRoleFromServiceAccountPayload.ServiceAccount == nil {
@@ -15860,6 +15927,18 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 
 		return e.ComplexityRoot.SecretValuesViewedActivityLogEntryData.Reason(childComplexity), true
 
+	case "ServiceAccount.accessGrants":
+		if e.ComplexityRoot.ServiceAccount.AccessGrants == nil {
+			break
+		}
+
+		args, err := ec.field_ServiceAccount_accessGrants_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.ServiceAccount.AccessGrants(childComplexity, args["filter"].(*iam.ServiceAccountAccessGrantsFilter), args["first"].(*int), args["after"].(*pagination.Cursor), args["last"].(*int), args["before"].(*pagination.Cursor)), true
+
 	case "ServiceAccount.activityLog":
 		if e.ComplexityRoot.ServiceAccount.ActivityLog == nil {
 			break
@@ -16936,6 +17015,25 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.ServiceMaintenanceActivityLogEntry.TeamSlug(childComplexity), true
+
+	case "SetAccessGrantsPayload.grants":
+		if e.ComplexityRoot.SetAccessGrantsPayload.Grants == nil {
+			break
+		}
+
+		args, err := ec.field_SetAccessGrantsPayload_grants_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.SetAccessGrantsPayload.Grants(childComplexity, args["first"].(*int), args["after"].(*pagination.Cursor), args["last"].(*int), args["before"].(*pagination.Cursor)), true
+
+	case "SetAccessGrantsPayload.recipient":
+		if e.ComplexityRoot.SetAccessGrantsPayload.Recipient == nil {
+			break
+		}
+
+		return e.ComplexityRoot.SetAccessGrantsPayload.Recipient(childComplexity), true
 
 	case "SetTeamMemberRolePayload.member":
 		if e.ComplexityRoot.SetTeamMemberRolePayload.Member == nil {
@@ -20422,6 +20520,18 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 
 		return e.ComplexityRoot.UpdateWebhookPayload.Webhook(childComplexity), true
 
+	case "User.accessGrants":
+		if e.ComplexityRoot.User.AccessGrants == nil {
+			break
+		}
+
+		args, err := ec.field_User_accessGrants_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.User.AccessGrants(childComplexity, args["filter"].(*iam.UserAccessGrantsFilter), args["first"].(*int), args["after"].(*pagination.Cursor), args["last"].(*int), args["before"].(*pagination.Cursor)), true
+
 	case "User.email":
 		if e.ComplexityRoot.User.Email == nil {
 			break
@@ -21489,6 +21599,13 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.ViewerAccessStatus.Allowed(childComplexity), true
+
+	case "ViewerAccessStatus.availability":
+		if e.ComplexityRoot.ViewerAccessStatus.Availability == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ViewerAccessStatus.Availability(childComplexity), true
 
 	case "ViewerAccessStatus.decision":
 		if e.ComplexityRoot.ViewerAccessStatus.Decision == nil {
@@ -23752,6 +23869,7 @@ func (e *executableSchema) Exec(ctx context.Context) graphql.ResponseHandler {
 	ec := newExecutionContext(opCtx, e, make(chan graphql.DeferredResult))
 	inputUnmarshalMap := graphql.BuildUnmarshalerMap(
 		ec.unmarshalInputAccessGrantFilter,
+		ec.unmarshalInputAccessGrantSelectionInput,
 		ec.unmarshalInputAccessRoleFilter,
 		ec.unmarshalInputActivityLogFilter,
 		ec.unmarshalInputAddConfigValueInput,
@@ -23814,7 +23932,6 @@ func (e *executableSchema) Exec(ctx context.Context) graphql.ResponseHandler {
 		ec.unmarshalInputEnableReconcilerInput,
 		ec.unmarshalInputEnvironmentOrder,
 		ec.unmarshalInputEnvironmentWorkloadOrder,
-		ec.unmarshalInputGrantAccessRoleInput,
 		ec.unmarshalInputIssueFilter,
 		ec.unmarshalInputIssueOrder,
 		ec.unmarshalInputJobOrder,
@@ -23840,13 +23957,11 @@ func (e *executableSchema) Exec(ctx context.Context) graphql.ResponseHandler {
 		ec.unmarshalInputRemoveSecretValueInput,
 		ec.unmarshalInputRemoveTeamMemberInput,
 		ec.unmarshalInputRemoveWorkloadFromServiceAccountInput,
-		ec.unmarshalInputRenewAccessGrantInput,
 		ec.unmarshalInputRepositoryOrder,
 		ec.unmarshalInputRequestTeamDeletionInput,
 		ec.unmarshalInputResourceIssueFilter,
 		ec.unmarshalInputResourceLabelInput,
 		ec.unmarshalInputRestartApplicationInput,
-		ec.unmarshalInputRevokeAccessGrantInput,
 		ec.unmarshalInputRevokeRoleFromServiceAccountInput,
 		ec.unmarshalInputRevokeTeamAccessToUnleashInput,
 		ec.unmarshalInputRoleFilter,
@@ -23854,6 +23969,8 @@ func (e *executableSchema) Exec(ctx context.Context) graphql.ResponseHandler {
 		ec.unmarshalInputSecretFilter,
 		ec.unmarshalInputSecretOrder,
 		ec.unmarshalInputSecretValueInput,
+		ec.unmarshalInputServiceAccountAccessGrantsFilter,
+		ec.unmarshalInputSetAccessGrantsInput,
 		ec.unmarshalInputSetTeamMemberRoleInput,
 		ec.unmarshalInputSetVulnerabilitySuppressionsInput,
 		ec.unmarshalInputSqlInstanceFilter,
@@ -23899,6 +24016,7 @@ func (e *executableSchema) Exec(ctx context.Context) graphql.ResponseHandler {
 		ec.unmarshalInputUpdateValkeyInput,
 		ec.unmarshalInputUpdateWebhookInput,
 		ec.unmarshalInputUpdateWorkloadEnvironmentVariableInput,
+		ec.unmarshalInputUserAccessGrantsFilter,
 		ec.unmarshalInputUserFilter,
 		ec.unmarshalInputUserOrder,
 		ec.unmarshalInputUserTeamOrder,
@@ -27908,16 +28026,56 @@ type FeatureOpenSearch implements Node {
 extend type Mutation {
 	"Create a custom access role without granting it to anyone."
 	createAccessRole(input: CreateAccessRoleInput!): CreateAccessRolePayload!
-	"Update a custom access role. New permissions must be approved separately on existing grants."
+	"Update a custom access role. Changes to permissions take effect on all active grants of that role."
 	updateAccessRole(input: UpdateAccessRoleInput!): UpdateAccessRolePayload!
 	"Delete a custom access role that does not have active grants."
 	deleteAccessRole(input: DeleteAccessRoleInput!): DeleteAccessRolePayload!
-	"Grant an access role with an optional condition and expiry."
-	grantAccessRole(input: GrantAccessRoleInput!): GrantAccessRolePayload!
-	"Reapprove a manually issued grant and replace its condition and expiry."
-	renewAccessGrant(input: RenewAccessGrantInput!): RenewAccessGrantPayload!
-	"Revoke a manually issued grant without deleting its history."
-	revokeAccessGrant(input: RevokeAccessGrantInput!): RevokeAccessGrantPayload!
+	"Replace the active editable grants issued to one recipient at a single scope."
+	setAccessGrants(input: SetAccessGrantsInput!): SetAccessGrantsPayload!
+}
+
+extend type User {
+	"Active grants issued directly to this user at the selected scope."
+	accessGrants(
+		"Select the scope to list."
+		filter: UserAccessGrantsFilter
+		"Return the first grants in the list."
+		first: Int
+		"Continue after this cursor."
+		after: Cursor
+		"Return the last grants in the list."
+		last: Int
+		"Return grants before this cursor."
+		before: Cursor
+	): AccessGrantConnection!
+}
+
+extend type ServiceAccount {
+	"Active grants issued directly to this service account at the selected scope."
+	accessGrants(
+		"Select the scope to list."
+		filter: ServiceAccountAccessGrantsFilter
+		"Return the first grants in the list."
+		first: Int
+		"Continue after this cursor."
+		after: Cursor
+		"Return the last grants in the list."
+		last: Int
+		"Return grants before this cursor."
+		before: Cursor
+	): AccessGrantConnection!
+}
+
+"Selects a user's grant scope."
+input UserAccessGrantsFilter {
+	"The team whose grants to list. Omit to list grants issued at tenant level."
+	teamSlug: Slug
+}
+
+"Selects a service account's grant scope."
+input ServiceAccountAccessGrantsFilter {
+	"The team whose grants to list. Omit to list grants issued at tenant level."
+	teamSlug: Slug
 }
 
 """
@@ -27955,9 +28113,16 @@ input ViewerAccessCheckInput {
 	proposedLabels: [ResourceLabelInput!]
 
 	"""
-	Require a grant issued directly on the target team, as required for resource apply. Tenant-wide grants do not count.
+	Require a grant issued directly to the target team. Grants for all teams do not count.
 	"""
 	requireDirectTeamGrant: Boolean! = false
+
+	"""
+	Check whether to offer a creation form, not whether creation is authorized.
+	Requires a team slug and a supported permission, currently ` + "`" + `valkeys.create` + "`" + `.
+	Omit the target ID, environment, name, and proposed labels.
+	"""
+	checkAvailability: Boolean! = false
 }
 
 """
@@ -27984,6 +28149,21 @@ type ViewerAccessStatus {
 	Whether legacy authorization is still active. When true, this result previews the new policy and does not reflect legacy access.
 	"""
 	preview: Boolean!
+
+	"""
+	Whether to offer the creation form. Null for exact checks. When present, ` + "`" + `allowed` + "`" + ` is false and ` + "`" + `decision` + "`" + ` is ` + "`" + `UNRESOLVED_ATTRIBUTES` + "`" + `.
+	"""
+	availability: AccessAvailability
+}
+
+"Whether a caller could create a resource in any eligible environment for the team."
+enum AccessAvailability {
+	"At least one eligible environment permits creation without needing more inputs to assess availability."
+	AVAILABLE
+	"No eligible environment permits creation."
+	UNAVAILABLE
+	"Creation may be permissible, but more inputs are needed to decide."
+	NEEDS_INPUT
 }
 
 """
@@ -28016,9 +28196,9 @@ type AccessPermission implements Node {
 	description: String!
 	"The kind of resource the permission applies to."
 	targetKind: String!
-	"Whether a grant can provide this permission at tenant scope."
+	"Whether this permission applies to tenant-level targets."
 	tenantScope: Boolean!
-	"Whether a grant can provide this permission at team scope."
+	"Whether this permission applies to team-level targets, including through a tenant-level grant."
 	teamScope: Boolean!
 	"Whether this permission can be included in a custom role."
 	customRoleAllowed: Boolean!
@@ -28042,7 +28222,7 @@ type AccessPermissionEdge {
 	cursor: Cursor!
 }
 
-"A named set of permissions that can be granted at tenant or team scope."
+"A named set of permissions that can be assigned through an access grant."
 type AccessRole implements Node {
 	"The global identifier of the role."
 	id: ID!
@@ -28056,12 +28236,30 @@ type AccessRole implements Node {
 	ownerTeamSlug: Slug
 	"The permissions currently in the role."
 	permissions: [String!]!
+	"The group the role is shown under."
+	category: String!
+	"The scopes at which new grants of this role can be issued."
+	grantScopes: [AccessGrantScope!]!
+	"Whether this role can be granted manually."
+	manualGrantAllowed: Boolean!
+}
+
+"The scope at which an access grant is issued."
+enum AccessGrantScope {
+	"A grant at tenant level. Team permissions in the grant apply to every team."
+	TENANT
+	"A grant for a single team."
+	TEAM
 }
 
 "Selects which access roles to list."
 input AccessRoleFilter {
-	"List roles available to this team. Omit to list tenant roles."
+	"Include this team's custom roles. Omit to list only built-in and tenant-defined roles."
 	teamSlug: Slug
+	"Only list roles that can be granted at this scope."
+	grantScope: AccessGrantScope
+	"Only list roles that can be granted manually."
+	manualOnly: Boolean
 }
 
 "A page of access roles."
@@ -28092,8 +28290,10 @@ type AccessGrant implements Node {
 	recipientID: ID
 	"The repository name if the grant was issued to a repository."
 	repositoryName: String
-	"The team the grant applies to. Null for tenant-wide grants."
+	"The team the grant applies to. Only set for single-team grants."
 	teamSlug: Slug
+	"The scope at which the grant was issued."
+	scope: AccessGrantScope!
 	"The condition that restricts the grant, if set."
 	condition: String
 	"The instant at which the grant ceases to authorize actions, if set."
@@ -28102,20 +28302,18 @@ type AccessGrant implements Node {
 	revokedAt: Time
 	"The instant at which the grant was created."
 	createdAt: Time!
-	"The identity that last issued or renewed the grant."
-	issuedByIdentity: String!
 	"The reason given when the grant was revoked."
 	revokeReason: String
-	"Whether this grant is managed by another source rather than by access administrators."
+	"Whether this grant is controlled by its source and cannot be changed through access management."
 	managed: Boolean!
-	"The permissions approved at issuance or renewal. A permission must also still be in the role."
-	grantedPermissions: [String!]!
 }
 
 "Selects which access grants to list."
 input AccessGrantFilter {
-	"List grants issued to this team. Omit to list tenant-wide grants."
+	"List grants issued to this team. Only accepted at TEAM scope."
 	teamSlug: Slug
+	"The scope to list. Defaults to TEAM with a team slug, or TENANT otherwise."
+	scope: AccessGrantScope
 	"Include revoked and expired grants. Defaults to false."
 	includeHistorical: Boolean
 }
@@ -28128,6 +28326,8 @@ type AccessGrantConnection {
 	edges: [AccessGrantEdge!]!
 	"Pagination information."
 	pageInfo: PageInfo!
+	"The revision to send when saving grants for this recipient and scope. Null on lists for multiple recipients."
+	revision: String
 }
 
 "An access grant and its cursor."
@@ -28186,54 +28386,94 @@ type DeleteAccessRolePayload {
 	deletedID: ID!
 }
 
-"Values for granting an access role."
-input GrantAccessRoleInput {
-	"The access role to grant."
-	roleID: ID!
-	"The user, service account, or verified repository receiving the role."
+"The desired active editable grants for one recipient at one scope."
+input SetAccessGrantsInput {
+	"The user or service account receiving the grants."
 	recipientID: ID!
-	"The team the grant applies to. Omit for a tenant-wide grant."
+	"The team whose grants to replace. Omit to replace grants issued at tenant level."
 	teamSlug: Slug
+	"The revision from the recipient's grants at this scope. Read all pages before replacing the grants."
+	expectedRevision: String!
+	"The grants to keep, update, or add. Omitted active editable grants are revoked. Managed and inherited grants are unchanged."
+	grants: [AccessGrantSelectionInput!]!
+	"The audit reason, required if any active editable grant is omitted."
+	revokeReason: String
+}
+
+"One grant in a recipient's desired selection."
+input AccessGrantSelectionInput {
+	"The ID of a current editable grant to keep or change. Omit to create a grant."
+	grantID: ID
+	"The access role to grant. To change the role of an existing grant, omit that grant and add a new one."
+	roleID: ID!
 	"An optional condition, for example ` + "`" + `resource.environment == \"dev\"` + "`" + `."
 	condition: String
 	"The instant at which the grant ceases to authorize actions, if set."
 	expiresAt: Time
 }
 
-"The issued access grant."
-type GrantAccessRolePayload {
-	"The new grant."
-	grant: AccessGrant!
+"A user or service account that receives access grants."
+union AccessGrantRecipient = User | ServiceAccount
+
+"The recipient and active grants after replacing the editable grants at the selected scope."
+type SetAccessGrantsPayload {
+	"The recipient of the grants."
+	recipient: AccessGrantRecipient!
+	"The recipient's active grants issued at the selected scope, including managed grants."
+	grants(
+		"Return the first grants in the list."
+		first: Int
+		"Continue after this cursor."
+		after: Cursor
+		"Return the last grants in the list."
+		last: Int
+		"Return grants before this cursor."
+		before: Cursor
+	): AccessGrantConnection!
 }
 
-"Values for reapproving an access grant."
-input RenewAccessGrantInput {
-	"The grant to renew."
-	grantID: ID!
-	"The replacement condition. Omit to remove the condition."
-	condition: String
-	"The replacement expiry. Omit for a grant without an expiry."
-	expiresAt: Time
+extend enum ActivityLogEntryResourceType {
+	"A role grant issued to a recipient."
+	ACCESS_GRANT
 }
 
-"The renewed access grant."
-type RenewAccessGrantPayload {
-	"The renewed grant."
-	grant: AccessGrant!
+extend enum ActivityLogActivityType {
+	"An access role was granted."
+	ACCESS_GRANT_ADDED
+	"An access grant was updated."
+	ACCESS_GRANT_UPDATED
+	"An access grant was revoked."
+	ACCESS_GRANT_REVOKED
 }
 
-"Identifies an access grant to revoke."
-input RevokeAccessGrantInput {
-	"The grant to revoke."
-	grantID: ID!
-	"The reason for cancelling access."
-	reason: String!
+"An activity log entry for a change to an access grant."
+type AccessGrantActivityLogEntry implements ActivityLogEntry & Node {
+	"The global identifier of the entry."
+	id: ID!
+	"The identity of the actor who changed the grant."
+	actor: String!
+	"GitHub Actions OIDC claims when the actor was a GitHub repository."
+	gitHubActorClaims: GitHubActorClaims
+	"When the change was recorded."
+	createdAt: Time!
+	"A short description of the change."
+	message: String!
+	"The type of resource that changed."
+	resourceType: ActivityLogEntryResourceType!
+	"The name of the granted role."
+	resourceName: String!
+	"The team where the grant was issued, if any."
+	teamSlug: Slug
+	"The environment associated with the activity, if any."
+	environmentName: String
+	"The recipient of the grant."
+	data: AccessGrantActivityLogEntryData!
 }
 
-"The revoked access grant."
-type RevokeAccessGrantPayload {
-	"The grant after revocation."
-	grant: AccessGrant!
+"The recipient of an access grant change."
+type AccessGrantActivityLogEntryData {
+	"The identity of the user or service account receiving the grant."
+	recipientIdentity: String!
 }
 `, BuiltIn: false},
 	{Name: "../schema/instancegroup.graphqls", Input: `extend type Application {
@@ -40090,6 +40330,8 @@ func (ec *executionContext) childFields_AccessGrant(ctx context.Context, field g
 		return ec.fieldContext_AccessGrant_repositoryName(ctx, field)
 	case "teamSlug":
 		return ec.fieldContext_AccessGrant_teamSlug(ctx, field)
+	case "scope":
+		return ec.fieldContext_AccessGrant_scope(ctx, field)
 	case "condition":
 		return ec.fieldContext_AccessGrant_condition(ctx, field)
 	case "expiresAt":
@@ -40098,16 +40340,20 @@ func (ec *executionContext) childFields_AccessGrant(ctx context.Context, field g
 		return ec.fieldContext_AccessGrant_revokedAt(ctx, field)
 	case "createdAt":
 		return ec.fieldContext_AccessGrant_createdAt(ctx, field)
-	case "issuedByIdentity":
-		return ec.fieldContext_AccessGrant_issuedByIdentity(ctx, field)
 	case "revokeReason":
 		return ec.fieldContext_AccessGrant_revokeReason(ctx, field)
 	case "managed":
 		return ec.fieldContext_AccessGrant_managed(ctx, field)
-	case "grantedPermissions":
-		return ec.fieldContext_AccessGrant_grantedPermissions(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type AccessGrant", field.Name)
+}
+
+func (ec *executionContext) childFields_AccessGrantActivityLogEntryData(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "recipientIdentity":
+		return ec.fieldContext_AccessGrantActivityLogEntryData_recipientIdentity(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type AccessGrantActivityLogEntryData", field.Name)
 }
 
 func (ec *executionContext) childFields_AccessGrantConnection(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
@@ -40118,6 +40364,8 @@ func (ec *executionContext) childFields_AccessGrantConnection(ctx context.Contex
 		return ec.fieldContext_AccessGrantConnection_edges(ctx, field)
 	case "pageInfo":
 		return ec.fieldContext_AccessGrantConnection_pageInfo(ctx, field)
+	case "revision":
+		return ec.fieldContext_AccessGrantConnection_revision(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type AccessGrantConnection", field.Name)
 }
@@ -40188,6 +40436,12 @@ func (ec *executionContext) childFields_AccessRole(ctx context.Context, field gr
 		return ec.fieldContext_AccessRole_ownerTeamSlug(ctx, field)
 	case "permissions":
 		return ec.fieldContext_AccessRole_permissions(ctx, field)
+	case "category":
+		return ec.fieldContext_AccessRole_category(ctx, field)
+	case "grantScopes":
+		return ec.fieldContext_AccessRole_grantScopes(ctx, field)
+	case "manualGrantAllowed":
+		return ec.fieldContext_AccessRole_manualGrantAllowed(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type AccessRole", field.Name)
 }
@@ -41604,14 +41858,6 @@ func (ec *executionContext) childFields_GitHubActorClaims(ctx context.Context, f
 		return ec.fieldContext_GitHubActorClaims_workflowSha(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type GitHubActorClaims", field.Name)
-}
-
-func (ec *executionContext) childFields_GrantAccessRolePayload(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-	switch field.Name {
-	case "grant":
-		return ec.fieldContext_GrantAccessRolePayload_grant(ctx, field)
-	}
-	return nil, fmt.Errorf("no field named %q was found under type GrantAccessRolePayload", field.Name)
 }
 
 func (ec *executionContext) childFields_ImageVulnerabilitySuppression(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
@@ -43138,14 +43384,6 @@ func (ec *executionContext) childFields_RemoveWorkloadFromServiceAccountPayload(
 	return nil, fmt.Errorf("no field named %q was found under type RemoveWorkloadFromServiceAccountPayload", field.Name)
 }
 
-func (ec *executionContext) childFields_RenewAccessGrantPayload(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-	switch field.Name {
-	case "grant":
-		return ec.fieldContext_RenewAccessGrantPayload_grant(ctx, field)
-	}
-	return nil, fmt.Errorf("no field named %q was found under type RenewAccessGrantPayload", field.Name)
-}
-
 func (ec *executionContext) childFields_Repository(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 	switch field.Name {
 	case "id":
@@ -43216,14 +43454,6 @@ func (ec *executionContext) childFields_RestartApplicationPayload(ctx context.Co
 		return ec.fieldContext_RestartApplicationPayload_application(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type RestartApplicationPayload", field.Name)
-}
-
-func (ec *executionContext) childFields_RevokeAccessGrantPayload(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-	switch field.Name {
-	case "grant":
-		return ec.fieldContext_RevokeAccessGrantPayload_grant(ctx, field)
-	}
-	return nil, fmt.Errorf("no field named %q was found under type RevokeAccessGrantPayload", field.Name)
 }
 
 func (ec *executionContext) childFields_RevokeRoleFromServiceAccountPayload(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
@@ -43466,6 +43696,8 @@ func (ec *executionContext) childFields_ServiceAccount(ctx context.Context, fiel
 		return ec.fieldContext_ServiceAccount_tokens(ctx, field)
 	case "activityLog":
 		return ec.fieldContext_ServiceAccount_activityLog(ctx, field)
+	case "accessGrants":
+		return ec.fieldContext_ServiceAccount_accessGrants(ctx, field)
 	case "workloadBindings":
 		return ec.fieldContext_ServiceAccount_workloadBindings(ctx, field)
 	}
@@ -43684,6 +43916,16 @@ func (ec *executionContext) childFields_ServiceCostSeries(ctx context.Context, f
 		return ec.fieldContext_ServiceCostSeries_services(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type ServiceCostSeries", field.Name)
+}
+
+func (ec *executionContext) childFields_SetAccessGrantsPayload(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "recipient":
+		return ec.fieldContext_SetAccessGrantsPayload_recipient(ctx, field)
+	case "grants":
+		return ec.fieldContext_SetAccessGrantsPayload_grants(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type SetAccessGrantsPayload", field.Name)
 }
 
 func (ec *executionContext) childFields_SetTeamMemberRolePayload(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
@@ -44874,6 +45116,8 @@ func (ec *executionContext) childFields_User(ctx context.Context, field graphql.
 		return ec.fieldContext_User_teams(ctx, field)
 	case "isAdmin":
 		return ec.fieldContext_User_isAdmin(ctx, field)
+	case "accessGrants":
+		return ec.fieldContext_User_accessGrants(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type User", field.Name)
 }
@@ -45186,6 +45430,8 @@ func (ec *executionContext) childFields_ViewerAccessStatus(ctx context.Context, 
 		return ec.fieldContext_ViewerAccessStatus_decision(ctx, field)
 	case "preview":
 		return ec.fieldContext_ViewerAccessStatus_preview(ctx, field)
+	case "availability":
+		return ec.fieldContext_ViewerAccessStatus_availability(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type ViewerAccessStatus", field.Name)
 }

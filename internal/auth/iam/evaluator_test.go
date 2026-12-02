@@ -49,7 +49,7 @@ func TestCELValidationAndBounds(t *testing.T) {
 	}
 }
 
-func TestRawApplyRequiresMatchingTeamGrant(t *testing.T) {
+func TestExplicitDirectTeamCheckRequiresMatchingTeamGrant(t *testing.T) {
 	payments := slug.Slug("payments")
 	admin := iam.UserPrincipal(uuid.New(), "admin@example.com")
 	tenantGrant := &iam.Binding{
@@ -70,21 +70,21 @@ func TestRawApplyRequiresMatchingTeamGrant(t *testing.T) {
 	for _, tt := range []struct {
 		name        string
 		environment string
-		rawApply    bool
+		directOnly  bool
 		bindings    []*iam.Binding
 		wantAllowed bool
 	}{
-		{"GraphQL with tenant grant", "dev", false, []*iam.Binding{tenantGrant}, true},
-		{"apply with tenant grant only", "dev", true, []*iam.Binding{tenantGrant}, false},
-		{"apply with matching team grant", "dev", true, []*iam.Binding{tenantGrant, devGrant}, true},
-		{"apply outside team grant condition", "prod", true, []*iam.Binding{tenantGrant, devGrant}, false},
+		{"ordinary check with tenant grant", "dev", false, []*iam.Binding{tenantGrant}, true},
+		{"direct check with tenant grant only", "dev", true, []*iam.Binding{tenantGrant}, false},
+		{"direct check with matching team grant", "dev", true, []*iam.Binding{tenantGrant, devGrant}, true},
+		{"direct check outside team grant condition", "prod", true, []*iam.Binding{tenantGrant, devGrant}, false},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			req, err := iam.UpdateResourceCheck(application.PermissionUpdate, payments, tt.environment, application.TargetKindApplication, "checkout", nil, nil, "1")
 			if err != nil {
 				t.Fatal(err)
 			}
-			req.TeamBindingOnly = tt.rawApply
+			req.TeamBindingOnly = tt.directOnly
 			decisions, err := iam.EvaluateSnapshot(t.Context(), admin, []iam.CheckRequest{req}, iam.PolicySnapshot{
 				Now: time.Now(), Bindings: tt.bindings,
 			})
@@ -242,7 +242,7 @@ func TestEvaluatorTwoStateLabelsAdditiveGrantsAndClockBoundary(t *testing.T) {
 	}
 }
 
-func TestEvaluatorIssuedPermissionsAndErrorHandling(t *testing.T) {
+func TestEvaluatorCurrentRolePermissionsAndErrorHandling(t *testing.T) {
 	ctx := context.Background()
 	payments := slug.Slug("payments")
 	alice := iam.UserPrincipal(uuid.New(), "alice@example.com")
@@ -279,8 +279,8 @@ func TestEvaluatorIssuedPermissionsAndErrorHandling(t *testing.T) {
 	if !decs[0].Allowed {
 		t.Error("expected applications.delete to be allowed")
 	}
-	if decs[1].Allowed {
-		t.Error("expected newly added secrets.delete to require explicit issuance")
+	if !decs[1].Allowed {
+		t.Error("expected newly added secrets.delete to take effect on the existing grant")
 	}
 
 	customRole.Permissions = []iam.Permission{secret.PermissionDelete}

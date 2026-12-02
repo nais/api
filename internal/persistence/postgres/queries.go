@@ -15,6 +15,7 @@ import (
 
 	"github.com/nais/api/internal/activitylog"
 	"github.com/nais/api/internal/auth/authz"
+	"github.com/nais/api/internal/auth/iam"
 	"github.com/nais/api/internal/graph/apierror"
 	"github.com/nais/api/internal/graph/ident"
 	"github.com/nais/api/internal/graph/model"
@@ -168,32 +169,18 @@ func postgresAccessGVR() schema.GroupVersionResource {
 // GetPostgresAccess returns a personal PostgresAccess status. Connection
 // credentials are deliberately available only through GetPostgresAccessConnection.
 func GetPostgresAccess(ctx context.Context, name string, teamSlug slug.Slug, environmentName string) (*PostgresAccess, error) {
-	if err := authz.CanGrantPostgresAccess(ctx, teamSlug); err != nil {
-		return nil, err
-	}
-
-	u, err := getPostgresAccessResource(ctx, name, teamSlug, environmentName)
+	u, err := getAuthorizedPostgresAccess(ctx, name, teamSlug, environmentName)
 	if err != nil {
 		return nil, err
 	}
-
-	access, err := toPostgresAccess(u, teamSlug, environmentName)
-	if err != nil {
-		return nil, err
-	}
-
-	return access, nil
+	return toPostgresAccess(u, teamSlug, environmentName)
 }
 
 func GetPostgresAccessConnection(ctx context.Context, input PostgresAccessConnectionInput) (*PostgresAccessConnectionDetails, error) {
 	if err := input.Validate(ctx); err != nil {
 		return nil, err
 	}
-	if err := authz.CanGrantPostgresAccess(ctx, input.TeamSlug); err != nil {
-		return nil, err
-	}
-
-	access, err := getPostgresAccessResource(ctx, input.Name, input.TeamSlug, input.EnvironmentName)
+	access, err := getAuthorizedPostgresAccess(ctx, input.Name, input.TeamSlug, input.EnvironmentName)
 	if err != nil {
 		return nil, err
 	}
@@ -232,7 +219,14 @@ func GetPostgresAccessConnection(ctx context.Context, input PostgresAccessConnec
 	return connection, nil
 }
 
-func getPostgresAccessResource(ctx context.Context, name string, teamSlug slug.Slug, environmentName string) (*unstructured.Unstructured, error) {
+func getAuthorizedPostgresAccess(ctx context.Context, name string, teamSlug slug.Slug, environmentName string) (*unstructured.Unstructured, error) {
+	enforce := iam.IsEnforcing(ctx)
+	if !enforce {
+		if err := authz.CanGrantPostgresAccess(ctx, teamSlug); err != nil {
+			return nil, err
+		}
+	}
+
 	accessClient, err := fromContext(ctx).postgresWatcher.SystemAuthenticatedClient(ctx, environmentName, watcher.WithImpersonatedClientGVR(postgresAccessGVR()))
 	if err != nil {
 		return nil, fmt.Errorf("creating postgresaccess client: %w", err)
@@ -240,9 +234,32 @@ func getPostgresAccessResource(ctx context.Context, name string, teamSlug slug.S
 	u, err := accessClient.Namespace(teamSlug.String()).Get(ctx, name, metav1.GetOptions{})
 	if err != nil {
 		if k8serrors.IsNotFound(err) {
+			if enforce {
+				return nil, apierror.ErrNotFound
+			}
 			return nil, apierror.Errorf("PostgresAccess %q not found", name)
 		}
 		return nil, fmt.Errorf("getting PostgresAccess %q: %w", name, err)
+	}
+
+	// Match the database named in the stored request, not the opaque access ID.
+	databaseName, _, err := unstructured.NestedString(u.Object, "spec", "postgres")
+	if err != nil || databaseName == "" {
+		if enforce {
+			return nil, apierror.ErrNotFound
+		}
+		return u, nil
+	}
+	req, err := AccessCheck(teamSlug, environmentName, databaseName)
+	if err != nil {
+		return nil, err
+	}
+	// Legacy authorization was checked before the lookup.
+	if _, err := iam.CheckOrLegacy(ctx, req, func(context.Context) error { return nil }); err != nil {
+		if errors.Is(err, iam.ErrPermissionDenied) || errors.Is(err, iam.ErrUnresolvedTarget) {
+			return nil, apierror.ErrNotFound
+		}
+		return nil, err
 	}
 	return u, nil
 }
@@ -404,6 +421,26 @@ const (
 )
 
 func CreatePostgresAccess(ctx context.Context, input CreatePostgresAccessInput) (*CreatePostgresAccessPayload, error) {
+	legacy := func(ctx context.Context) error { return authz.CanGrantPostgresAccess(ctx, input.TeamSlug) }
+	req, err := AccessCheck(input.TeamSlug, input.EnvironmentName, input.Postgres)
+	if err != nil {
+		if !iam.IsEnforcing(ctx) {
+			if legacyErr := legacy(ctx); legacyErr != nil {
+				return nil, legacyErr
+			}
+		}
+		if validationErr := input.Validate(ctx); validationErr != nil {
+			return nil, validationErr
+		}
+		return nil, err
+	}
+	ctx, err = iam.CheckOrLegacy(ctx, req, legacy)
+	if errors.Is(err, iam.ErrUnresolvedTarget) {
+		return nil, &iam.AuthorizationError{Permission: PermissionAccessGrant, Cause: err}
+	}
+	if err != nil {
+		return nil, err
+	}
 	if err := input.Validate(ctx); err != nil {
 		return nil, err
 	}

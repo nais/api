@@ -13,6 +13,7 @@ import (
 	"github.com/99designs/gqlgen/graphql"
 	"github.com/nais/api/internal/activitylog"
 	"github.com/nais/api/internal/activitylog/webhook"
+	"github.com/nais/api/internal/auth/iam"
 	"github.com/nais/api/internal/deployment/deploymentactivity"
 	"github.com/nais/api/internal/github/repository"
 	"github.com/nais/api/internal/graph/model"
@@ -1093,6 +1094,13 @@ func (ec *executionContext) _ActivityLogEntry(ctx context.Context, sel ast.Selec
 			return graphql.Null
 		}
 		return ec._ApplicationCreatedActivityLogEntry(ctx, sel, obj)
+	case iam.AccessGrantActivityLogEntry:
+		return ec._AccessGrantActivityLogEntry(ctx, sel, &obj)
+	case *iam.AccessGrantActivityLogEntry:
+		if obj == nil {
+			return graphql.Null
+		}
+		return ec._AccessGrantActivityLogEntry(ctx, sel, obj)
 	default:
 		if typedObj, ok := obj.(graphql.Marshaler); ok {
 			return typedObj

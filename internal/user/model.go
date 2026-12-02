@@ -30,6 +30,8 @@ type User struct {
 
 func (User) IsNode() {}
 
+func (User) IsAccessGrantRecipient() {}
+
 func (u *User) GetID() uuid.UUID       { return u.UUID }
 func (u *User) Identity() string       { return u.Email }
 func (u *User) IsServiceAccount() bool { return false }

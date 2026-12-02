@@ -24,9 +24,6 @@ func (r *jobResolver) Valkeys(ctx context.Context, obj *job.Job, orderBy *valkey
 }
 
 func (r *mutationResolver) CreateValkey(ctx context.Context, input valkey.CreateValkeyInput) (*valkey.CreateValkeyPayload, error) {
-	if err := authz.CanCreateValkey(ctx, input.TeamSlug); err != nil {
-		return nil, err
-	}
 	return valkey.Create(ctx, input)
 }
 

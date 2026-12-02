@@ -232,7 +232,7 @@ func CheckExistingResourceOrLegacy(
 	if err != nil {
 		return ctx, err
 	}
-	matches, unresolved, err := evaluateState(ctx, probeReq, spec, *probeReq.After, snap)
+	matches, unresolved, err := evaluateState(ctx, probeReq, spec, *probeReq.After, snap, evalCondition)
 	if len(matches) == 0 {
 		if err != nil {
 			return ctx, err

@@ -295,6 +295,36 @@ func (q *Queries) RemoveMember(ctx context.Context, arg RemoveMemberParams) erro
 	return err
 }
 
+const updateMemberRole = `-- name: UpdateMemberRole :execrows
+UPDATE user_roles
+SET
+	role_name = $1
+WHERE
+	user_id = $2
+	AND target_team_slug = $3::slug
+	AND role_name = $4
+`
+
+type UpdateMemberRoleParams struct {
+	RoleName         string
+	UserID           uuid.UUID
+	TeamSlug         slug.Slug
+	PreviousRoleName string
+}
+
+func (q *Queries) UpdateMemberRole(ctx context.Context, arg UpdateMemberRoleParams) (int64, error) {
+	result, err := q.db.Exec(ctx, updateMemberRole,
+		arg.RoleName,
+		arg.UserID,
+		arg.TeamSlug,
+		arg.PreviousRoleName,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const userIsMember = `-- name: UserIsMember :one
 SELECT
 	EXISTS (

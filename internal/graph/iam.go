@@ -12,6 +12,7 @@ import (
 	"github.com/nais/api/internal/graph/apierror"
 	"github.com/nais/api/internal/graph/ident"
 	"github.com/nais/api/internal/graph/model"
+	"github.com/nais/api/internal/graph/pagination"
 	"github.com/nais/api/internal/persistence/kafkatopic"
 	"github.com/nais/api/internal/persistence/opensearch"
 	"github.com/nais/api/internal/persistence/postgres"
@@ -61,24 +62,40 @@ func accessManagementError(err error) error {
 	}
 }
 
-func resolveAccessRecipient(ctx context.Context, id ident.Ident) (iam.Principal, error) {
+func resolveAccessRecipient(ctx context.Context, id ident.Ident, team *slug.Slug) (iam.AccessGrantRecipient, iam.Principal, error) {
 	node, err := ident.GetByIdent(ctx, id)
 	if err != nil {
-		return iam.Principal{}, err
+		return nil, iam.Principal{}, err
 	}
 	switch recipient := node.(type) {
 	case *user.User:
-		return iam.UserPrincipal(recipient.UUID, recipient.Email), nil
+		return recipient, iam.UserPrincipal(recipient.UUID, recipient.Email), nil
 	case *serviceaccount.ServiceAccount:
-		return iam.ServiceAccountPrincipal(recipient.UUID, recipient.Name), nil
-	case *repository.Repository:
-		if recipient.RepositoryID != nil && *recipient.RepositoryID != "" {
-			return iam.GitHubRepositoryPrincipal(recipient.Name, *recipient.RepositoryID), nil
+		if recipient.TeamSlug != nil && (team == nil || *team != *recipient.TeamSlug) {
+			return nil, iam.Principal{}, apierror.Errorf("A team-owned service account can receive grants only in its own team.")
 		}
-		return iam.Principal{}, apierror.Errorf("The repository must be verified before it can receive an access grant.")
+		return recipient, iam.ServiceAccountPrincipal(recipient.UUID, recipient.Name), nil
 	default:
-		return iam.Principal{}, apierror.Errorf("Choose a user, service account, or repository to receive the grant.")
+		return nil, iam.Principal{}, apierror.Errorf("Choose a user or service account to receive the grants.")
 	}
+}
+
+func recipientAccessGrants(ctx context.Context, recipient iam.Principal, team *slug.Slug, first *int, after *pagination.Cursor, last *int, before *pagination.Cursor) (*iam.AccessGrantConnection, error) {
+	actor, err := iam.PrincipalFromContext(ctx)
+	if err != nil {
+		return nil, err
+	}
+	page, err := pagination.ParsePage(first, after, last, before)
+	if err != nil {
+		return nil, err
+	}
+	grants, err := iam.ListRecipientGrants(ctx, actor, iam.RecipientGrantScope{
+		Principal: recipient, Scope: iam.AccessScope(nil, team), Team: team,
+	})
+	if err != nil {
+		return nil, accessManagementError(err)
+	}
+	return grants.Connection(page), nil
 }
 
 func buildPreflightCheck(ctx context.Context, spec iam.PermissionSpec, chk *iam.ViewerAccessCheckInput) (iam.CheckRequest, *iam.ViewerAccessStatus) {
@@ -145,6 +162,14 @@ func buildPreflightCheck(ctx context.Context, spec iam.PermissionSpec, chk *iam.
 
 	if resName == "" {
 		return unresolved()
+	}
+
+	if spec.Permission == postgres.PermissionAccessGrant {
+		req, err := postgres.AccessCheck(teamSlug, envName, resName)
+		if err != nil {
+			return denied()
+		}
+		return req, nil
 	}
 
 	if spec.TwoStateUpdate {
@@ -238,7 +263,7 @@ func buildExistingNodePreflightCheck(
 	case *postgres.PostgresAccess:
 		kind = postgres.TargetKindPostgresAccess
 		ts := n.TeamSlug
-		teamSlug, envName, resName, labels = &ts, n.EnvironmentName, n.Name, map[string]string{}
+		teamSlug, envName, resName, labels = &ts, n.EnvironmentName, n.PostgresName, map[string]string{}
 	case *valkey.Valkey:
 		kind = valkey.TargetKindValkey
 		ts := n.TeamSlug
@@ -310,6 +335,14 @@ func buildExistingNodePreflightCheck(
 
 	if teamSlug == nil {
 		return iam.TenantTargetCheck(spec.Permission), nil
+	}
+
+	if spec.Permission == postgres.PermissionAccessGrant {
+		req, err := postgres.AccessCheck(*teamSlug, envName, resName)
+		if err != nil {
+			return denied()
+		}
+		return req, nil
 	}
 
 	if envName == "" {

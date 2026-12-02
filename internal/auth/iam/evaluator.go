@@ -241,12 +241,16 @@ func evaluateOne(ctx context.Context, principal Principal, req CheckRequest, sna
 	if err != nil {
 		return Decision{}, err
 	}
+	if req.Permission == PermissionIAMBindingsRead && principal.Kind == PrincipalUser &&
+		req.Team != nil && *req.Team != "" && !req.TeamBindingOnly && !req.RequireExplicitGrant {
+		return Decision{Allowed: true, Status: DecisionAllowed}, nil
+	}
 
 	var matchedIDs []uuid.UUID
 	seenMatched := make(map[uuid.UUID]struct{})
 
 	for _, state := range states {
-		stateMatched, sawUnresolved, evalErr := evaluateState(ctx, req, spec, state, snap)
+		stateMatched, sawUnresolved, evalErr := evaluateState(ctx, req, spec, state, snap, evalCondition)
 		if len(stateMatched) > 0 {
 			for _, id := range stateMatched {
 				if _, dup := seenMatched[id]; !dup {
@@ -310,7 +314,16 @@ func evaluateState(
 	spec PermissionSpec,
 	state ResourceAttributes,
 	snap *loadedPolicySnapshot,
+	evaluateCondition func(context.Context, string, ResourceAttributes) (bool, error),
 ) (matched []uuid.UUID, sawUnresolved bool, firstEvalErr error) {
+	targetScope := ScopeTenant
+	if req.Team != nil && *req.Team != "" {
+		targetScope = ScopeTeam
+	}
+	if !spec.SupportsScope(targetScope) {
+		return nil, false, nil
+	}
+
 	now := snap.now
 
 	for _, b := range snap.bindings {
@@ -320,18 +333,22 @@ func evaluateState(
 		if b.ExpiresAt != nil && !now.Before(*b.ExpiresAt) {
 			continue
 		}
-		if !spec.SupportsScope(b.ScopeType) {
-			continue
-		}
 		if req.TeamBindingOnly && b.ScopeType != ScopeTeam {
 			continue
 		}
 		if !scopeMatchesTarget(b.ScopeType, b.ScopeTeamSlug, req.Team) {
 			continue
 		}
+		if targetScope == ScopeTenant && isPredefinedTeamRole(b.RoleID) {
+			continue
+		}
+		// Legacy tenant assignments did not confer team-only permissions.
+		if b.Source == BindingSourceMigrationBackfill && b.ScopeType == ScopeTenant && !spec.SupportsScope(ScopeTenant) {
+			continue
+		}
 
 		role := snap.roles[b.RoleID]
-		if role == nil || !slices.Contains(role.Permissions, req.Permission) || !slices.Contains(b.GrantedPermissions, req.Permission) {
+		if role == nil || !slices.Contains(role.Permissions, req.Permission) {
 			continue
 		}
 		if isGrantManagementPermission(req.Permission) && (!isAdministrativeRole(b.RoleID) || b.ConditionCEL != nil) {
@@ -339,7 +356,7 @@ func evaluateState(
 		}
 
 		if b.ConditionCEL != nil && *b.ConditionCEL != "" {
-			condOK, err := evalCondition(ctx, *b.ConditionCEL, state)
+			condOK, err := evaluateCondition(ctx, *b.ConditionCEL, state)
 			if err != nil {
 				if errors.Is(err, ErrUnresolvedTarget) {
 					sawUnresolved = true

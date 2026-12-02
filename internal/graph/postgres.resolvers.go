@@ -41,10 +41,6 @@ func (r *jobResolver) Postgreses(ctx context.Context, obj *job.Job, first *int, 
 }
 
 func (r *mutationResolver) CreatePostgresAccess(ctx context.Context, input postgres.CreatePostgresAccessInput) (*postgres.CreatePostgresAccessPayload, error) {
-	if err := authz.CanGrantPostgresAccess(ctx, input.TeamSlug); err != nil {
-		return nil, err
-	}
-
 	return postgres.CreatePostgresAccess(ctx, input)
 }
 

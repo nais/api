@@ -7,11 +7,14 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/nais/api/internal/auth/authz/authzsql"
+	"github.com/nais/api/internal/graph/apierror"
 	"github.com/nais/api/internal/graph/ident"
 	"github.com/nais/api/internal/graph/pagination"
 	"github.com/nais/api/internal/slug"
 	"k8s.io/utils/ptr"
 )
+
+const gitHubRepositoryRole = "GitHub repository"
 
 func ListRoles(ctx context.Context, page *pagination.Pagination, filter *RoleFilter) (*RoleConnection, error) {
 	q := db(ctx)
@@ -80,7 +83,7 @@ func ForUser(ctx context.Context, userID uuid.UUID) ([]*Role, error) {
 }
 
 func ForGitHubRepo(ctx context.Context, teamSlug slug.Slug) ([]*Role, error) {
-	role, err := GetRole(ctx, "GitHub repository")
+	role, err := GetRole(ctx, gitHubRepositoryRole)
 	if err != nil {
 		return nil, err
 	}
@@ -100,6 +103,9 @@ func ForServiceAccount(ctx context.Context, serviceAccountID uuid.UUID) ([]*Role
 }
 
 func AssignRoleToServiceAccount(ctx context.Context, serviceAccountID uuid.UUID, roleName string) error {
+	if roleName == gitHubRepositoryRole {
+		return apierror.Errorf("The GitHub repository role is assigned through repository links.")
+	}
 	return db(ctx).AssignRoleToServiceAccount(ctx, authzsql.AssignRoleToServiceAccountParams{
 		ServiceAccountID: serviceAccountID,
 		RoleName:         roleName,

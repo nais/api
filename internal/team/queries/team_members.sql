@@ -102,6 +102,16 @@ WHERE
 	AND target_team_slug = @team_slug::slug
 ;
 
+-- name: UpdateMemberRole :execrows
+UPDATE user_roles
+SET
+	role_name = @role_name
+WHERE
+	user_id = @user_id
+	AND target_team_slug = @team_slug::slug
+	AND role_name = @previous_role_name
+;
+
 -- name: UserIsMember :one
 SELECT
 	EXISTS (

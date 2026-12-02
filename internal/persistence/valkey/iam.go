@@ -1,6 +1,13 @@
 package valkey
 
-import "github.com/nais/api/internal/auth/iam"
+import (
+	"context"
+	"slices"
+
+	"github.com/nais/api/internal/auth/iam"
+	"github.com/nais/api/internal/slug"
+	"github.com/nais/api/internal/team"
+)
 
 const (
 	TargetKindValkey iam.TargetKind = "Valkey"
@@ -18,18 +25,18 @@ func init() {
 		iam.Action(PermissionCreate, "Create Valkey instances.",
 			iam.OnEnv(),
 			iam.OnLabels(),
-			iam.GrantTo(iam.RoleIDTeamMember, iam.RoleIDGitHubRepository),
+			iam.GrantTo(iam.RoleIDTeamMember, iam.RoleIDGitHubRepository, iam.RoleIDValkeyWriter),
 			iam.LegacyAuthz("valkeys:create")),
 		iam.Action(PermissionUpdate, "Update Valkey instances.",
 			iam.OnEnv(),
 			iam.OnLabels(),
 			iam.TwoState(),
-			iam.GrantTo(iam.RoleIDTeamMember, iam.RoleIDGitHubRepository),
+			iam.GrantTo(iam.RoleIDTeamMember, iam.RoleIDGitHubRepository, iam.RoleIDValkeyWriter),
 			iam.LegacyAuthz("valkeys:update")),
 		iam.Action(PermissionDelete, "Delete Valkey instances.",
 			iam.OnEnv(),
 			iam.OnLabels(),
-			iam.GrantTo(iam.RoleIDTeamMember),
+			iam.GrantTo(iam.RoleIDTeamMember, iam.RoleIDValkeyWriter),
 			iam.LegacyAuthz("valkeys:delete")),
 		iam.Action(PermissionCredentialsCreate, "Issue temporary credentials for a Valkey instance.",
 			iam.OnEnv(),
@@ -44,6 +51,26 @@ func init() {
 			iam.LegacyAuthz("service_maintenance:update:start")),
 	)
 
+	iam.RegisterCreationAvailability(PermissionCreate, creationTargets)
 	iam.RegisterApplyResource("aiven.io/v1alpha1", "Valkey", TargetKindValkey, PermissionCreate, PermissionUpdate)
 	iam.RegisterApplyResource("nais.io/v1", "Valkey", TargetKindValkey, PermissionCreate, PermissionUpdate)
+}
+
+func creationTargets(ctx context.Context, teamSlug slug.Slug) ([]iam.CreationTarget, error) {
+	supported := fromContext(ctx).naisWatcher.EnvironmentNames()
+	if len(supported) == 0 {
+		return nil, nil
+	}
+	environments, err := team.ListTeamEnvironments(ctx, teamSlug)
+	if err != nil {
+		return nil, err
+	}
+	var targets []iam.CreationTarget
+	for _, env := range environments {
+		if slices.Contains(supported, env.EnvironmentName) {
+			// The Console creation form does not set user labels.
+			targets = append(targets, iam.CreationTarget{Environment: env.EnvironmentName, Labels: map[string]string{}})
+		}
+	}
+	return targets, nil
 }

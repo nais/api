@@ -19,7 +19,7 @@ func init() {
 		Action(PermissionIAMRolesUpdate, "Update custom role metadata and permissions.",
 			HumanAndServiceAccount(),
 			LegacyAuthz("teams:members:admin"),
-			Indirect("Modifies custom role contents; existing bindings cannot gain unapproved permissions.")),
+			Indirect("Changes the permissions of all active grants of this role; adding permissions also requires grant authority.")),
 		Action(PermissionIAMRolesDelete, "Delete custom roles.",
 			HumanAndServiceAccount(),
 			LegacyAuthz("teams:members:admin")),
@@ -27,16 +27,16 @@ func init() {
 
 	RegisterPermissions(
 		TargetKindRoleBinding,
-		Action(PermissionIAMBindingsRead, "Inspect active and historical role bindings, issuers, and granted permissions.",
+		Action(PermissionIAMBindingsRead, "View active and historical access grants. Signed-in users can view active team grants by default.",
 			HumanAndServiceAccount(),
 			GrantTo(RoleIDGrantAdmin),
 			LegacyAuthz("teams:members:admin")),
-		Action(PermissionIAMBindingsManage, "Grant, renew, and revoke ordinary role bindings within scope.",
+		Action(PermissionIAMBindingsManage, "Add, update, and revoke ordinary role grants within scope.",
 			HumanOnly(),
 			GrantTo(RoleIDGrantAdmin),
 			LegacyAuthz("teams:members:admin"),
 			Indirect("Can grant any ordinary permission allowed at the binding's scope.")),
-		Action(PermissionIAMGrantAdminsManage, "Assign, renew, and revoke grant administration roles.",
+		Action(PermissionIAMGrantAdminsManage, "Add, update, and revoke grants of administration roles.",
 			HumanOnly(),
 			Indirect("Changes who is allowed to manage grants.")),
 	)

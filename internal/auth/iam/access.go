@@ -4,6 +4,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
+	"slices"
+	"strconv"
 	"time"
 
 	"github.com/google/uuid"
@@ -33,16 +36,31 @@ type (
 	AccessPermissionEdge       = pagination.Edge[*AccessPermission]
 	AccessRoleConnection       = pagination.Connection[*AccessRole]
 	AccessRoleEdge             = pagination.Edge[*AccessRole]
-	AccessGrantConnection      = pagination.Connection[*AccessGrant]
 	AccessGrantEdge            = pagination.Edge[*AccessGrant]
 )
 
-type AccessRoleFilter struct {
+type AccessGrantConnection struct {
+	*pagination.Connection[*AccessGrant]
+	Revision *string
+}
+
+type UserAccessGrantsFilter struct {
 	TeamSlug *slug.Slug
+}
+
+type ServiceAccountAccessGrantsFilter struct {
+	TeamSlug *slug.Slug
+}
+
+type AccessRoleFilter struct {
+	TeamSlug   *slug.Slug
+	GrantScope *ScopeType
+	ManualOnly *bool
 }
 
 type AccessGrantFilter struct {
 	TeamSlug          *slug.Slug
+	Scope             *ScopeType
 	IncludeHistorical *bool
 }
 
@@ -76,35 +94,52 @@ type DeleteAccessRolePayload struct {
 	DeletedID ident.Ident
 }
 
-type GrantAccessRoleInput struct {
-	RoleID      ident.Ident
-	RecipientID ident.Ident
-	TeamSlug    *slug.Slug
-	Condition   *string
-	ExpiresAt   *time.Time
+type SetAccessGrantsInput struct {
+	RecipientID      ident.Ident
+	TeamSlug         *slug.Slug
+	ExpectedRevision string
+	Grants           []*AccessGrantSelectionInput
+	RevokeReason     *string
 }
 
-type GrantAccessRolePayload struct {
-	Grant *AccessGrant
-}
-
-type RenewAccessGrantInput struct {
-	GrantID   ident.Ident
+type AccessGrantSelectionInput struct {
+	GrantID   *ident.Ident
+	RoleID    ident.Ident
 	Condition *string
 	ExpiresAt *time.Time
 }
 
-type RenewAccessGrantPayload struct {
-	Grant *AccessGrant
+func (i *AccessGrantSelectionInput) DesiredGrant() (DesiredGrant, error) {
+	roleID, err := parseAccessID(i.RoleID, accessRoleIdent)
+	if err != nil {
+		return DesiredGrant{}, err
+	}
+	desired := DesiredGrant{RoleID: roleID, Condition: i.Condition, ExpiresAt: i.ExpiresAt}
+	if i.GrantID != nil {
+		grantID, err := parseAccessID(*i.GrantID, accessGrantIdent)
+		if err != nil {
+			return DesiredGrant{}, err
+		}
+		desired.BindingID = &grantID
+	}
+	return desired, nil
 }
 
-type RevokeAccessGrantInput struct {
-	GrantID ident.Ident
-	Reason  string
+type AccessGrantRecipient interface {
+	IsAccessGrantRecipient()
 }
 
-type RevokeAccessGrantPayload struct {
-	Grant *AccessGrant
+type SetAccessGrantsPayload struct {
+	Recipient AccessGrantRecipient
+	Result    *RecipientGrants
+}
+
+func (p *SetAccessGrantsPayload) Grants(first *int, after *pagination.Cursor, last *int, before *pagination.Cursor) (*AccessGrantConnection, error) {
+	page, err := pagination.ParsePage(first, after, last, before)
+	if err != nil {
+		return nil, err
+	}
+	return p.Result.Connection(page), nil
 }
 
 type AccessPermission struct {
@@ -164,6 +199,36 @@ func (r *AccessRole) Permissions() []string {
 	return permissionNames(r.RoleDefinition.Permissions)
 }
 
+func (r *AccessRole) Category() string {
+	if !r.Predefined() {
+		return RoleCategoryCustom
+	}
+	return r.RoleDefinition.Category
+}
+
+func (r *AccessRole) GrantScopes() []ScopeType {
+	return r.RoleDefinition.grantScopes()
+}
+
+func (r *AccessRole) ManualGrantAllowed() bool {
+	return r.RoleDefinition.manualGrantAllowed()
+}
+
+func (s ScopeType) MarshalGQL(w io.Writer) {
+	_, _ = io.WriteString(w, strconv.Quote(string(s)))
+}
+
+func (s *ScopeType) UnmarshalGQL(v any) error {
+	if scope, ok := v.(string); ok {
+		switch ScopeType(scope) {
+		case ScopeTenant, ScopeTeam:
+			*s = ScopeType(scope)
+			return nil
+		}
+	}
+	return fmt.Errorf("%v is not a valid AccessGrantScope", v)
+}
+
 func GetAccessRole(ctx context.Context, id ident.Ident) (*AccessRole, error) {
 	roleID, err := parseAccessID(id, accessRoleIdent)
 	if err != nil {
@@ -190,14 +255,25 @@ func GetAccessRole(ctx context.Context, id ident.Ident) (*AccessRole, error) {
 	return &AccessRole{RoleDefinition: role}, nil
 }
 
-func ListAccessRoles(ctx context.Context, actor Principal, team *slug.Slug, page *pagination.Pagination) (*AccessRoleConnection, error) {
-	scope := ScopeForTeam(team)
+func ListAccessRoles(ctx context.Context, actor Principal, filter *AccessRoleFilter, page *pagination.Pagination) (*AccessRoleConnection, error) {
+	if filter == nil {
+		filter = &AccessRoleFilter{}
+	}
+	team := filter.TeamSlug
+	scope := AccessScope(nil, team)
 	if err := AuthorizeBindingRead(ctx, actor, scope, team); err != nil {
 		return nil, err
 	}
 	roles, err := ListVisibleRoles(ctx, team)
 	if err != nil {
 		return nil, err
+	}
+	manualOnly := filter.ManualOnly != nil && *filter.ManualOnly
+	if filter.GrantScope != nil || manualOnly {
+		roles = slices.DeleteFunc(roles, func(role RoleDefinition) bool {
+			return (manualOnly && !role.manualGrantAllowed()) ||
+				(filter.GrantScope != nil && !slices.Contains(role.grantScopes(), *filter.GrantScope))
+		})
 	}
 	return pagination.NewConvertConnection(pagination.Slice(roles, page), page, len(roles), func(role RoleDefinition) *AccessRole {
 		return &AccessRole{RoleDefinition: &role}
@@ -220,12 +296,9 @@ func (g *AccessGrant) RoleID() ident.Ident {
 
 func (g *AccessGrant) RepositoryName() *string { return g.GitHubRepositoryName }
 func (g *AccessGrant) TeamSlug() *slug.Slug    { return g.ScopeTeamSlug }
+func (g *AccessGrant) Scope() ScopeType        { return g.Binding.ScopeType }
 func (g *AccessGrant) Condition() *string      { return g.ConditionCEL }
-func (g *AccessGrant) Managed() bool           { return g.Source != BindingSourceManual }
-func (g *AccessGrant) GrantedPermissions() []string {
-	return permissionNames(g.Binding.GrantedPermissions)
-}
-
+func (g *AccessGrant) Managed() bool           { return !g.editable() }
 func GetAccessGrant(ctx context.Context, id ident.Ident) (*AccessGrant, error) {
 	bindingID, err := parseAccessID(id, accessGrantIdent)
 	if err != nil {
@@ -246,7 +319,8 @@ func GetAccessGrant(ctx context.Context, id ident.Ident) (*AccessGrant, error) {
 	if err != nil {
 		return nil, err
 	}
-	if err := AuthorizeBindingRead(ctx, actor, ScopeType(row.ScopeType), row.ScopeTeamSlug); errors.Is(err, ErrPermissionDenied) {
+	historical := row.RevokedAt.Valid || (row.ExpiresAt.Valid && !nowUTC(ctx).Before(row.ExpiresAt.Time))
+	if err := authorizeBindingRead(ctx, actor, ScopeType(row.ScopeType), row.ScopeTeamSlug, historical); errors.Is(err, ErrPermissionDenied) {
 		return nil, apierror.ErrNotFound
 	} else if err != nil {
 		return nil, err
@@ -254,17 +328,34 @@ func GetAccessGrant(ctx context.Context, id ident.Ident) (*AccessGrant, error) {
 	return &AccessGrant{Binding: toBindingModel(row)}, nil
 }
 
-func ListAccessGrants(ctx context.Context, actor Principal, team *slug.Slug, includeHistorical bool, page *pagination.Pagination) (*AccessGrantConnection, error) {
-	grants, err := ListBindings(ctx, actor, ScopeForTeam(team), team, includeHistorical)
+func ListAccessGrants(ctx context.Context, actor Principal, filter *AccessGrantFilter, page *pagination.Pagination) (*AccessGrantConnection, error) {
+	if filter == nil {
+		filter = &AccessGrantFilter{}
+	}
+	team := filter.TeamSlug
+	historical := filter.IncludeHistorical != nil && *filter.IncludeHistorical
+	grants, err := ListBindings(ctx, actor, AccessScope(filter.Scope, team), team, historical)
 	if err != nil {
 		return nil, err
 	}
-	return pagination.NewConvertConnection(pagination.Slice(grants, page), page, len(grants), func(binding *Binding) *AccessGrant {
-		return &AccessGrant{Binding: binding}
-	}), nil
+	return accessGrantConnection(grants, page, nil), nil
 }
 
-func ScopeForTeam(team *slug.Slug) ScopeType {
+func (r *RecipientGrants) Connection(page *pagination.Pagination) *AccessGrantConnection {
+	return accessGrantConnection(r.Bindings, page, &r.Revision)
+}
+
+func accessGrantConnection(grants []*Binding, page *pagination.Pagination, revision *string) *AccessGrantConnection {
+	connection := pagination.NewConvertConnection(pagination.Slice(grants, page), page, len(grants), func(binding *Binding) *AccessGrant {
+		return &AccessGrant{Binding: binding}
+	})
+	return &AccessGrantConnection{Connection: connection, Revision: revision}
+}
+
+func AccessScope(scope *ScopeType, team *slug.Slug) ScopeType {
+	if scope != nil {
+		return *scope
+	}
 	if team != nil {
 		return ScopeTeam
 	}

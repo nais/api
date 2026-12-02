@@ -49,11 +49,9 @@ func (l dataloader) get(ctx context.Context, ids []uuid.UUID) ([]ActivityLogEntr
 }
 
 func db(ctx context.Context) *activitylogsql.Queries {
-	l := fromContext(ctx)
-
 	if tx := database.TransactionFromContext(ctx); tx != nil {
-		return l.internalQuerier.WithTx(tx)
+		return activitylogsql.New(tx)
 	}
 
-	return l.internalQuerier
+	return fromContext(ctx).internalQuerier
 }

@@ -9,11 +9,302 @@ import (
 	"time"
 
 	"github.com/google/go-cmp/cmp"
+	"github.com/google/uuid"
 	"github.com/nais/api/internal/auth/iam"
 	"github.com/nais/api/internal/slug"
+	"github.com/nais/api/internal/team"
 	"github.com/nais/api/internal/workload/application"
 	"github.com/nais/api/internal/workload/secret"
 )
+
+func TestSetRecipientGrants(t *testing.T) {
+	ctx, pool := startIAMTestDatabase(t)
+	payments := slug.Slug("payments")
+	adminID := seedTeamAndUser(t, ctx, pool, payments, "admin@example.com")
+	recipientID := seedTeamAndUser(t, ctx, pool, "", "recipient@example.com")
+	ownerID := seedTeamAndUser(t, ctx, pool, "", "owner@example.com")
+	managerID := seedTeamAndUser(t, ctx, pool, "", "manager@example.com")
+	admin := iam.UserPrincipal(adminID, "admin@example.com")
+	recipient := iam.UserPrincipal(recipientID, "recipient@example.com")
+	owner := iam.UserPrincipal(ownerID, "owner@example.com")
+	manager := iam.UserPrincipal(managerID, "manager@example.com")
+	if _, err := iam.BootstrapTenantAdmin(ctx, adminID, "initial setup"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `INSERT INTO user_roles (user_id, role_name, target_team_slug)
+		VALUES ($1, 'Team member', $3), ($2, 'Team owner', $3)`, recipientID, ownerID, payments); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := iam.GrantBinding(ctx, admin, iam.GrantBindingInput{
+		Principal: recipient, RoleID: iam.RoleIDJobWriter, ScopeType: iam.ScopeTenant,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	scope := iam.RecipientGrantScope{Principal: recipient, Scope: iam.ScopeTeam, Team: &payments}
+	read := func() *iam.RecipientGrants {
+		t.Helper()
+		result, err := iam.ListRecipientGrants(ctx, admin, scope)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return result
+	}
+	initial := read()
+	selections := []iam.DesiredGrant{{RoleID: iam.RoleIDApplicationWriter}, {RoleID: iam.RoleIDSecretWriter}}
+	errs := make(chan error, 2)
+	for range 2 {
+		go func() {
+			_, err := iam.SetRecipientGrants(ctx, admin, scope, initial.Revision, "", selections)
+			errs <- err
+		}()
+	}
+	successes, conflicts := 0, 0
+	for range 2 {
+		switch err := <-errs; {
+		case err == nil:
+			successes++
+		case errors.Is(err, iam.ErrBindingChanged):
+			conflicts++
+		default:
+			t.Fatal(err)
+		}
+	}
+	if successes != 1 || conflicts != 1 {
+		t.Fatalf("concurrent saves: got %d success(es), %d conflict(s)", successes, conflicts)
+	}
+	saved := read()
+	if len(saved.Bindings) != 2 || saved.Revision == initial.Revision {
+		t.Fatalf("expected two new manual grants: %+v", saved)
+	}
+	if _, err := iam.BackfillFromLegacy(ctx, pool); err != nil {
+		t.Fatal(err)
+	}
+	withLegacy := read()
+	if withLegacy.Revision == saved.Revision || len(withLegacy.Bindings) != 3 {
+		t.Fatalf("the backfilled Editor did not become part of the editable grant set: %+v", withLegacy)
+	}
+	if _, err := iam.SetRecipientGrants(ctx, admin, scope, saved.Revision, "stale", nil); !errors.Is(err, iam.ErrBindingChanged) {
+		t.Fatalf("expected the new backfilled grant to invalidate an older save: %v", err)
+	}
+	saved = withLegacy
+	var appGrant, editorGrant *iam.Binding
+	for _, binding := range saved.Bindings {
+		switch binding.RoleID {
+		case iam.RoleIDApplicationWriter:
+			appGrant = binding
+		case iam.RoleIDTeamMember:
+			editorGrant = binding
+		}
+	}
+	if appGrant == nil || editorGrant == nil || (&iam.AccessGrant{Binding: editorGrant}).Managed() {
+		t.Fatalf("expected the application and backfilled Editor grants to be editable: %+v", saved)
+	}
+	if _, err := iam.GrantBinding(ctx, owner, iam.GrantBindingInput{
+		Principal: manager, ScopeType: iam.ScopeTeam, TeamSlug: &payments, RoleID: iam.RoleIDGrantAdmin,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	ownerScope := iam.RecipientGrantScope{Principal: owner, Scope: iam.ScopeTeam, Team: &payments}
+	ownerGrants, err := iam.ListRecipientGrants(ctx, manager, ownerScope)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(ownerGrants.Bindings) != 1 || (&iam.AccessGrant{Binding: ownerGrants.Bindings[0]}).Managed() {
+		t.Fatalf("expected a backfilled Owner grant that is not source-managed: %+v", ownerGrants)
+	}
+	if _, err := iam.SetRecipientGrants(ctx, manager, ownerScope, ownerGrants.Revision, "remove owner", nil); !errors.Is(err, iam.ErrGrantManagementDenied) {
+		t.Fatalf("an ordinary grant administrator should not revoke Owners: %v", err)
+	}
+	managedScope := iam.RecipientGrantScope{Principal: admin, Scope: iam.ScopeTenant}
+	managed, err := iam.ListRecipientGrants(ctx, admin, managedScope)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(managed.Bindings) != 1 || !(&iam.AccessGrant{Binding: managed.Bindings[0]}).Managed() {
+		t.Fatalf("the bootstrap administrator grant should still be managed: %+v", managed)
+	}
+	if got, err := iam.SetRecipientGrants(ctx, admin, managedScope, managed.Revision, "", nil); err != nil ||
+		got.Revision != managed.Revision || len(got.Bindings) != 1 || got.Bindings[0].ID != managed.Bindings[0].ID {
+		t.Fatalf("omitting the bootstrap grant should leave it intact: %+v, %v", got, err)
+	}
+
+	auditCount := func() int {
+		t.Helper()
+		var count int
+		if err := pool.QueryRow(ctx, `SELECT COUNT(*) FROM iam_audit_entries WHERE scope_team_slug = $1`, payments).Scan(&count); err != nil {
+			t.Fatal(err)
+		}
+		return count
+	}
+	audits := auditCount()
+	failed := []iam.DesiredGrant{{RoleID: iam.RoleIDConfigWriter}, {RoleID: iam.RoleIDTenantAdmin}}
+	if _, err := iam.SetRecipientGrants(ctx, admin, scope, saved.Revision, "replacement", failed); !errors.Is(err, iam.ErrRoleVisibility) {
+		t.Fatalf("expected the invalid role to fail the save: %v", err)
+	}
+	if got := read(); got.Revision != saved.Revision || len(got.Bindings) != len(saved.Bindings) {
+		t.Errorf("failed save changed the grants: %v", got)
+	}
+	if count := auditCount(); count != audits {
+		t.Errorf("failed save changed the audit log: got %d entries, want %d", count, audits)
+	}
+	var activities int
+	if err := pool.QueryRow(ctx, `SELECT COUNT(*) FROM activity_log_entries WHERE resource_type = 'ACCESS_GRANT' AND team_slug = $1`,
+		payments).Scan(&activities); err != nil || activities != 2 {
+		t.Errorf("expected only the two successful grant additions in the activity log: count=%d, err=%v", activities, err)
+	}
+
+	condition := `resource.environment == "dev"`
+	updated, err := iam.SetRecipientGrants(ctx, manager, scope, saved.Revision, "no longer needed", []iam.DesiredGrant{
+		{BindingID: &appGrant.ID, RoleID: appGrant.RoleID},
+		{BindingID: &editorGrant.ID, RoleID: editorGrant.RoleID, Condition: &condition},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(updated.Bindings) != 2 || !slices.ContainsFunc(updated.Bindings, func(b *iam.Binding) bool {
+		return b.ID == appGrant.ID && b.Revision == appGrant.Revision
+	}) || !slices.ContainsFunc(updated.Bindings, func(b *iam.Binding) bool {
+		return b.ID == editorGrant.ID && b.Source == iam.BindingSourceManual && b.ConditionCEL != nil && *b.ConditionCEL == condition
+	}) {
+		t.Errorf("expected the unchanged application grant and the restricted Editor grant: %+v", updated)
+	}
+	if got, err := iam.SetRecipientGrants(ctx, admin, ownerScope, ownerGrants.Revision, "owner rotated", nil); err != nil || len(got.Bindings) != 0 {
+		t.Fatalf("an authorized administrator should be able to revoke a backfilled Owner: %+v, %v", got, err)
+	}
+	var legacyRoles int
+	if err := pool.QueryRow(ctx, `SELECT COUNT(*) FROM user_roles WHERE target_team_slug = $1 AND user_id IN ($2, $3)`,
+		payments, recipientID, ownerID).Scan(&legacyRoles); err != nil || legacyRoles != 0 {
+		t.Fatalf("edited and revoked grants must not confer legacy access: count=%d, err=%v", legacyRoles, err)
+	}
+	if report, err := iam.BackfillFromLegacy(ctx, pool); err != nil || report.UserBindingsCreated != 0 || report.UserBindingsRevoked != 0 {
+		t.Fatalf("backfill reimported or revoked an IAM-controlled grant: %+v, %v", report, err)
+	}
+	if got := read(); got.Revision != updated.Revision {
+		t.Errorf("backfill changed the edited grant set: %+v", got)
+	}
+	tenant, err := iam.ListRecipientGrants(ctx, admin, iam.RecipientGrantScope{Principal: recipient, Scope: iam.ScopeTenant})
+	if err != nil || len(tenant.Bindings) != 1 {
+		t.Errorf("team save changed tenant grants: result=%v, err=%v", tenant, err)
+	}
+}
+
+func TestTenantGrantsApplyToTeams(t *testing.T) {
+	ctx, pool := startIAMTestDatabase(t)
+	payments, billing := slug.Slug("payments"), slug.Slug("billing")
+	newUser := func(team slug.Slug, email string) iam.Principal {
+		return iam.UserPrincipal(seedTeamAndUser(t, ctx, pool, team, email), email)
+	}
+	admin := newUser("", "tenant-admin@example.com")
+	owner := newUser("", "all-teams-owner@example.com")
+	editor := newUser("", "all-teams-editor@example.com")
+	manager := newUser("", "tenant-grants@example.com")
+	legacy := newUser("", "legacy-editor@example.com")
+	recipient := newUser(payments, "team-recipient@example.com")
+
+	if _, err := iam.BootstrapTenantAdmin(ctx, admin.UserID, "initial setup"); err != nil {
+		t.Fatal(err)
+	}
+	grant := func(actor, principal iam.Principal, roleID uuid.UUID, scope iam.ScopeType, teamSlug *slug.Slug) (*iam.Binding, error) {
+		return iam.GrantBinding(ctx, actor, iam.GrantBindingInput{
+			Principal: principal, RoleID: roleID, ScopeType: scope, TeamSlug: teamSlug,
+		})
+	}
+	if _, err := grant(admin, manager, iam.RoleIDGrantAdmin, iam.ScopeTenant, nil); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := grant(manager, editor, iam.RoleIDTeamMember, iam.ScopeTenant, nil); !errors.Is(err, iam.ErrGrantManagementDenied) {
+		t.Errorf("tenant grant administrator issued a tenant Editor grant: %v", err)
+	}
+	if _, err := grant(admin, admin, iam.RoleIDTeamOwner, iam.ScopeTenant, nil); !errors.Is(err, iam.ErrGrantManagementDenied) {
+		t.Errorf("tenant administrator appointed themselves as Owner across all teams: %v", err)
+	}
+	if _, err := grant(admin, recipient, iam.RoleIDGitHubRepository, iam.ScopeTeam, &payments); !errors.Is(err, iam.ErrManagedBinding) {
+		t.Errorf("manually granted repository deployment role: %v", err)
+	}
+
+	if _, err := grant(admin, owner, iam.RoleIDTeamOwner, iam.ScopeTenant, nil); err != nil {
+		t.Fatal(err)
+	}
+	editorBinding, err := grant(admin, editor, iam.RoleIDTeamMember, iam.ScopeTenant, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	mixedRole, err := iam.CreateRole(ctx, admin, iam.CreateRoleInput{
+		OwnerScope: iam.RoleOwnerTenant, Name: "Team creator and secret reader",
+		Permissions: []iam.Permission{team.PermissionCreate, secret.PermissionReadValues},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := grant(admin, recipient, mixedRole.ID, iam.ScopeTenant, nil); err != nil {
+		t.Fatal(err)
+	}
+	if err := iam.AuthorizePrincipal(ctx, recipient, iam.TenantTargetCheck(team.PermissionCreate)); err != nil {
+		t.Errorf("tenant grant did not confer its tenant-only permission: %v", err)
+	}
+	newUser(billing, "future-team-user@example.com")
+
+	if _, err := pool.Exec(ctx, `INSERT INTO user_roles (user_id, role_name) VALUES ($1, 'Team member')`, legacy.UserID); err != nil {
+		t.Fatal(err)
+	}
+	if report, err := iam.BackfillFromLegacy(ctx, pool); err != nil || report.UserBindingsCreated != 1 {
+		t.Fatalf("seed legacy tenant grant: report=%+v, err=%v", report, err)
+	}
+
+	for _, target := range []slug.Slug{payments, billing} {
+		read, err := iam.ExistingResourceCheck(secret.PermissionReadValues, target, "dev", secret.TargetKindSecret, "example", nil, "1")
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, principal := range []iam.Principal{owner, editor} {
+			decisions, err := iam.EvaluateBatch(ctx, principal, []iam.CheckRequest{read, iam.TenantTargetCheck(iam.PermissionIAMBindingsRead)})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !decisions[0].Allowed || decisions[1].Allowed {
+				t.Errorf("%s: expected secret access to %s but no tenant grant access, got %v", principal.Identity, target, decisions)
+			}
+			if direct, err := iam.IsDirectTeamMember(ctx, principal, target); err != nil || direct {
+				t.Errorf("%s: tenant grant changed direct membership in %s, direct=%v, err=%v", principal.Identity, target, direct, err)
+			}
+		}
+		if err := iam.AuthorizePrincipal(ctx, recipient, read); err != nil {
+			t.Errorf("tenant grant did not confer its team-only permission for %s: %v", target, err)
+		}
+		if err := iam.AuthorizePrincipal(ctx, legacy, read); !errors.Is(err, iam.ErrPermissionDenied) {
+			t.Errorf("existing tenant Editor binding gained secret access to %s: %v", target, err)
+		}
+		manageRoster, err := iam.TeamTargetCheck(team.PermissionMembersManage, target, team.TargetKindTeam, target.String())
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := iam.AuthorizePrincipal(ctx, owner, manageRoster); err != nil {
+			t.Errorf("Owner cannot manage team %s: %v", target, err)
+		}
+		if err := iam.AuthorizePrincipal(ctx, editor, manageRoster); !errors.Is(err, iam.ErrPermissionDenied) {
+			t.Errorf("Editor can manage team %s: %v", target, err)
+		}
+	}
+	if _, err := grant(owner, recipient, iam.RoleIDGrantAdmin, iam.ScopeTeam, &billing); err != nil {
+		t.Errorf("Owner cannot appoint a team grant administrator: %v", err)
+	}
+	if _, err := grant(owner, recipient, iam.RoleIDGrantAdmin, iam.ScopeTenant, nil); !errors.Is(err, iam.ErrGrantManagementDenied) {
+		t.Errorf("Owner appointed a tenant grant administrator: %v", err)
+	}
+	if _, err := grant(owner, recipient, iam.RoleIDTenantAdmin, iam.ScopeTenant, nil); !errors.Is(err, iam.ErrGrantManagementDenied) {
+		t.Errorf("Owner appointed a Tenant administrator: %v", err)
+	}
+	if _, err := iam.RevokeBinding(ctx, admin, iam.RevokeBindingInput{BindingID: editorBinding.ID, Reason: "test complete"}); err != nil {
+		t.Fatal(err)
+	}
+	read, err := iam.ExistingResourceCheck(secret.PermissionReadValues, billing, "dev", secret.TargetKindSecret, "example", nil, "1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := iam.AuthorizePrincipal(ctx, editor, read); !errors.Is(err, iam.ErrPermissionDenied) {
+		t.Errorf("Editor retained inherited access after revocation: %v", err)
+	}
+}
 
 func TestGrantAdministrationScope(t *testing.T) {
 	ctx, pool := startIAMTestDatabase(t)
@@ -136,7 +427,7 @@ func TestGrantAdministrationScope(t *testing.T) {
 	}
 }
 
-func TestGrantRenewalAndDurability(t *testing.T) {
+func TestRoleInheritanceAndGrantDurability(t *testing.T) {
 	baseCtx, pool := startIAMTestDatabase(t)
 	payments := slug.Slug("payments")
 	newUser := func(email string) iam.Principal {
@@ -167,7 +458,7 @@ func TestGrantRenewalAndDurability(t *testing.T) {
 	}
 	role, err := iam.CreateRole(ctx, owner, iam.CreateRoleInput{
 		OwnerScope: iam.RoleOwnerTeam, OwnerTeamSlug: &payments, Name: "Writer",
-		Permissions: []iam.Permission{application.PermissionUpdate},
+		Permissions: []iam.Permission{application.PermissionDelete},
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -185,27 +476,67 @@ func TestGrantRenewalAndDurability(t *testing.T) {
 		t.Fatalf("grant a dev-only writer binding until the administrator's expiry: %v", err)
 	}
 
-	updatedPermissions := []iam.Permission{application.PermissionUpdate, secret.PermissionDelete}
-	if _, err := iam.UpdateRole(ctx, owner, iam.UpdateRoleInput{RoleID: role.ID, Permissions: &updatedPermissions}); err != nil {
+	updatedPermissions := []iam.Permission{secret.PermissionDelete}
+	editorRole, err := iam.CreateRole(ctx, owner, iam.CreateRoleInput{
+		OwnerScope: iam.RoleOwnerTeam, OwnerTeamSlug: &payments, Name: "Role editor",
+		Permissions: []iam.Permission{iam.PermissionIAMRolesUpdate, iam.PermissionIAMBindingsRead},
+	})
+	if err != nil {
 		t.Fatal(err)
+	}
+	if _, err := iam.GrantBinding(ctx, owner, iam.GrantBindingInput{
+		Principal: manager, ScopeType: iam.ScopeTeam, TeamSlug: &payments, RoleID: editorRole.ID,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := iam.UpdateRole(ctx, manager, iam.UpdateRoleInput{RoleID: role.ID, Permissions: &updatedPermissions}); !errors.Is(err, iam.ErrGrantManagementDenied) {
+		t.Errorf("expiring grant authority expanded a role used by existing grants: %v", err)
 	}
 	secretDelete, err := iam.ExistingResourceCheck(secret.PermissionDelete, payments, "dev", secret.TargetKindSecret, "example", nil, "1")
 	if err != nil {
 		t.Fatal(err)
 	}
 	if err := iam.AuthorizePrincipal(ctx, writer, secretDelete); !errors.Is(err, iam.ErrPermissionDenied) {
-		t.Errorf("permission added to the role without renewal: got %v, want ErrPermissionDenied", err)
+		t.Errorf("a denied role update changed the existing grant: %v", err)
 	}
-	renew := iam.RenewBindingInput{BindingID: writerBinding.ID, ConditionCEL: &dev, ExpiresAt: &later}
-	if _, err := iam.RenewBinding(ctx, manager, renew); !errors.Is(err, iam.ErrGrantManagementDenied) {
-		t.Errorf("renewal beyond the administrator's deadline: got %v, want ErrGrantManagementDenied", err)
+	if _, err := iam.UpdateRole(ctx, owner, iam.UpdateRoleInput{RoleID: role.ID, Permissions: &updatedPermissions}); err != nil {
+		t.Fatal(err)
 	}
-	renew.ExpiresAt = &deadline
-	if _, err := iam.RenewBinding(ctx, manager, renew); err != nil {
-		t.Fatalf("renew dev-only writer binding: %v", err)
+	if err := iam.AuthorizePrincipal(ctx, writer, secretDelete); err != nil {
+		t.Errorf("permission added to the role must take effect on the existing grant: %v", err)
+	}
+	prodDelete, err := iam.ExistingResourceCheck(secret.PermissionDelete, payments, "prod", secret.TargetKindSecret, "example", nil, "1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	devDelete, err := iam.ExistingResourceCheck(application.PermissionDelete, payments, "dev", application.TargetKindApplication, "example", nil, "1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, check := range []iam.CheckRequest{prodDelete, devDelete} {
+		if err := iam.AuthorizePrincipal(ctx, writer, check); !errors.Is(err, iam.ErrPermissionDenied) {
+			t.Errorf("role change bypassed the grant condition or retained a removed permission: %v", err)
+		}
+	}
+	expiredCtx := iam.NewContext(baseCtx, pool, iam.WithClock(func() time.Time { return deadline }))
+	if err := iam.AuthorizePrincipal(expiredCtx, writer, secretDelete); !errors.Is(err, iam.ErrPermissionDenied) {
+		t.Errorf("new permission bypassed the grant expiry: %v", err)
+	}
+	writerScope := iam.RecipientGrantScope{Principal: writer, Scope: iam.ScopeTeam, Team: &payments}
+	current, err := iam.ListRecipientGrants(ctx, owner, writerScope)
+	if err != nil {
+		t.Fatal(err)
+	}
+	update := []iam.DesiredGrant{{BindingID: &writerBinding.ID, RoleID: role.ID, Condition: &dev, ExpiresAt: &later}}
+	if _, err := iam.SetRecipientGrants(ctx, manager, writerScope, current.Revision, "", update); !errors.Is(err, iam.ErrGrantManagementDenied) {
+		t.Errorf("update beyond the administrator's deadline: got %v, want ErrGrantManagementDenied", err)
+	}
+	update[0].ExpiresAt = new(deadline.Add(-time.Minute))
+	saved, err := iam.SetRecipientGrants(ctx, manager, writerScope, current.Revision, "", update)
+	if err != nil {
+		t.Fatalf("update dev-only writer binding: %v", err)
 	}
 
-	expiredCtx := iam.NewContext(baseCtx, pool, iam.WithClock(func() time.Time { return deadline }))
 	grant.ExpiresAt = &later
 	if _, err := iam.GrantBinding(expiredCtx, manager, grant); !errors.Is(err, iam.ErrGrantManagementDenied) {
 		t.Errorf("issuing a grant exactly at administrator expiry: got %v, want ErrGrantManagementDenied", err)
@@ -213,21 +544,15 @@ func TestGrantRenewalAndDurability(t *testing.T) {
 	if _, err := iam.RevokeBinding(ctx, owner, iam.RevokeBindingInput{BindingID: managerBinding.ID, Reason: "manager rotated off the project"}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := iam.RenewBinding(ctx, manager, renew); !errors.Is(err, iam.ErrGrantManagementDenied) {
-		t.Errorf("renewal by a revoked administrator: got %v, want ErrGrantManagementDenied", err)
+	update[0].ExpiresAt = &deadline
+	if _, err := iam.SetRecipientGrants(ctx, manager, writerScope, saved.Revision, "", update); !errors.Is(err, iam.ErrGrantManagementDenied) {
+		t.Errorf("update by a revoked administrator: got %v, want ErrGrantManagementDenied", err)
 	}
 	if _, err := pool.Exec(ctx, `DELETE FROM users WHERE id = $1`, manager.UserID); err != nil {
 		t.Fatal(err)
 	}
 	if err := iam.AuthorizePrincipal(ctx, writer, secretDelete); err != nil {
-		t.Errorf("renewed permission must survive the removal of its issuer: %v", err)
-	}
-	prodDelete, err := iam.ExistingResourceCheck(secret.PermissionDelete, payments, "prod", secret.TargetKindSecret, "example", nil, "1")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := iam.AuthorizePrincipal(ctx, writer, prodDelete); !errors.Is(err, iam.ErrPermissionDenied) {
-		t.Errorf("renewed dev-only binding authorizing prod: got %v, want ErrPermissionDenied", err)
+		t.Errorf("grant must survive the removal of its issuer: %v", err)
 	}
 
 	roster, err := iam.ListTeamRoster(ctx, payments)
@@ -261,7 +586,7 @@ func TestGrantRenewalAndDurability(t *testing.T) {
 	var auditCount int
 	if err := pool.QueryRow(ctx, `
 		SELECT count(*) FROM iam_audit_entries
-		WHERE target_binding_id = $1 AND action IN ('BINDING_GRANTED', 'BINDING_RENEWED', 'BINDING_REVOKED')
+		WHERE target_binding_id = $1 AND action IN ('BINDING_GRANTED', 'BINDING_UPDATED', 'BINDING_REVOKED')
 	`, writerBinding.ID).Scan(&auditCount); err != nil {
 		t.Fatal(err)
 	}

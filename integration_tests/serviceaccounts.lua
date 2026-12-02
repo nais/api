@@ -210,6 +210,36 @@ Test.gql("Assign role to service account as non-admin", function(t)
 	}
 end)
 
+Test.gql("Reject manually assigning GitHub repository role", function(t)
+	t.addHeader("x-user-email", admin:email())
+
+	t.query(string.format([[
+		mutation {
+			assignRoleToServiceAccount(
+				input: {
+					serviceAccountID: "%s"
+					roleName: "GitHub repository"
+				}
+			) {
+				serviceAccount {
+					id
+				}
+			}
+		}
+	]], State.saID))
+
+	t.check {
+		data = Null,
+		errors = {
+			{
+				locations = NotNull(),
+				message = "The GitHub repository role is assigned through repository links.",
+				path = { "assignRoleToServiceAccount" },
+			},
+		},
+	}
+end)
+
 Test.gql("Assign role to service account as admin", function(t)
 	t.addHeader("x-user-email", admin:email())
 

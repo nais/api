@@ -42,12 +42,6 @@ type GrantBindingInput struct {
 	SyncExternal bool
 }
 
-type RenewBindingInput struct {
-	BindingID    uuid.UUID
-	ConditionCEL *string
-	ExpiresAt    *time.Time
-}
-
 type RevokeBindingInput struct {
 	BindingID uuid.UUID
 	Reason    string
@@ -161,34 +155,11 @@ func UpdateRole(ctx context.Context, actor Principal, input UpdateRoleInput) (*R
 		return nil, ErrPredefinedRole
 	}
 
-	existing, err := GetRole(ctx, input.RoleID)
-	if err != nil {
-		return nil, err
-	}
-
-	var authReq CheckRequest
-	if existing.OwnerScope == RoleOwnerTenant {
-		authReq = TenantTargetCheck(PermissionIAMRolesUpdate)
-	} else {
-		authReq, err = TeamTargetCheck(PermissionIAMRolesUpdate, *existing.OwnerTeamSlug, TargetKindRole, existing.Name)
-		if err != nil {
-			return nil, err
-		}
-	}
-	if err := AuthorizePrincipal(ctx, actor, authReq); err != nil {
-		return nil, err
-	}
-
 	var trimmedName *string
 	if input.Name != nil {
 		n := strings.TrimSpace(*input.Name)
 		if n == "" || len(n) > 120 {
 			return nil, fmt.Errorf("%w: role name must be 1..120 characters", ErrInvalidTarget)
-		}
-		if existing.OwnerScope == RoleOwnerTenant {
-			if _, exists := LookupPredefinedRoleByName(n); exists {
-				return nil, ErrRoleAlreadyExists
-			}
 		}
 		trimmedName = &n
 	}
@@ -199,35 +170,71 @@ func UpdateRole(ctx context.Context, actor Principal, input UpdateRoleInput) (*R
 		trimmedDesc = &d
 	}
 
-	var normalizedPerms []Permission
-	if input.Permissions != nil {
-		normalizedPerms, err = validateCustomRolePermissions(existing.OwnerScope, *input.Permissions)
-		if err != nil {
-			return nil, fmt.Errorf("%w: %w", ErrInvalidTarget, err)
-		}
-	}
-
 	var out *RoleDefinition
-	err = database.Transaction(ctx, func(ctx context.Context) error {
+	err := database.Transaction(ctx, func(ctx context.Context) error {
 		q, err := db(ctx)
 		if err != nil {
 			return err
 		}
-
-		updatedRow, err := q.UpdateCustomRole(ctx, iamsql.UpdateCustomRoleParams{
-			ID:          input.RoleID,
-			Name:        trimmedName,
-			Description: trimmedDesc,
-		})
+		existing, err := q.LockCustomRole(ctx, input.RoleID)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return ErrRoleNotFound
+		}
 		if err != nil {
-			if isUniqueViolation(err) {
-				return ErrRoleAlreadyExists
-			}
 			return err
 		}
+		owner := RoleOwnerScope(existing.OwnerScope)
+		scope := ScopeTypeForRoleOwner(owner)
+		authReq := TenantTargetCheck(PermissionIAMRolesUpdate)
+		if scope == ScopeTeam {
+			authReq, err = TeamTargetCheck(PermissionIAMRolesUpdate, *existing.OwnerTeamSlug, TargetKindRole, existing.Name)
+			if err != nil {
+				return err
+			}
+		}
+		if err := AuthorizePrincipal(ctx, actor, authReq); err != nil {
+			return err
+		}
+		if owner == RoleOwnerTenant && trimmedName != nil {
+			if _, exists := LookupPredefinedRoleByName(*trimmedName); exists {
+				return ErrRoleAlreadyExists
+			}
+		}
 
-		finalPerms := existing.Permissions
+		previous, err := q.ListCustomRolePermissions(ctx, input.RoleID)
+		if err != nil {
+			return err
+		}
+		finalPerms := make([]Permission, 0, len(previous))
+		for _, row := range previous {
+			permission := Permission(row.Permission)
+			if _, ok := LookupPermission(permission); ok {
+				finalPerms = append(finalPerms, permission)
+			}
+		}
 		if input.Permissions != nil {
+			normalizedPerms, err := validateCustomRolePermissions(owner, *input.Permissions)
+			if err != nil {
+				return fmt.Errorf("%w: %w", ErrInvalidTarget, err)
+			}
+			current := make(map[Permission]bool, len(finalPerms))
+			for _, permission := range finalPerms {
+				current[permission] = true
+			}
+			var added []string
+			for _, permission := range normalizedPerms {
+				if !current[permission] {
+					added = append(added, string(permission))
+				}
+			}
+			if len(added) > 0 {
+				if err := authorizeBindingManagement(ctx, actor, bindingManagementCheck{
+					scope: scope, team: existing.OwnerTeamSlug,
+					roleID: input.RoleID, permissions: added, issuing: true,
+				}); err != nil {
+					return err
+				}
+			}
 			keep := make([]string, len(normalizedPerms))
 			for i, permission := range normalizedPerms {
 				keep[i] = string(permission)
@@ -247,8 +254,18 @@ func UpdateRole(ctx context.Context, actor Principal, input UpdateRoleInput) (*R
 			finalPerms = normalizedPerms
 		}
 
-		auditScope := ScopeTypeForRoleOwner(existing.OwnerScope)
-		if err := recordAudit(ctx, q, actor, "ROLE_UPDATED", auditScope, existing.OwnerTeamSlug, &updatedRow.ID, nil, map[string]any{
+		updatedRow, err := q.UpdateCustomRole(ctx, iamsql.UpdateCustomRoleParams{
+			ID:          input.RoleID,
+			Name:        trimmedName,
+			Description: trimmedDesc,
+		})
+		if isUniqueViolation(err) {
+			return ErrRoleAlreadyExists
+		}
+		if err != nil {
+			return err
+		}
+		if err := recordAudit(ctx, q, actor, "ROLE_UPDATED", scope, existing.OwnerTeamSlug, &updatedRow.ID, nil, map[string]any{
 			"name":        updatedRow.Name,
 			"revision":    updatedRow.Revision,
 			"permissions": finalPerms,
@@ -258,7 +275,7 @@ func UpdateRole(ctx context.Context, actor Principal, input UpdateRoleInput) (*R
 
 		out = &RoleDefinition{
 			ID:            updatedRow.ID,
-			OwnerScope:    existing.OwnerScope,
+			OwnerScope:    owner,
 			OwnerTeamSlug: existing.OwnerTeamSlug,
 			Name:          updatedRow.Name,
 			Description:   updatedRow.Description,
@@ -315,6 +332,10 @@ func DeleteRole(ctx context.Context, actor Principal, roleID uuid.UUID) error {
 }
 
 func GrantBinding(ctx context.Context, actor Principal, input GrantBindingInput) (*Binding, error) {
+	return grantBinding(ctx, actor, input, nil)
+}
+
+func grantBinding(ctx context.Context, actor Principal, input GrantBindingInput, policy *loadedPolicySnapshot) (*Binding, error) {
 	if !actor.Valid() || !input.Principal.Valid() || input.Principal.Kind == PrincipalSystem {
 		return nil, fmt.Errorf("%w: valid grantor and recipient principals are required", ErrInvalidTarget)
 	}
@@ -345,6 +366,19 @@ func GrantBinding(ctx context.Context, actor Principal, input GrantBindingInput)
 	if err != nil {
 		return nil, err
 	}
+	if role.OwnerScope == RoleOwnerTeam && (input.ScopeType != ScopeTeam ||
+		role.OwnerTeamSlug == nil || input.TeamSlug == nil || *role.OwnerTeamSlug != *input.TeamSlug) {
+		return nil, ErrRoleNotFound
+	}
+	if !role.manualGrantAllowed() {
+		return nil, fmt.Errorf("%w: role %q is managed by Nais", ErrManagedBinding, role.Name)
+	}
+	if !slices.Contains(role.grantScopes(), input.ScopeType) {
+		return nil, fmt.Errorf("%w: role %q cannot be granted at %s scope", ErrRoleVisibility, role.Name, input.ScopeType)
+	}
+	if input.ScopeType == ScopeTenant && isPredefinedTeamRole(role.ID) && input.Principal.Kind == PrincipalGitHubRepository {
+		return nil, fmt.Errorf("%w: repositories cannot receive tenant-level team roles", ErrInvalidTarget)
+	}
 	permissions, err := permissionsForBinding(role, input.ScopeType, input.TeamSlug)
 	if err != nil {
 		return nil, err
@@ -353,10 +387,10 @@ func GrantBinding(ctx context.Context, actor Principal, input GrantBindingInput)
 	if err := validateAdministrativeBinding(role.ID, input.Principal.Kind, condPtr, input.SyncExternal); err != nil {
 		return nil, err
 	}
-	if err := authorizeBindingManagement(ctx, actor, bindingManagementCheck{
+	if err := authorizeBindingManagementWithPolicy(ctx, actor, bindingManagementCheck{
 		scope: input.ScopeType, team: input.TeamSlug, roleID: role.ID, permissions: permissions,
 		self: actor.Kind == PrincipalUser && actor.UserID == input.Principal.UserID, issuing: true, expiresAt: input.ExpiresAt,
-	}); err != nil {
+	}, policy); err != nil {
 		return nil, err
 	}
 
@@ -425,25 +459,95 @@ func GrantBinding(ctx context.Context, actor Principal, input GrantBindingInput)
 	return result, err
 }
 
-func RenewBinding(ctx context.Context, actor Principal, input RenewBindingInput) (*Binding, error) {
-	if !actor.Valid() {
-		return nil, fmt.Errorf("invalid actor")
+func updateBinding(ctx context.Context, actor Principal, binding *Binding, input DesiredGrant, policy *loadedPolicySnapshot) error {
+	if !binding.editable() {
+		return ErrManagedBinding
 	}
-
 	now := nowUTC(ctx)
 	if input.ExpiresAt != nil && !now.Before(input.ExpiresAt.UTC()) {
-		return nil, ErrExpiredDeadline
+		return ErrExpiredDeadline
 	}
 
 	var condPtr *string
-	if input.ConditionCEL != nil {
-		trimmed := strings.TrimSpace(*input.ConditionCEL)
+	if input.Condition != nil {
+		trimmed := strings.TrimSpace(*input.Condition)
 		if trimmed != "" {
 			if err := ValidateCondition(trimmed); err != nil {
-				return nil, err
+				return err
 			}
 			condPtr = &trimmed
 		}
+	}
+
+	role, err := GetRole(ctx, binding.RoleID)
+	if err != nil {
+		return err
+	}
+	if !role.manualGrantAllowed() {
+		return fmt.Errorf("%w: role %q is managed by Nais", ErrManagedBinding, role.Name)
+	}
+
+	scopeType := binding.ScopeType
+	teamSlug := binding.ScopeTeamSlug
+	permissions := grantablePermissions(role, scopeType)
+	syncExternal := binding.SyncExternal && condPtr == nil && input.ExpiresAt == nil
+	if err := validateAdministrativeBinding(role.ID, binding.PrincipalKind, condPtr, syncExternal); err != nil {
+		return err
+	}
+	if err := authorizeBindingManagementWithPolicy(ctx, actor, bindingManagementCheck{
+		scope: scopeType, team: teamSlug, roleID: role.ID, permissions: permissions,
+		self:    actor.Kind == PrincipalUser && binding.UserID != nil && actor.UserID == *binding.UserID,
+		issuing: true, expiresAt: input.ExpiresAt,
+	}, policy); err != nil {
+		return err
+	}
+
+	var issuerUserID *uuid.UUID
+	if actor.Kind == PrincipalUser {
+		issuerUserID = &actor.UserID
+	}
+	q, err := db(ctx)
+	if err != nil {
+		return err
+	}
+	if binding.fromLegacyTeamMembership() {
+		if err := removeLegacyRoleForGrant(ctx, q, binding); err != nil {
+			return err
+		}
+	}
+	updated, err := q.UpdateEditableBinding(ctx, iamsql.UpdateEditableBindingParams{
+		ID:                 binding.ID,
+		ExpectedRevision:   binding.Revision,
+		GrantedPermissions: permissions,
+		ConditionCel:       condPtr,
+		ExpiresAt:          toTimestamptz(input.ExpiresAt),
+		SyncExternal:       syncExternal,
+		IssuedByKind:       string(actor.Kind),
+		IssuedByIdentity:   actor.Identity,
+		IssuedByUserID:     issuerUserID,
+	})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return ErrBindingChanged
+	}
+	if err != nil {
+		return err
+	}
+	return recordAudit(ctx, q, actor, "BINDING_UPDATED", scopeType, teamSlug, &role.ID, &updated.ID, map[string]any{
+		"conditionCEL":   condPtr,
+		"expiresAt":      input.ExpiresAt,
+		"revision":       updated.Revision,
+		"permissions":    permissions,
+		"previousSource": binding.Source,
+	})
+}
+
+func RevokeBinding(ctx context.Context, actor Principal, input RevokeBindingInput) (*Binding, error) {
+	return revokeBinding(ctx, actor, input, nil)
+}
+
+func revokeBinding(ctx context.Context, actor Principal, input RevokeBindingInput, policy *loadedPolicySnapshot) (*Binding, error) {
+	if !actor.Valid() {
+		return nil, fmt.Errorf("invalid actor")
 	}
 
 	qOuter, err := db(ctx)
@@ -457,10 +561,11 @@ func RenewBinding(ctx context.Context, actor Principal, input RenewBindingInput)
 		}
 		return nil, err
 	}
-	if existingRow.RevokedAt.Valid {
-		return nil, fmt.Errorf("%w: revoked binding cannot be renewed", ErrBindingNotFound)
+	existing := toBindingModel(existingRow)
+	if existing.RevokedAt != nil {
+		return nil, ErrBindingNotFound
 	}
-	if BindingSource(existingRow.Source) != BindingSourceManual {
+	if !existing.editable() {
 		return nil, ErrManagedBinding
 	}
 
@@ -470,97 +575,9 @@ func RenewBinding(ctx context.Context, actor Principal, input RenewBindingInput)
 	if err != nil {
 		return nil, err
 	}
-
-	permissions, err := permissionsForBinding(role, scopeType, teamSlug)
-	if err != nil {
-		return nil, err
-	}
-	syncExternal := existingRow.SyncExternal && condPtr == nil && input.ExpiresAt == nil
-	if err := validateAdministrativeBinding(role.ID, PrincipalKind(existingRow.PrincipalKind), condPtr, syncExternal); err != nil {
-		return nil, err
-	}
-	if err := authorizeBindingManagement(ctx, actor, bindingManagementCheck{
-		scope: scopeType, team: teamSlug, roleID: role.ID, permissions: permissions,
-		self:    actor.Kind == PrincipalUser && existingRow.UserID != nil && actor.UserID == *existingRow.UserID,
-		issuing: true, expiresAt: input.ExpiresAt,
-	}); err != nil {
-		return nil, err
-	}
-
-	var issuerUserID *uuid.UUID
-	if actor.Kind == PrincipalUser {
-		u := actor.UserID
-		issuerUserID = &u
-	}
-
-	var result *Binding
-	err = database.Transaction(ctx, func(ctx context.Context) error {
-		q, err := db(ctx)
-		if err != nil {
-			return err
-		}
-
-		updated, err := q.RenewBinding(ctx, iamsql.RenewBindingParams{
-			ID:                 input.BindingID,
-			ExpectedRevision:   existingRow.Revision,
-			GrantedPermissions: permissions,
-			ConditionCel:       condPtr,
-			ExpiresAt:          toTimestamptz(input.ExpiresAt),
-			SyncExternal:       syncExternal,
-			IssuedByKind:       string(actor.Kind),
-			IssuedByIdentity:   actor.Identity,
-			IssuedByUserID:     issuerUserID,
-		})
-		if err != nil {
-			if errors.Is(err, pgx.ErrNoRows) {
-				return ErrBindingChanged
-			}
-			return err
-		}
-
-		if err := recordAudit(ctx, q, actor, "BINDING_RENEWED", scopeType, teamSlug, &role.ID, &updated.ID, map[string]any{
-			"conditionCEL": condPtr,
-			"expiresAt":    input.ExpiresAt,
-			"revision":     updated.Revision,
-			"permissions":  permissions,
-		}); err != nil {
-			return err
-		}
-
-		result = toBindingModel(updated)
-		return nil
-	})
-	return result, err
-}
-
-func RevokeBinding(ctx context.Context, actor Principal, input RevokeBindingInput) (*Binding, error) {
-	if !actor.Valid() {
-		return nil, fmt.Errorf("invalid actor")
-	}
-
-	qOuter, err := db(ctx)
-	if err != nil {
-		return nil, err
-	}
-	existingRow, err := qOuter.GetBindingByID(ctx, input.BindingID)
-	if err != nil {
-		if errors.Is(err, pgx.ErrNoRows) {
-			return nil, ErrBindingNotFound
-		}
-		return nil, err
-	}
-	if existingRow.RevokedAt.Valid {
-		return nil, ErrBindingNotFound
-	}
-	if BindingSource(existingRow.Source) != BindingSourceManual {
-		return nil, ErrManagedBinding
-	}
-
-	scopeType := ScopeType(existingRow.ScopeType)
-	teamSlug := existingRow.ScopeTeamSlug
-	if err := authorizeBindingManagement(ctx, actor, bindingManagementCheck{
-		scope: scopeType, team: teamSlug, roleID: existingRow.RoleID, permissions: existingRow.GrantedPermissions,
-	}); err != nil {
+	if err := authorizeBindingManagementWithPolicy(ctx, actor, bindingManagementCheck{
+		scope: scopeType, team: teamSlug, roleID: existingRow.RoleID, permissions: grantablePermissions(role, scopeType),
+	}, policy); err != nil {
 		return nil, err
 	}
 
@@ -575,6 +592,11 @@ func RevokeBinding(ctx context.Context, actor Principal, input RevokeBindingInpu
 		q, err := db(ctx)
 		if err != nil {
 			return err
+		}
+		if existing.fromLegacyTeamMembership() {
+			if err := removeLegacyRoleForGrant(ctx, q, existing); err != nil {
+				return err
+			}
 		}
 
 		revoked, err := q.RevokeBinding(ctx, iamsql.RevokeBindingParams{
@@ -605,22 +627,23 @@ func RevokeBinding(ctx context.Context, actor Principal, input RevokeBindingInpu
 }
 
 func ListBindings(ctx context.Context, actor Principal, scopeType ScopeType, teamSlug *slug.Slug, includeHistorical bool) ([]*Binding, error) {
-	if err := AuthorizeBindingRead(ctx, actor, scopeType, teamSlug); err != nil {
+	if err := authorizeBindingRead(ctx, actor, scopeType, teamSlug, includeHistorical); err != nil {
 		return nil, err
 	}
 
+	return listBindings(ctx, iamsql.ListBindingsInScopeParams{
+		ScopeType: string(scopeType), ScopeTeamSlug: teamSlug, IncludeHistorical: includeHistorical,
+	})
+}
+
+func listBindings(ctx context.Context, params iamsql.ListBindingsInScopeParams) ([]*Binding, error) {
 	q, err := db(ctx)
 	if err != nil {
 		return nil, err
 	}
 
-	now := nowUTC(ctx)
-	rows, err := q.ListBindingsInScope(ctx, iamsql.ListBindingsInScopeParams{
-		ScopeType:         string(scopeType),
-		ScopeTeamSlug:     teamSlug,
-		IncludeHistorical: includeHistorical,
-		EvalTime:          pgtype.Timestamptz{Time: now, Valid: true},
-	})
+	params.EvalTime = pgtype.Timestamptz{Time: nowUTC(ctx), Valid: true}
+	rows, err := q.ListBindingsInScope(ctx, params)
 	if err != nil {
 		return nil, err
 	}
@@ -632,10 +655,14 @@ func ListBindings(ctx context.Context, actor Principal, scopeType ScopeType, tea
 }
 
 func AuthorizeBindingRead(ctx context.Context, actor Principal, scopeType ScopeType, teamSlug *slug.Slug) error {
+	return authorizeBindingRead(ctx, actor, scopeType, teamSlug, false)
+}
+
+func authorizeBindingRead(ctx context.Context, actor Principal, scopeType ScopeType, teamSlug *slug.Slug, includeHistorical bool) error {
 	switch scopeType {
 	case ScopeTenant:
 		if teamSlug != nil {
-			return fmt.Errorf("%w: a tenant scope cannot specify a team", ErrInvalidTarget)
+			return fmt.Errorf("%w: only team scope can specify a team", ErrInvalidTarget)
 		}
 		return AuthorizePrincipal(ctx, actor, TenantTargetCheck(PermissionIAMBindingsRead))
 	case ScopeTeam:
@@ -646,6 +673,7 @@ func AuthorizeBindingRead(ctx context.Context, actor Principal, scopeType ScopeT
 		if err != nil {
 			return err
 		}
+		req.RequireExplicitGrant = includeHistorical
 		return AuthorizePrincipal(ctx, actor, req)
 	default:
 		return fmt.Errorf("%w: unsupported binding scope %q", ErrInvalidTarget, scopeType)
@@ -708,20 +736,30 @@ type bindingManagementCheck struct {
 }
 
 func authorizeBindingManagement(ctx context.Context, actor Principal, check bindingManagementCheck) error {
+	return authorizeBindingManagementWithPolicy(ctx, actor, check, nil)
+}
+
+func authorizeBindingManagementWithPolicy(ctx context.Context, actor Principal, check bindingManagementCheck, policy *loadedPolicySnapshot) error {
 	permission := PermissionIAMBindingsManage
-	requiresDirectTeam := slices.ContainsFunc(check.permissions, func(name string) bool {
+	requiresTeamScope := slices.ContainsFunc(check.permissions, func(name string) bool {
 		spec, ok := LookupPermission(Permission(name))
 		return ok && spec.SupportsScope(ScopeTeam) && !spec.SupportsScope(ScopeTenant)
 	})
 	if isAdministrativeRole(check.roleID) {
 		permission = PermissionIAMGrantAdminsManage
-		requiresDirectTeam = check.roleID != RoleIDTeamOwner || check.self
+		requiresTeamScope = check.roleID != RoleIDTeamOwner || check.self
 	}
 
 	var teams []slug.Slug
 	req := TenantTargetCheck(permission)
 	switch check.scope {
 	case ScopeTenant:
+		if isPredefinedTeamRole(check.roleID) && check.issuing && check.self {
+			return fmt.Errorf("%w: you cannot issue a tenant-level team role to yourself", ErrGrantManagementDenied)
+		}
+		if isPredefinedTeamRole(check.roleID) || requiresTeamScope {
+			req = TenantTargetCheck(PermissionIAMGrantAdminsManage)
+		}
 	case ScopeTeam:
 		if check.team == nil || *check.team == "" {
 			return fmt.Errorf("%w: team slug is required", ErrInvalidTarget)
@@ -732,16 +770,25 @@ func authorizeBindingManagement(ctx context.Context, actor Principal, check bind
 		if err != nil {
 			return err
 		}
-		req.TeamBindingOnly = requiresDirectTeam
+		req.TeamBindingOnly = check.roleID == RoleIDTeamOwner && check.self
 	default:
 		return fmt.Errorf("%w: unsupported binding scope %q", ErrInvalidTarget, check.scope)
 	}
 
-	snap, err := loadPolicySnapshot(ctx, actor, teams)
-	if err != nil {
-		return err
+	if policy == nil {
+		var err error
+		policy, err = loadPolicySnapshot(ctx, actor, teams)
+		if err != nil {
+			return err
+		}
 	}
-	decision, err := evaluateOne(ctx, actor, req, snap)
+	snap := *policy
+	if check.scope == ScopeTeam && requiresTeamScope {
+		snap.bindings = slices.DeleteFunc(slices.Clone(snap.bindings), func(b *Binding) bool {
+			return b.ScopeType != ScopeTeam && (b.ScopeType != ScopeTenant || b.RoleID != RoleIDTeamOwner)
+		})
+	}
+	decision, err := evaluateOne(ctx, actor, req, &snap)
 	if err != nil {
 		return err
 	}

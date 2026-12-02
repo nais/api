@@ -24,8 +24,8 @@ var (
 	ErrPredefinedRole        = errors.New("predefined role cannot be modified or deleted")
 	ErrRoleVisibility        = errors.New("role is not usable in target scope")
 	ErrBindingNotFound       = errors.New("iam binding not found")
-	ErrBindingChanged        = errors.New("iam binding changed; reload it and retry")
-	ErrManagedBinding        = errors.New("grants managed by another source cannot be renewed or revoked here")
+	ErrBindingChanged        = errors.New("access grants changed; reload them and retry")
+	ErrManagedBinding        = errors.New("grants managed by another source cannot be changed here")
 	ErrExpiredDeadline       = errors.New("binding expiry must be in the future")
 	ErrGrantManagementDenied = errors.New("caller is not authorized to manage the requested grant")
 	ErrPermissionDenied      = errors.New("permission denied")
@@ -303,7 +303,7 @@ func permissionsForBinding(role *RoleDefinition, scopeType ScopeType, scopeTeamS
 		if scopeTeamSlug != nil {
 			return nil, fmt.Errorf("tenant binding must not set team slug")
 		}
-		if role.OwnerScope == RoleOwnerTeam || role.ID == RoleIDTeamOwner {
+		if role.OwnerScope == RoleOwnerTeam {
 			return nil, fmt.Errorf("%w: team role %q cannot be bound at tenant scope", ErrRoleVisibility, role.Name)
 		}
 	case ScopeTeam:
@@ -356,7 +356,8 @@ func recordAudit(ctx context.Context, q *iamsql.Queries, actor Principal, action
 func grantablePermissions(role *RoleDefinition, scope ScopeType) []string {
 	permissions := make([]string, 0, len(role.Permissions))
 	for _, permission := range role.Permissions {
-		if spec, ok := LookupPermission(permission); ok && spec.SupportsScope(scope) {
+		if spec, ok := LookupPermission(permission); ok &&
+			(spec.SupportsScope(scope) || (scope == ScopeTenant && spec.SupportsScope(ScopeTeam))) {
 			permissions = append(permissions, string(permission))
 		}
 	}

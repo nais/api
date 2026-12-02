@@ -10,6 +10,7 @@ import (
 
 	"github.com/google/cel-go/cel"
 	celast "github.com/google/cel-go/common/ast"
+	"github.com/google/cel-go/common/types"
 	"github.com/google/cel-go/ext"
 )
 
@@ -127,6 +128,7 @@ func compileCondition(expr string) (*compiledCondition, error) {
 
 	prog, err := env.Program(
 		parsedAst,
+		cel.EvalOptions(cel.OptPartialEval),
 		cel.CostLimit(MaxCELRuntimeCost),
 		cel.InterruptCheckFrequency(10),
 	)
@@ -212,7 +214,22 @@ func evalCondition(ctx context.Context, expr string, attrs ResourceAttributes) (
 	if compiled.usesLabels && !attrs.LabelsResolved {
 		return false, fmt.Errorf("%w: condition references resource.labels on target with unresolved labels", ErrUnresolvedTarget)
 	}
+	return evaluateConditionProgram(ctx, compiled, attrs, nil)
+}
 
+func evalPartialCreationCondition(ctx context.Context, expr string, attrs ResourceAttributes) (bool, error) {
+	compiled, err := getOrCompileCondition(expr)
+	if err != nil {
+		return false, fmt.Errorf("%w: %w", ErrEvaluationFailed, err)
+	}
+	unknowns := []*cel.AttributePatternType{cel.AttributePattern("resource").QualString("name")}
+	if !attrs.LabelsResolved {
+		unknowns = append(unknowns, cel.AttributePattern("resource").QualString("labels"))
+	}
+	return evaluateConditionProgram(ctx, compiled, attrs, unknowns)
+}
+
+func evaluateConditionProgram(ctx context.Context, compiled *compiledCondition, attrs ResourceAttributes, unknowns []*cel.AttributePatternType) (bool, error) {
 	if len(attrs.Labels) > MaxTargetLabels {
 		return false, fmt.Errorf("%w: target label count (%d) exceeds limit (%d)", ErrEvaluationFailed, len(attrs.Labels), MaxTargetLabels)
 	}
@@ -222,7 +239,7 @@ func evalCondition(ctx context.Context, expr string, attrs ResourceAttributes) (
 		labels = map[string]string{}
 	}
 
-	out, _, err := compiled.program.ContextEval(ctx, map[string]any{
+	var vars any = map[string]any{
 		"resource": celResourceV1{
 			Team:        attrs.Team.String(),
 			Environment: attrs.Environment,
@@ -230,9 +247,20 @@ func evalCondition(ctx context.Context, expr string, attrs ResourceAttributes) (
 			Name:        attrs.Name,
 			Labels:      labels,
 		},
-	})
+	}
+	if len(unknowns) > 0 {
+		partial, err := cel.PartialVars(vars, unknowns...)
+		if err != nil {
+			return false, fmt.Errorf("%w: %w", ErrEvaluationFailed, err)
+		}
+		vars = partial
+	}
+	out, _, err := compiled.program.ContextEval(ctx, vars)
 	if err != nil {
 		return false, fmt.Errorf("%w: %w", ErrEvaluationFailed, err)
+	}
+	if types.IsUnknown(out) {
+		return false, ErrUnresolvedTarget
 	}
 
 	matched, ok := out.Value().(bool)

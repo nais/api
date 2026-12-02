@@ -55,13 +55,15 @@ type ViewerAccessCheckInput struct {
 	ResourceName           *string                `json:"resourceName,omitempty"`
 	ProposedLabels         []*model.ResourceLabel `json:"proposedLabels,omitempty"`
 	RequireDirectTeamGrant bool                   `json:"requireDirectTeamGrant"`
+	CheckAvailability      bool                   `json:"checkAvailability"`
 }
 
 type ViewerAccessStatus struct {
-	Permission string               `json:"permission"`
-	Allowed    bool                 `json:"allowed"`
-	Decision   ViewerAccessDecision `json:"decision"`
-	Preview    bool                 `json:"preview"`
+	Permission   string               `json:"permission"`
+	Allowed      bool                 `json:"allowed"`
+	Decision     ViewerAccessDecision `json:"decision"`
+	Preview      bool                 `json:"preview"`
+	Availability *AccessAvailability  `json:"availability,omitempty"`
 }
 
 func DecisionToViewerStatus(perm string, dec Decision) *ViewerAccessStatus {
