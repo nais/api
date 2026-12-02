@@ -42,7 +42,6 @@ import (
 	"github.com/nais/api/internal/user"
 	"github.com/nais/api/internal/utilization"
 	"github.com/nais/api/internal/v0s"
-	"github.com/nais/api/internal/vulnerability"
 	"github.com/nais/api/internal/workload"
 	"github.com/nais/api/internal/workload/application"
 	"github.com/nais/api/internal/workload/config"
@@ -74,12 +73,9 @@ type ResolverRoot interface {
 	BigQueryDatasetConnection() BigQueryDatasetConnectionResolver
 	Bucket() BucketResolver
 	BucketConnection() BucketConnectionResolver
-	CVE() CVEResolver
 	Config() ConfigResolver
 	ConfigConnection() ConfigConnectionResolver
 	ContainerImage() ContainerImageResolver
-	ContainerImageSBOM() ContainerImageSBOMResolver
-	ContainerImageWorkloadReference() ContainerImageWorkloadReferenceResolver
 	CurrentUnitPrices() CurrentUnitPricesResolver
 	DeleteApplicationPayload() DeleteApplicationPayloadResolver
 	DeleteJobPayload() DeleteJobPayloadResolver
@@ -144,7 +140,6 @@ type ResolverRoot interface {
 	TeamServiceUtilization() TeamServiceUtilizationResolver
 	TeamServiceUtilizationSqlInstances() TeamServiceUtilizationSqlInstancesResolver
 	TeamUtilizationData() TeamUtilizationDataResolver
-	TeamVulnerabilitySummary() TeamVulnerabilitySummaryResolver
 	TriggerJobPayload() TriggerJobPayloadResolver
 	UnleashInstance() UnleashInstanceResolver
 	UnleashInstanceMetrics() UnleashInstanceMetricsResolver
@@ -168,7 +163,6 @@ type ResolverRoot interface {
 	WorkloadProblemIssue() WorkloadProblemIssueResolver
 	WorkloadUtilization() WorkloadUtilizationResolver
 	WorkloadUtilizationData() WorkloadUtilizationDataResolver
-	WorkloadVulnerabilitySummary() WorkloadVulnerabilitySummaryResolver
 	TeamWorkloadsFilter() TeamWorkloadsFilterResolver
 }
 
@@ -252,44 +246,42 @@ type ComplexityRoot struct {
 	}
 
 	Application struct {
-		ActivityLog               func(childComplexity int, first *int, after *pagination.Cursor, last *int, before *pagination.Cursor, filter *activitylog.ActivityLogFilter) int
-		AuthIntegrations          func(childComplexity int) int
-		BigQueryDatasets          func(childComplexity int, orderBy *bigquery.BigQueryDatasetOrder) int
-		Buckets                   func(childComplexity int, orderBy *bucket.BucketOrder) int
-		Configs                   func(childComplexity int, first *int, after *pagination.Cursor, last *int, before *pagination.Cursor) int
-		Cost                      func(childComplexity int) int
-		DeletionStartedAt         func(childComplexity int) int
-		Deployments               func(childComplexity int, first *int, after *pagination.Cursor, last *int, before *pagination.Cursor) int
-		Events                    func(childComplexity int, first *int, after *pagination.Cursor, last *int, before *pagination.Cursor, filter *event.WorkloadEventFilter) int
-		History                   func(childComplexity int) int
-		ID                        func(childComplexity int) int
-		Image                     func(childComplexity int) int
-		ImageVulnerabilityHistory func(childComplexity int, from scalar.Date) int
-		Ingresses                 func(childComplexity int) int
-		InstanceGroups            func(childComplexity int) int
-		Instances                 func(childComplexity int, first *int, after *pagination.Cursor, last *int, before *pagination.Cursor) int
-		Issues                    func(childComplexity int, first *int, after *pagination.Cursor, last *int, before *pagination.Cursor, orderBy *issue.IssueOrder, filter *issue.ResourceIssueFilter) int
-		KafkaTopicAcls            func(childComplexity int, orderBy *kafkatopic.KafkaTopicACLOrder) int
-		Labels                    func(childComplexity int) int
-		LogDestinations           func(childComplexity int) int
-		Manifest                  func(childComplexity int) int
-		Name                      func(childComplexity int) int
-		NetworkPolicy             func(childComplexity int) int
-		OpenSearch                func(childComplexity int) int
-		Postgreses                func(childComplexity int, first *int, after *pagination.Cursor, last *int, before *pagination.Cursor) int
-		Resources                 func(childComplexity int) int
-		SQLInstances              func(childComplexity int, orderBy *sqlinstance.SQLInstanceOrder) int
-		Secrets                   func(childComplexity int, first *int, after *pagination.Cursor, last *int, before *pagination.Cursor) int
-		ServiceAccount            func(childComplexity int) int
-		State                     func(childComplexity int) int
-		Team                      func(childComplexity int) int
-		TeamEnvironment           func(childComplexity int) int
-		Utilization               func(childComplexity int) int
-		Valkeys                   func(childComplexity int, orderBy *valkey.ValkeyOrder) int
-		VulnerabilityCoverage     func(childComplexity int) int
-		VulnerabilityFindings     func(childComplexity int, filter *v0s.WorkloadVulnerabilityFindingsFilter, first *int, after *pagination.Cursor, last *int, before *pagination.Cursor, orderBy *v0s.VulnerabilityFindingOrder) int
-		VulnerabilityFixHistory   func(childComplexity int, from scalar.Date) int
-		VulnerabilityOverview     func(childComplexity int, filter *v0s.WorkloadVulnerabilityOverviewFilter) int
+		ActivityLog           func(childComplexity int, first *int, after *pagination.Cursor, last *int, before *pagination.Cursor, filter *activitylog.ActivityLogFilter) int
+		AuthIntegrations      func(childComplexity int) int
+		BigQueryDatasets      func(childComplexity int, orderBy *bigquery.BigQueryDatasetOrder) int
+		Buckets               func(childComplexity int, orderBy *bucket.BucketOrder) int
+		Configs               func(childComplexity int, first *int, after *pagination.Cursor, last *int, before *pagination.Cursor) int
+		Cost                  func(childComplexity int) int
+		DeletionStartedAt     func(childComplexity int) int
+		Deployments           func(childComplexity int, first *int, after *pagination.Cursor, last *int, before *pagination.Cursor) int
+		Events                func(childComplexity int, first *int, after *pagination.Cursor, last *int, before *pagination.Cursor, filter *event.WorkloadEventFilter) int
+		History               func(childComplexity int) int
+		ID                    func(childComplexity int) int
+		Image                 func(childComplexity int) int
+		Ingresses             func(childComplexity int) int
+		InstanceGroups        func(childComplexity int) int
+		Instances             func(childComplexity int, first *int, after *pagination.Cursor, last *int, before *pagination.Cursor) int
+		Issues                func(childComplexity int, first *int, after *pagination.Cursor, last *int, before *pagination.Cursor, orderBy *issue.IssueOrder, filter *issue.ResourceIssueFilter) int
+		KafkaTopicAcls        func(childComplexity int, orderBy *kafkatopic.KafkaTopicACLOrder) int
+		Labels                func(childComplexity int) int
+		LogDestinations       func(childComplexity int) int
+		Manifest              func(childComplexity int) int
+		Name                  func(childComplexity int) int
+		NetworkPolicy         func(childComplexity int) int
+		OpenSearch            func(childComplexity int) int
+		Postgreses            func(childComplexity int, first *int, after *pagination.Cursor, last *int, before *pagination.Cursor) int
+		Resources             func(childComplexity int) int
+		SQLInstances          func(childComplexity int, orderBy *sqlinstance.SQLInstanceOrder) int
+		Secrets               func(childComplexity int, first *int, after *pagination.Cursor, last *int, before *pagination.Cursor) int
+		ServiceAccount        func(childComplexity int) int
+		State                 func(childComplexity int) int
+		Team                  func(childComplexity int) int
+		TeamEnvironment       func(childComplexity int) int
+		Utilization           func(childComplexity int) int
+		Valkeys               func(childComplexity int, orderBy *valkey.ValkeyOrder) int
+		VulnerabilityCoverage func(childComplexity int) int
+		VulnerabilityFindings func(childComplexity int, filter *v0s.WorkloadVulnerabilityFindingsFilter, first *int, after *pagination.Cursor, last *int, before *pagination.Cursor, orderBy *v0s.VulnerabilityFindingOrder) int
+		VulnerabilityOverview func(childComplexity int, filter *v0s.WorkloadVulnerabilityOverviewFilter) int
 	}
 
 	ApplicationConnection struct {
@@ -585,40 +577,6 @@ type ComplexityRoot struct {
 		Threshold func(childComplexity int) int
 	}
 
-	CVE struct {
-		CVSSScore          func(childComplexity int) int
-		Description        func(childComplexity int) int
-		DetailsLink        func(childComplexity int) int
-		EpssPercentile     func(childComplexity int) int
-		EpssScore          func(childComplexity int) int
-		HasKevEntry        func(childComplexity int) int
-		ID                 func(childComplexity int) int
-		Identifier         func(childComplexity int) int
-		KnownRansomwareUse func(childComplexity int) int
-		Priority           func(childComplexity int) int
-		RiskAssessment     func(childComplexity int) int
-		Severity           func(childComplexity int) int
-		Title              func(childComplexity int) int
-		Workloads          func(childComplexity int, first *int, after *pagination.Cursor, last *int, before *pagination.Cursor, filter *vulnerability.CVEWorkloadsFilter, orderBy *vulnerability.CVEWorkloadOrder) int
-	}
-
-	CVEConnection struct {
-		Edges    func(childComplexity int) int
-		Nodes    func(childComplexity int) int
-		PageInfo func(childComplexity int) int
-	}
-
-	CVEEdge struct {
-		Cursor func(childComplexity int) int
-		Node   func(childComplexity int) int
-	}
-
-	CVEImpact struct {
-		ImageCount    func(childComplexity int) int
-		PackageCount  func(childComplexity int) int
-		WorkloadCount func(childComplexity int) int
-	}
-
 	ChangeDeploymentKeyPayload struct {
 		DeploymentKey func(childComplexity int) int
 	}
@@ -732,37 +690,11 @@ type ComplexityRoot struct {
 	}
 
 	ContainerImage struct {
-		ActivityLog          func(childComplexity int, first *int, after *pagination.Cursor, last *int, before *pagination.Cursor, filter *activitylog.ActivityLogFilter) int
-		Digest               func(childComplexity int) int
-		HasSbom              func(childComplexity int) int
-		ID                   func(childComplexity int) int
-		Name                 func(childComplexity int) int
-		Sbom                 func(childComplexity int) int
-		Tag                  func(childComplexity int) int
-		Vulnerabilities      func(childComplexity int, first *int, after *pagination.Cursor, last *int, before *pagination.Cursor, filter *vulnerability.ImageVulnerabilityFilter, orderBy *vulnerability.ImageVulnerabilityOrder) int
-		VulnerabilitySummary func(childComplexity int) int
-		WorkloadReferences   func(childComplexity int, first *int, after *pagination.Cursor, last *int, before *pagination.Cursor) int
-	}
-
-	ContainerImageSBOM struct {
-		ID                  func(childComplexity int) int
-		ProcessingStartedAt func(childComplexity int) int
-		Status              func(childComplexity int) int
-	}
-
-	ContainerImageWorkloadReference struct {
-		Workload func(childComplexity int) int
-	}
-
-	ContainerImageWorkloadReferenceConnection struct {
-		Edges    func(childComplexity int) int
-		Nodes    func(childComplexity int) int
-		PageInfo func(childComplexity int) int
-	}
-
-	ContainerImageWorkloadReferenceEdge struct {
-		Cursor func(childComplexity int) int
-		Node   func(childComplexity int) int
+		ActivityLog func(childComplexity int, first *int, after *pagination.Cursor, last *int, before *pagination.Cursor, filter *activitylog.ActivityLogFilter) int
+		Digest      func(childComplexity int) int
+		ID          func(childComplexity int) int
+		Name        func(childComplexity int) int
+		Tag         func(childComplexity int) int
 	}
 
 	CostMonthlySummary struct {
@@ -1136,82 +1068,6 @@ type ComplexityRoot struct {
 		Name func(childComplexity int) int
 	}
 
-	ImageVulnerability struct {
-		CVSSScore                func(childComplexity int) int
-		Description              func(childComplexity int) int
-		EpssPercentile           func(childComplexity int) int
-		EpssScore                func(childComplexity int) int
-		FixVersion               func(childComplexity int) int
-		HasKevEntry              func(childComplexity int) int
-		ID                       func(childComplexity int) int
-		Identifier               func(childComplexity int) int
-		KnownRansomwareUse       func(childComplexity int) int
-		LatestVersion            func(childComplexity int) int
-		Package                  func(childComplexity int) int
-		Priority                 func(childComplexity int) int
-		Remediation              func(childComplexity int) int
-		RiskAssessment           func(childComplexity int) int
-		Severity                 func(childComplexity int) int
-		SeveritySince            func(childComplexity int) int
-		Suppression              func(childComplexity int) int
-		VulnerabilityDetailsLink func(childComplexity int) int
-	}
-
-	ImageVulnerabilityConnection struct {
-		Edges    func(childComplexity int) int
-		Facets   func(childComplexity int) int
-		Nodes    func(childComplexity int) int
-		PageInfo func(childComplexity int) int
-	}
-
-	ImageVulnerabilityEdge struct {
-		Cursor func(childComplexity int) int
-		Node   func(childComplexity int) int
-	}
-
-	ImageVulnerabilityFacets struct {
-		PackageTypes func(childComplexity int) int
-	}
-
-	ImageVulnerabilityHistory struct {
-		Samples func(childComplexity int) int
-	}
-
-	ImageVulnerabilitySample struct {
-		Date    func(childComplexity int) int
-		Summary func(childComplexity int) int
-	}
-
-	ImageVulnerabilitySummary struct {
-		CountsByPriority func(childComplexity int) int
-		CountsBySeverity func(childComplexity int) int
-		Critical         func(childComplexity int) int
-		High             func(childComplexity int) int
-		LastUpdated      func(childComplexity int) int
-		Low              func(childComplexity int) int
-		Medium           func(childComplexity int) int
-		RiskScore        func(childComplexity int) int
-		StaleImageTag    func(childComplexity int) int
-		Total            func(childComplexity int) int
-		Unassigned       func(childComplexity int) int
-	}
-
-	ImageVulnerabilitySummaryCountsByPriority struct {
-		ElevatedRisk   func(childComplexity int) int
-		HighRisk       func(childComplexity int) int
-		KnownExploited func(childComplexity int) int
-		Monitor        func(childComplexity int) int
-		Urgent         func(childComplexity int) int
-	}
-
-	ImageVulnerabilitySummaryCountsBySeverity struct {
-		Critical   func(childComplexity int) int
-		High       func(childComplexity int) int
-		Low        func(childComplexity int) int
-		Medium     func(childComplexity int) int
-		Unassigned func(childComplexity int) int
-	}
-
 	ImageVulnerabilitySuppression struct {
 		Reason func(childComplexity int) int
 		State  func(childComplexity int) int
@@ -1307,41 +1163,39 @@ type ComplexityRoot struct {
 	}
 
 	Job struct {
-		ActivityLog               func(childComplexity int, first *int, after *pagination.Cursor, last *int, before *pagination.Cursor, filter *activitylog.ActivityLogFilter) int
-		AuthIntegrations          func(childComplexity int) int
-		BigQueryDatasets          func(childComplexity int, orderBy *bigquery.BigQueryDatasetOrder) int
-		Buckets                   func(childComplexity int, orderBy *bucket.BucketOrder) int
-		Configs                   func(childComplexity int, first *int, after *pagination.Cursor, last *int, before *pagination.Cursor) int
-		Cost                      func(childComplexity int) int
-		DeletionStartedAt         func(childComplexity int) int
-		Deployments               func(childComplexity int, first *int, after *pagination.Cursor, last *int, before *pagination.Cursor) int
-		Events                    func(childComplexity int, first *int, after *pagination.Cursor, last *int, before *pagination.Cursor, filter *event.WorkloadEventFilter) int
-		ID                        func(childComplexity int) int
-		Image                     func(childComplexity int) int
-		ImageVulnerabilityHistory func(childComplexity int, from scalar.Date) int
-		Issues                    func(childComplexity int, first *int, after *pagination.Cursor, last *int, before *pagination.Cursor, orderBy *issue.IssueOrder, filter *issue.ResourceIssueFilter) int
-		KafkaTopicAcls            func(childComplexity int, orderBy *kafkatopic.KafkaTopicACLOrder) int
-		Labels                    func(childComplexity int) int
-		LogDestinations           func(childComplexity int) int
-		Manifest                  func(childComplexity int) int
-		Name                      func(childComplexity int) int
-		NetworkPolicy             func(childComplexity int) int
-		OpenSearch                func(childComplexity int) int
-		Postgreses                func(childComplexity int, first *int, after *pagination.Cursor, last *int, before *pagination.Cursor) int
-		Resources                 func(childComplexity int) int
-		Runs                      func(childComplexity int, first *int, after *pagination.Cursor, last *int, before *pagination.Cursor) int
-		SQLInstances              func(childComplexity int, orderBy *sqlinstance.SQLInstanceOrder) int
-		Schedule                  func(childComplexity int) int
-		Secrets                   func(childComplexity int, first *int, after *pagination.Cursor, last *int, before *pagination.Cursor) int
-		ServiceAccount            func(childComplexity int) int
-		State                     func(childComplexity int) int
-		Team                      func(childComplexity int) int
-		TeamEnvironment           func(childComplexity int) int
-		Valkeys                   func(childComplexity int, orderBy *valkey.ValkeyOrder) int
-		VulnerabilityCoverage     func(childComplexity int) int
-		VulnerabilityFindings     func(childComplexity int, filter *v0s.WorkloadVulnerabilityFindingsFilter, first *int, after *pagination.Cursor, last *int, before *pagination.Cursor, orderBy *v0s.VulnerabilityFindingOrder) int
-		VulnerabilityFixHistory   func(childComplexity int, from scalar.Date) int
-		VulnerabilityOverview     func(childComplexity int, filter *v0s.WorkloadVulnerabilityOverviewFilter) int
+		ActivityLog           func(childComplexity int, first *int, after *pagination.Cursor, last *int, before *pagination.Cursor, filter *activitylog.ActivityLogFilter) int
+		AuthIntegrations      func(childComplexity int) int
+		BigQueryDatasets      func(childComplexity int, orderBy *bigquery.BigQueryDatasetOrder) int
+		Buckets               func(childComplexity int, orderBy *bucket.BucketOrder) int
+		Configs               func(childComplexity int, first *int, after *pagination.Cursor, last *int, before *pagination.Cursor) int
+		Cost                  func(childComplexity int) int
+		DeletionStartedAt     func(childComplexity int) int
+		Deployments           func(childComplexity int, first *int, after *pagination.Cursor, last *int, before *pagination.Cursor) int
+		Events                func(childComplexity int, first *int, after *pagination.Cursor, last *int, before *pagination.Cursor, filter *event.WorkloadEventFilter) int
+		ID                    func(childComplexity int) int
+		Image                 func(childComplexity int) int
+		Issues                func(childComplexity int, first *int, after *pagination.Cursor, last *int, before *pagination.Cursor, orderBy *issue.IssueOrder, filter *issue.ResourceIssueFilter) int
+		KafkaTopicAcls        func(childComplexity int, orderBy *kafkatopic.KafkaTopicACLOrder) int
+		Labels                func(childComplexity int) int
+		LogDestinations       func(childComplexity int) int
+		Manifest              func(childComplexity int) int
+		Name                  func(childComplexity int) int
+		NetworkPolicy         func(childComplexity int) int
+		OpenSearch            func(childComplexity int) int
+		Postgreses            func(childComplexity int, first *int, after *pagination.Cursor, last *int, before *pagination.Cursor) int
+		Resources             func(childComplexity int) int
+		Runs                  func(childComplexity int, first *int, after *pagination.Cursor, last *int, before *pagination.Cursor) int
+		SQLInstances          func(childComplexity int, orderBy *sqlinstance.SQLInstanceOrder) int
+		Schedule              func(childComplexity int) int
+		Secrets               func(childComplexity int, first *int, after *pagination.Cursor, last *int, before *pagination.Cursor) int
+		ServiceAccount        func(childComplexity int) int
+		State                 func(childComplexity int) int
+		Team                  func(childComplexity int) int
+		TeamEnvironment       func(childComplexity int) int
+		Valkeys               func(childComplexity int, orderBy *valkey.ValkeyOrder) int
+		VulnerabilityCoverage func(childComplexity int) int
+		VulnerabilityFindings func(childComplexity int, filter *v0s.WorkloadVulnerabilityFindingsFilter, first *int, after *pagination.Cursor, last *int, before *pagination.Cursor, orderBy *v0s.VulnerabilityFindingOrder) int
+		VulnerabilityOverview func(childComplexity int, filter *v0s.WorkloadVulnerabilityOverviewFilter) int
 	}
 
 	JobConnection struct {
@@ -1769,7 +1623,6 @@ type ComplexityRoot struct {
 		UpdateApplication                func(childComplexity int, input application.UpdateApplicationInput) int
 		UpdateConfig                     func(childComplexity int, input config.UpdateConfigInput) int
 		UpdateConfigValue                func(childComplexity int, input config.UpdateConfigValueInput) int
-		UpdateImageVulnerability         func(childComplexity int, input vulnerability.UpdateImageVulnerabilityInput) int
 		UpdateJob                        func(childComplexity int, input job.UpdateJobInput) int
 		UpdateKafkaTopic                 func(childComplexity int, input kafkatopic.UpdateKafkaTopicInput) int
 		UpdateOpenSearch                 func(childComplexity int, input opensearch.UpdateOpenSearchInput) int
@@ -2284,16 +2137,13 @@ type ComplexityRoot struct {
 
 	Query struct {
 		ActivityLog               func(childComplexity int, first *int, after *pagination.Cursor, last *int, before *pagination.Cursor, filter *activitylog.TenantActivityLogFilter) int
-		CVE                       func(childComplexity int, identifier string) int
 		CostMonthlySummary        func(childComplexity int, from scalar.Date, to scalar.Date) int
 		CurrentUnitPrices         func(childComplexity int) int
-		Cves                      func(childComplexity int, first *int, after *pagination.Cursor, last *int, before *pagination.Cursor, orderBy *vulnerability.CVEOrder, filter *vulnerability.CVEFilter) int
 		Deployments               func(childComplexity int, first *int, after *pagination.Cursor, last *int, before *pagination.Cursor, orderBy *deployment.DeploymentOrder, filter *deployment.DeploymentFilter) int
 		Environment               func(childComplexity int, name string) int
 		Environments              func(childComplexity int, orderBy *environment.EnvironmentOrder) int
 		Features                  func(childComplexity int) int
 		GlobalWebhooks            func(childComplexity int, first *int, after *pagination.Cursor, last *int, before *pagination.Cursor) int
-		ImageVulnerabilityHistory func(childComplexity int, from scalar.Date) int
 		Issues                    func(childComplexity int, first *int, after *pagination.Cursor, last *int, before *pagination.Cursor, orderBy *issue.IssueOrder, filter *issue.TenantIssueFilter) int
 		Me                        func(childComplexity int) int
 		Node                      func(childComplexity int, id ident.Ident) int
@@ -2311,9 +2161,6 @@ type ComplexityRoot struct {
 		Users                     func(childComplexity int, first *int, after *pagination.Cursor, last *int, before *pagination.Cursor, orderBy *user.UserOrder, filter *user.UserFilter) int
 		Vulnerability             func(childComplexity int, identifier string) int
 		VulnerabilityFindings     func(childComplexity int, filter *v0s.VulnerabilityFindingsFilter, first *int, after *pagination.Cursor, last *int, before *pagination.Cursor, orderBy *v0s.VulnerabilityFindingOrder) int
-		VulnerabilityFixHistory   func(childComplexity int, from scalar.Date) int
-		VulnerabilitySummaries    func(childComplexity int, first *int, after *pagination.Cursor, last *int, before *pagination.Cursor, filter *vulnerability.TenantVulnerabilitySummaryFilter, orderBy *vulnerability.VulnerabilitySummaryOrder) int
-		VulnerabilitySummary      func(childComplexity int, filter *vulnerability.TenantVulnerabilitySummaryFilter) int
 		VulnerabilitySuppressions func(childComplexity int, filter *v0s.VulnerabilitySuppressionFilter, first *int, after *pagination.Cursor, last *int, before *pagination.Cursor) int
 		WebhookEventTypes         func(childComplexity int) int
 	}
@@ -3158,7 +3005,6 @@ type ComplexityRoot struct {
 		Environments              func(childComplexity int) int
 		ExternalResources         func(childComplexity int) int
 		ID                        func(childComplexity int) int
-		ImageVulnerabilityHistory func(childComplexity int, from scalar.Date) int
 		InventoryCounts           func(childComplexity int) int
 		Issues                    func(childComplexity int, first *int, after *pagination.Cursor, last *int, before *pagination.Cursor, orderBy *issue.IssueOrder, filter *issue.IssueFilter) int
 		Jobs                      func(childComplexity int, first *int, after *pagination.Cursor, last *int, before *pagination.Cursor, orderBy *job.JobOrder, filter *job.TeamJobsFilter) int
@@ -3182,9 +3028,6 @@ type ComplexityRoot struct {
 		ViewerIsMember            func(childComplexity int) int
 		ViewerIsOwner             func(childComplexity int) int
 		VulnerabilityFindings     func(childComplexity int, filter *v0s.TeamVulnerabilityFindingsFilter, first *int, after *pagination.Cursor, last *int, before *pagination.Cursor, orderBy *v0s.VulnerabilityFindingOrder) int
-		VulnerabilityFixHistory   func(childComplexity int, from scalar.Date) int
-		VulnerabilitySummaries    func(childComplexity int, filter *vulnerability.TeamVulnerabilitySummaryFilter, first *int, after *pagination.Cursor, last *int, before *pagination.Cursor, orderBy *vulnerability.VulnerabilitySummaryOrder) int
-		VulnerabilitySummary      func(childComplexity int, filter *vulnerability.TeamVulnerabilitySummaryFilter) int
 		VulnerabilitySuppressions func(childComplexity int, filter *v0s.TeamVulnerabilitySuppressionsFilter, first *int, after *pagination.Cursor, last *int, before *pagination.Cursor) int
 		Webhooks                  func(childComplexity int, first *int, after *pagination.Cursor, last *int, before *pagination.Cursor) int
 		WorkloadUtilization       func(childComplexity int, resourceType utilization.UtilizationResourceType) int
@@ -3557,38 +3400,6 @@ type ComplexityRoot struct {
 		Used            func(childComplexity int) int
 	}
 
-	TeamVulnerabilitySummary struct {
-		CountsByPriority      func(childComplexity int) int
-		CountsBySeverity      func(childComplexity int) int
-		Coverage              func(childComplexity int) int
-		Critical              func(childComplexity int) int
-		ElevatedWorkloadCount func(childComplexity int) int
-		High                  func(childComplexity int) int
-		HighWorkloadCount     func(childComplexity int) int
-		LastUpdated           func(childComplexity int) int
-		Low                   func(childComplexity int) int
-		Medium                func(childComplexity int) int
-		MonitorWorkloadCount  func(childComplexity int) int
-		RiskScore             func(childComplexity int) int
-		RiskScoreTrend        func(childComplexity int) int
-		SBOMCount             func(childComplexity int) int
-		Unassigned            func(childComplexity int) int
-	}
-
-	TenantVulnerabilitySummary struct {
-		CountsByPriority func(childComplexity int) int
-		CountsBySeverity func(childComplexity int) int
-		Coverage         func(childComplexity int) int
-		Critical         func(childComplexity int) int
-		High             func(childComplexity int) int
-		LastUpdated      func(childComplexity int) int
-		Low              func(childComplexity int) int
-		Medium           func(childComplexity int) int
-		RiskScore        func(childComplexity int) int
-		SbomCount        func(childComplexity int) int
-		Unassigned       func(childComplexity int) int
-	}
-
 	TestWebhookPayload struct {
 		Delivery func(childComplexity int) int
 	}
@@ -3746,10 +3557,6 @@ type ComplexityRoot struct {
 
 	UpdateConfigValuePayload struct {
 		Config func(childComplexity int) int
-	}
-
-	UpdateImageVulnerabilityPayload struct {
-		Vulnerability func(childComplexity int) int
 	}
 
 	UpdateJobPayload struct {
@@ -4148,20 +3955,6 @@ type ComplexityRoot struct {
 		WithoutFix func(childComplexity int) int
 	}
 
-	VulnerabilityFixHistory struct {
-		Samples func(childComplexity int) int
-	}
-
-	VulnerabilityFixSample struct {
-		Date           func(childComplexity int) int
-		Days           func(childComplexity int) int
-		FirstFixedAt   func(childComplexity int) int
-		FixedCount     func(childComplexity int) int
-		LastFixedAt    func(childComplexity int) int
-		Severity       func(childComplexity int) int
-		TotalWorkloads func(childComplexity int) int
-	}
-
 	VulnerabilityImage struct {
 		Digest func(childComplexity int) int
 		Name   func(childComplexity int) int
@@ -4184,20 +3977,6 @@ type ComplexityRoot struct {
 	VulnerabilityOverviewEdge struct {
 		Cursor func(childComplexity int) int
 		Node   func(childComplexity int) int
-	}
-
-	VulnerabilityRemediation struct {
-		FixVersion    func(childComplexity int) int
-		LatestVersion func(childComplexity int) int
-	}
-
-	VulnerabilityRiskAssessment struct {
-		CvssScore          func(childComplexity int) int
-		EpssPercentile     func(childComplexity int) int
-		EpssScore          func(childComplexity int) int
-		HasKevEntry        func(childComplexity int) int
-		KnownRansomwareUse func(childComplexity int) int
-		Priority           func(childComplexity int) int
 	}
 
 	VulnerabilitySelectionSummary struct {
@@ -4571,24 +4350,6 @@ type ComplexityRoot struct {
 		MemoryRequestBytes func(childComplexity int) int
 	}
 
-	WorkloadVulnerabilitySummary struct {
-		HasSbom  func(childComplexity int) int
-		ID       func(childComplexity int) int
-		Summary  func(childComplexity int) int
-		Workload func(childComplexity int) int
-	}
-
-	WorkloadVulnerabilitySummaryConnection struct {
-		Edges    func(childComplexity int) int
-		Nodes    func(childComplexity int) int
-		PageInfo func(childComplexity int) int
-	}
-
-	WorkloadVulnerabilitySummaryEdge struct {
-		Cursor func(childComplexity int) int
-		Node   func(childComplexity int) int
-	}
-
 	WorkloadWarningEvent struct {
 		Count       func(childComplexity int) int
 		FirstSeenAt func(childComplexity int) int
@@ -4597,24 +4358,6 @@ type ComplexityRoot struct {
 		Kind        func(childComplexity int) int
 		Message     func(childComplexity int) int
 		TriggeredAt func(childComplexity int) int
-	}
-
-	WorkloadWithVulnerability struct {
-		ID            func(childComplexity int) int
-		Vulnerability func(childComplexity int) int
-		Workload      func(childComplexity int) int
-	}
-
-	WorkloadWithVulnerabilityConnection struct {
-		Edges    func(childComplexity int) int
-		Impact   func(childComplexity int) int
-		Nodes    func(childComplexity int) int
-		PageInfo func(childComplexity int) int
-	}
-
-	WorkloadWithVulnerabilityEdge struct {
-		Cursor func(childComplexity int) int
-		Node   func(childComplexity int) int
 	}
 }
 
@@ -4956,18 +4699,6 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 
 		return e.ComplexityRoot.Application.Image(childComplexity), true
 
-	case "Application.imageVulnerabilityHistory":
-		if e.ComplexityRoot.Application.ImageVulnerabilityHistory == nil {
-			break
-		}
-
-		args, err := ec.field_Application_imageVulnerabilityHistory_args(ctx, rawArgs)
-		if err != nil {
-			return 0, false
-		}
-
-		return e.ComplexityRoot.Application.ImageVulnerabilityHistory(childComplexity, args["from"].(scalar.Date)), true
-
 	case "Application.ingresses":
 		if e.ComplexityRoot.Application.Ingresses == nil {
 			break
@@ -5168,18 +4899,6 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Application.VulnerabilityFindings(childComplexity, args["filter"].(*v0s.WorkloadVulnerabilityFindingsFilter), args["first"].(*int), args["after"].(*pagination.Cursor), args["last"].(*int), args["before"].(*pagination.Cursor), args["orderBy"].(*v0s.VulnerabilityFindingOrder)), true
-
-	case "Application.vulnerabilityFixHistory":
-		if e.ComplexityRoot.Application.VulnerabilityFixHistory == nil {
-			break
-		}
-
-		args, err := ec.field_Application_vulnerabilityFixHistory_args(ctx, rawArgs)
-		if err != nil {
-			return 0, false
-		}
-
-		return e.ComplexityRoot.Application.VulnerabilityFixHistory(childComplexity, args["from"].(scalar.Date)), true
 
 	case "Application.vulnerabilityOverview":
 		if e.ComplexityRoot.Application.VulnerabilityOverview == nil {
@@ -6372,165 +6091,6 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 
 		return e.ComplexityRoot.CPUScalingStrategy.Threshold(childComplexity), true
 
-	case "CVE.cvssScore":
-		if e.ComplexityRoot.CVE.CVSSScore == nil {
-			break
-		}
-
-		return e.ComplexityRoot.CVE.CVSSScore(childComplexity), true
-
-	case "CVE.description":
-		if e.ComplexityRoot.CVE.Description == nil {
-			break
-		}
-
-		return e.ComplexityRoot.CVE.Description(childComplexity), true
-
-	case "CVE.detailsLink":
-		if e.ComplexityRoot.CVE.DetailsLink == nil {
-			break
-		}
-
-		return e.ComplexityRoot.CVE.DetailsLink(childComplexity), true
-
-	case "CVE.epssPercentile":
-		if e.ComplexityRoot.CVE.EpssPercentile == nil {
-			break
-		}
-
-		return e.ComplexityRoot.CVE.EpssPercentile(childComplexity), true
-
-	case "CVE.epssScore":
-		if e.ComplexityRoot.CVE.EpssScore == nil {
-			break
-		}
-
-		return e.ComplexityRoot.CVE.EpssScore(childComplexity), true
-
-	case "CVE.hasKevEntry":
-		if e.ComplexityRoot.CVE.HasKevEntry == nil {
-			break
-		}
-
-		return e.ComplexityRoot.CVE.HasKevEntry(childComplexity), true
-
-	case "CVE.id":
-		if e.ComplexityRoot.CVE.ID == nil {
-			break
-		}
-
-		return e.ComplexityRoot.CVE.ID(childComplexity), true
-
-	case "CVE.identifier":
-		if e.ComplexityRoot.CVE.Identifier == nil {
-			break
-		}
-
-		return e.ComplexityRoot.CVE.Identifier(childComplexity), true
-
-	case "CVE.knownRansomwareUse":
-		if e.ComplexityRoot.CVE.KnownRansomwareUse == nil {
-			break
-		}
-
-		return e.ComplexityRoot.CVE.KnownRansomwareUse(childComplexity), true
-
-	case "CVE.priority":
-		if e.ComplexityRoot.CVE.Priority == nil {
-			break
-		}
-
-		return e.ComplexityRoot.CVE.Priority(childComplexity), true
-
-	case "CVE.riskAssessment":
-		if e.ComplexityRoot.CVE.RiskAssessment == nil {
-			break
-		}
-
-		return e.ComplexityRoot.CVE.RiskAssessment(childComplexity), true
-
-	case "CVE.severity":
-		if e.ComplexityRoot.CVE.Severity == nil {
-			break
-		}
-
-		return e.ComplexityRoot.CVE.Severity(childComplexity), true
-
-	case "CVE.title":
-		if e.ComplexityRoot.CVE.Title == nil {
-			break
-		}
-
-		return e.ComplexityRoot.CVE.Title(childComplexity), true
-
-	case "CVE.workloads":
-		if e.ComplexityRoot.CVE.Workloads == nil {
-			break
-		}
-
-		args, err := ec.field_CVE_workloads_args(ctx, rawArgs)
-		if err != nil {
-			return 0, false
-		}
-
-		return e.ComplexityRoot.CVE.Workloads(childComplexity, args["first"].(*int), args["after"].(*pagination.Cursor), args["last"].(*int), args["before"].(*pagination.Cursor), args["filter"].(*vulnerability.CVEWorkloadsFilter), args["orderBy"].(*vulnerability.CVEWorkloadOrder)), true
-
-	case "CVEConnection.edges":
-		if e.ComplexityRoot.CVEConnection.Edges == nil {
-			break
-		}
-
-		return e.ComplexityRoot.CVEConnection.Edges(childComplexity), true
-
-	case "CVEConnection.nodes":
-		if e.ComplexityRoot.CVEConnection.Nodes == nil {
-			break
-		}
-
-		return e.ComplexityRoot.CVEConnection.Nodes(childComplexity), true
-
-	case "CVEConnection.pageInfo":
-		if e.ComplexityRoot.CVEConnection.PageInfo == nil {
-			break
-		}
-
-		return e.ComplexityRoot.CVEConnection.PageInfo(childComplexity), true
-
-	case "CVEEdge.cursor":
-		if e.ComplexityRoot.CVEEdge.Cursor == nil {
-			break
-		}
-
-		return e.ComplexityRoot.CVEEdge.Cursor(childComplexity), true
-
-	case "CVEEdge.node":
-		if e.ComplexityRoot.CVEEdge.Node == nil {
-			break
-		}
-
-		return e.ComplexityRoot.CVEEdge.Node(childComplexity), true
-
-	case "CVEImpact.imageCount":
-		if e.ComplexityRoot.CVEImpact.ImageCount == nil {
-			break
-		}
-
-		return e.ComplexityRoot.CVEImpact.ImageCount(childComplexity), true
-
-	case "CVEImpact.packageCount":
-		if e.ComplexityRoot.CVEImpact.PackageCount == nil {
-			break
-		}
-
-		return e.ComplexityRoot.CVEImpact.PackageCount(childComplexity), true
-
-	case "CVEImpact.workloadCount":
-		if e.ComplexityRoot.CVEImpact.WorkloadCount == nil {
-			break
-		}
-
-		return e.ComplexityRoot.CVEImpact.WorkloadCount(childComplexity), true
-
 	case "ChangeDeploymentKeyPayload.deploymentKey":
 		if e.ComplexityRoot.ChangeDeploymentKeyPayload.DeploymentKey == nil {
 			break
@@ -7060,13 +6620,6 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 
 		return e.ComplexityRoot.ContainerImage.Digest(childComplexity), true
 
-	case "ContainerImage.hasSBOM":
-		if e.ComplexityRoot.ContainerImage.HasSbom == nil {
-			break
-		}
-
-		return e.ComplexityRoot.ContainerImage.HasSbom(childComplexity), true
-
 	case "ContainerImage.id":
 		if e.ComplexityRoot.ContainerImage.ID == nil {
 			break
@@ -7081,113 +6634,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 
 		return e.ComplexityRoot.ContainerImage.Name(childComplexity), true
 
-	case "ContainerImage.sbom":
-		if e.ComplexityRoot.ContainerImage.Sbom == nil {
-			break
-		}
-
-		return e.ComplexityRoot.ContainerImage.Sbom(childComplexity), true
-
 	case "ContainerImage.tag":
 		if e.ComplexityRoot.ContainerImage.Tag == nil {
 			break
 		}
 
 		return e.ComplexityRoot.ContainerImage.Tag(childComplexity), true
-
-	case "ContainerImage.vulnerabilities":
-		if e.ComplexityRoot.ContainerImage.Vulnerabilities == nil {
-			break
-		}
-
-		args, err := ec.field_ContainerImage_vulnerabilities_args(ctx, rawArgs)
-		if err != nil {
-			return 0, false
-		}
-
-		return e.ComplexityRoot.ContainerImage.Vulnerabilities(childComplexity, args["first"].(*int), args["after"].(*pagination.Cursor), args["last"].(*int), args["before"].(*pagination.Cursor), args["filter"].(*vulnerability.ImageVulnerabilityFilter), args["orderBy"].(*vulnerability.ImageVulnerabilityOrder)), true
-
-	case "ContainerImage.vulnerabilitySummary":
-		if e.ComplexityRoot.ContainerImage.VulnerabilitySummary == nil {
-			break
-		}
-
-		return e.ComplexityRoot.ContainerImage.VulnerabilitySummary(childComplexity), true
-
-	case "ContainerImage.workloadReferences":
-		if e.ComplexityRoot.ContainerImage.WorkloadReferences == nil {
-			break
-		}
-
-		args, err := ec.field_ContainerImage_workloadReferences_args(ctx, rawArgs)
-		if err != nil {
-			return 0, false
-		}
-
-		return e.ComplexityRoot.ContainerImage.WorkloadReferences(childComplexity, args["first"].(*int), args["after"].(*pagination.Cursor), args["last"].(*int), args["before"].(*pagination.Cursor)), true
-
-	case "ContainerImageSBOM.id":
-		if e.ComplexityRoot.ContainerImageSBOM.ID == nil {
-			break
-		}
-
-		return e.ComplexityRoot.ContainerImageSBOM.ID(childComplexity), true
-
-	case "ContainerImageSBOM.processingStartedAt":
-		if e.ComplexityRoot.ContainerImageSBOM.ProcessingStartedAt == nil {
-			break
-		}
-
-		return e.ComplexityRoot.ContainerImageSBOM.ProcessingStartedAt(childComplexity), true
-
-	case "ContainerImageSBOM.status":
-		if e.ComplexityRoot.ContainerImageSBOM.Status == nil {
-			break
-		}
-
-		return e.ComplexityRoot.ContainerImageSBOM.Status(childComplexity), true
-
-	case "ContainerImageWorkloadReference.workload":
-		if e.ComplexityRoot.ContainerImageWorkloadReference.Workload == nil {
-			break
-		}
-
-		return e.ComplexityRoot.ContainerImageWorkloadReference.Workload(childComplexity), true
-
-	case "ContainerImageWorkloadReferenceConnection.edges":
-		if e.ComplexityRoot.ContainerImageWorkloadReferenceConnection.Edges == nil {
-			break
-		}
-
-		return e.ComplexityRoot.ContainerImageWorkloadReferenceConnection.Edges(childComplexity), true
-
-	case "ContainerImageWorkloadReferenceConnection.nodes":
-		if e.ComplexityRoot.ContainerImageWorkloadReferenceConnection.Nodes == nil {
-			break
-		}
-
-		return e.ComplexityRoot.ContainerImageWorkloadReferenceConnection.Nodes(childComplexity), true
-
-	case "ContainerImageWorkloadReferenceConnection.pageInfo":
-		if e.ComplexityRoot.ContainerImageWorkloadReferenceConnection.PageInfo == nil {
-			break
-		}
-
-		return e.ComplexityRoot.ContainerImageWorkloadReferenceConnection.PageInfo(childComplexity), true
-
-	case "ContainerImageWorkloadReferenceEdge.cursor":
-		if e.ComplexityRoot.ContainerImageWorkloadReferenceEdge.Cursor == nil {
-			break
-		}
-
-		return e.ComplexityRoot.ContainerImageWorkloadReferenceEdge.Cursor(childComplexity), true
-
-	case "ContainerImageWorkloadReferenceEdge.node":
-		if e.ComplexityRoot.ContainerImageWorkloadReferenceEdge.Node == nil {
-			break
-		}
-
-		return e.ComplexityRoot.ContainerImageWorkloadReferenceEdge.Node(childComplexity), true
 
 	case "CostMonthlySummary.series":
 		if e.ComplexityRoot.CostMonthlySummary.Series == nil {
@@ -8462,349 +7914,6 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 
 		return e.ComplexityRoot.IDPortenAuthIntegration.Name(childComplexity), true
 
-	case "ImageVulnerability.cvssScore":
-		if e.ComplexityRoot.ImageVulnerability.CVSSScore == nil {
-			break
-		}
-
-		return e.ComplexityRoot.ImageVulnerability.CVSSScore(childComplexity), true
-
-	case "ImageVulnerability.description":
-		if e.ComplexityRoot.ImageVulnerability.Description == nil {
-			break
-		}
-
-		return e.ComplexityRoot.ImageVulnerability.Description(childComplexity), true
-
-	case "ImageVulnerability.epssPercentile":
-		if e.ComplexityRoot.ImageVulnerability.EpssPercentile == nil {
-			break
-		}
-
-		return e.ComplexityRoot.ImageVulnerability.EpssPercentile(childComplexity), true
-
-	case "ImageVulnerability.epssScore":
-		if e.ComplexityRoot.ImageVulnerability.EpssScore == nil {
-			break
-		}
-
-		return e.ComplexityRoot.ImageVulnerability.EpssScore(childComplexity), true
-
-	case "ImageVulnerability.fixVersion":
-		if e.ComplexityRoot.ImageVulnerability.FixVersion == nil {
-			break
-		}
-
-		return e.ComplexityRoot.ImageVulnerability.FixVersion(childComplexity), true
-
-	case "ImageVulnerability.hasKevEntry":
-		if e.ComplexityRoot.ImageVulnerability.HasKevEntry == nil {
-			break
-		}
-
-		return e.ComplexityRoot.ImageVulnerability.HasKevEntry(childComplexity), true
-
-	case "ImageVulnerability.id":
-		if e.ComplexityRoot.ImageVulnerability.ID == nil {
-			break
-		}
-
-		return e.ComplexityRoot.ImageVulnerability.ID(childComplexity), true
-
-	case "ImageVulnerability.identifier":
-		if e.ComplexityRoot.ImageVulnerability.Identifier == nil {
-			break
-		}
-
-		return e.ComplexityRoot.ImageVulnerability.Identifier(childComplexity), true
-
-	case "ImageVulnerability.knownRansomwareUse":
-		if e.ComplexityRoot.ImageVulnerability.KnownRansomwareUse == nil {
-			break
-		}
-
-		return e.ComplexityRoot.ImageVulnerability.KnownRansomwareUse(childComplexity), true
-
-	case "ImageVulnerability.latestVersion":
-		if e.ComplexityRoot.ImageVulnerability.LatestVersion == nil {
-			break
-		}
-
-		return e.ComplexityRoot.ImageVulnerability.LatestVersion(childComplexity), true
-
-	case "ImageVulnerability.package":
-		if e.ComplexityRoot.ImageVulnerability.Package == nil {
-			break
-		}
-
-		return e.ComplexityRoot.ImageVulnerability.Package(childComplexity), true
-
-	case "ImageVulnerability.priority":
-		if e.ComplexityRoot.ImageVulnerability.Priority == nil {
-			break
-		}
-
-		return e.ComplexityRoot.ImageVulnerability.Priority(childComplexity), true
-
-	case "ImageVulnerability.remediation":
-		if e.ComplexityRoot.ImageVulnerability.Remediation == nil {
-			break
-		}
-
-		return e.ComplexityRoot.ImageVulnerability.Remediation(childComplexity), true
-
-	case "ImageVulnerability.riskAssessment":
-		if e.ComplexityRoot.ImageVulnerability.RiskAssessment == nil {
-			break
-		}
-
-		return e.ComplexityRoot.ImageVulnerability.RiskAssessment(childComplexity), true
-
-	case "ImageVulnerability.severity":
-		if e.ComplexityRoot.ImageVulnerability.Severity == nil {
-			break
-		}
-
-		return e.ComplexityRoot.ImageVulnerability.Severity(childComplexity), true
-
-	case "ImageVulnerability.severitySince":
-		if e.ComplexityRoot.ImageVulnerability.SeveritySince == nil {
-			break
-		}
-
-		return e.ComplexityRoot.ImageVulnerability.SeveritySince(childComplexity), true
-
-	case "ImageVulnerability.suppression":
-		if e.ComplexityRoot.ImageVulnerability.Suppression == nil {
-			break
-		}
-
-		return e.ComplexityRoot.ImageVulnerability.Suppression(childComplexity), true
-
-	case "ImageVulnerability.vulnerabilityDetailsLink":
-		if e.ComplexityRoot.ImageVulnerability.VulnerabilityDetailsLink == nil {
-			break
-		}
-
-		return e.ComplexityRoot.ImageVulnerability.VulnerabilityDetailsLink(childComplexity), true
-
-	case "ImageVulnerabilityConnection.edges":
-		if e.ComplexityRoot.ImageVulnerabilityConnection.Edges == nil {
-			break
-		}
-
-		return e.ComplexityRoot.ImageVulnerabilityConnection.Edges(childComplexity), true
-
-	case "ImageVulnerabilityConnection.facets":
-		if e.ComplexityRoot.ImageVulnerabilityConnection.Facets == nil {
-			break
-		}
-
-		return e.ComplexityRoot.ImageVulnerabilityConnection.Facets(childComplexity), true
-
-	case "ImageVulnerabilityConnection.nodes":
-		if e.ComplexityRoot.ImageVulnerabilityConnection.Nodes == nil {
-			break
-		}
-
-		return e.ComplexityRoot.ImageVulnerabilityConnection.Nodes(childComplexity), true
-
-	case "ImageVulnerabilityConnection.pageInfo":
-		if e.ComplexityRoot.ImageVulnerabilityConnection.PageInfo == nil {
-			break
-		}
-
-		return e.ComplexityRoot.ImageVulnerabilityConnection.PageInfo(childComplexity), true
-
-	case "ImageVulnerabilityEdge.cursor":
-		if e.ComplexityRoot.ImageVulnerabilityEdge.Cursor == nil {
-			break
-		}
-
-		return e.ComplexityRoot.ImageVulnerabilityEdge.Cursor(childComplexity), true
-
-	case "ImageVulnerabilityEdge.node":
-		if e.ComplexityRoot.ImageVulnerabilityEdge.Node == nil {
-			break
-		}
-
-		return e.ComplexityRoot.ImageVulnerabilityEdge.Node(childComplexity), true
-
-	case "ImageVulnerabilityFacets.packageTypes":
-		if e.ComplexityRoot.ImageVulnerabilityFacets.PackageTypes == nil {
-			break
-		}
-
-		return e.ComplexityRoot.ImageVulnerabilityFacets.PackageTypes(childComplexity), true
-
-	case "ImageVulnerabilityHistory.samples":
-		if e.ComplexityRoot.ImageVulnerabilityHistory.Samples == nil {
-			break
-		}
-
-		return e.ComplexityRoot.ImageVulnerabilityHistory.Samples(childComplexity), true
-
-	case "ImageVulnerabilitySample.date":
-		if e.ComplexityRoot.ImageVulnerabilitySample.Date == nil {
-			break
-		}
-
-		return e.ComplexityRoot.ImageVulnerabilitySample.Date(childComplexity), true
-
-	case "ImageVulnerabilitySample.summary":
-		if e.ComplexityRoot.ImageVulnerabilitySample.Summary == nil {
-			break
-		}
-
-		return e.ComplexityRoot.ImageVulnerabilitySample.Summary(childComplexity), true
-
-	case "ImageVulnerabilitySummary.countsByPriority":
-		if e.ComplexityRoot.ImageVulnerabilitySummary.CountsByPriority == nil {
-			break
-		}
-
-		return e.ComplexityRoot.ImageVulnerabilitySummary.CountsByPriority(childComplexity), true
-
-	case "ImageVulnerabilitySummary.countsBySeverity":
-		if e.ComplexityRoot.ImageVulnerabilitySummary.CountsBySeverity == nil {
-			break
-		}
-
-		return e.ComplexityRoot.ImageVulnerabilitySummary.CountsBySeverity(childComplexity), true
-
-	case "ImageVulnerabilitySummary.critical":
-		if e.ComplexityRoot.ImageVulnerabilitySummary.Critical == nil {
-			break
-		}
-
-		return e.ComplexityRoot.ImageVulnerabilitySummary.Critical(childComplexity), true
-
-	case "ImageVulnerabilitySummary.high":
-		if e.ComplexityRoot.ImageVulnerabilitySummary.High == nil {
-			break
-		}
-
-		return e.ComplexityRoot.ImageVulnerabilitySummary.High(childComplexity), true
-
-	case "ImageVulnerabilitySummary.lastUpdated":
-		if e.ComplexityRoot.ImageVulnerabilitySummary.LastUpdated == nil {
-			break
-		}
-
-		return e.ComplexityRoot.ImageVulnerabilitySummary.LastUpdated(childComplexity), true
-
-	case "ImageVulnerabilitySummary.low":
-		if e.ComplexityRoot.ImageVulnerabilitySummary.Low == nil {
-			break
-		}
-
-		return e.ComplexityRoot.ImageVulnerabilitySummary.Low(childComplexity), true
-
-	case "ImageVulnerabilitySummary.medium":
-		if e.ComplexityRoot.ImageVulnerabilitySummary.Medium == nil {
-			break
-		}
-
-		return e.ComplexityRoot.ImageVulnerabilitySummary.Medium(childComplexity), true
-
-	case "ImageVulnerabilitySummary.riskScore":
-		if e.ComplexityRoot.ImageVulnerabilitySummary.RiskScore == nil {
-			break
-		}
-
-		return e.ComplexityRoot.ImageVulnerabilitySummary.RiskScore(childComplexity), true
-
-	case "ImageVulnerabilitySummary.staleImageTag":
-		if e.ComplexityRoot.ImageVulnerabilitySummary.StaleImageTag == nil {
-			break
-		}
-
-		return e.ComplexityRoot.ImageVulnerabilitySummary.StaleImageTag(childComplexity), true
-
-	case "ImageVulnerabilitySummary.total":
-		if e.ComplexityRoot.ImageVulnerabilitySummary.Total == nil {
-			break
-		}
-
-		return e.ComplexityRoot.ImageVulnerabilitySummary.Total(childComplexity), true
-
-	case "ImageVulnerabilitySummary.unassigned":
-		if e.ComplexityRoot.ImageVulnerabilitySummary.Unassigned == nil {
-			break
-		}
-
-		return e.ComplexityRoot.ImageVulnerabilitySummary.Unassigned(childComplexity), true
-
-	case "ImageVulnerabilitySummaryCountsByPriority.elevatedRisk":
-		if e.ComplexityRoot.ImageVulnerabilitySummaryCountsByPriority.ElevatedRisk == nil {
-			break
-		}
-
-		return e.ComplexityRoot.ImageVulnerabilitySummaryCountsByPriority.ElevatedRisk(childComplexity), true
-
-	case "ImageVulnerabilitySummaryCountsByPriority.highRisk":
-		if e.ComplexityRoot.ImageVulnerabilitySummaryCountsByPriority.HighRisk == nil {
-			break
-		}
-
-		return e.ComplexityRoot.ImageVulnerabilitySummaryCountsByPriority.HighRisk(childComplexity), true
-
-	case "ImageVulnerabilitySummaryCountsByPriority.knownExploited":
-		if e.ComplexityRoot.ImageVulnerabilitySummaryCountsByPriority.KnownExploited == nil {
-			break
-		}
-
-		return e.ComplexityRoot.ImageVulnerabilitySummaryCountsByPriority.KnownExploited(childComplexity), true
-
-	case "ImageVulnerabilitySummaryCountsByPriority.monitor":
-		if e.ComplexityRoot.ImageVulnerabilitySummaryCountsByPriority.Monitor == nil {
-			break
-		}
-
-		return e.ComplexityRoot.ImageVulnerabilitySummaryCountsByPriority.Monitor(childComplexity), true
-
-	case "ImageVulnerabilitySummaryCountsByPriority.urgent":
-		if e.ComplexityRoot.ImageVulnerabilitySummaryCountsByPriority.Urgent == nil {
-			break
-		}
-
-		return e.ComplexityRoot.ImageVulnerabilitySummaryCountsByPriority.Urgent(childComplexity), true
-
-	case "ImageVulnerabilitySummaryCountsBySeverity.critical":
-		if e.ComplexityRoot.ImageVulnerabilitySummaryCountsBySeverity.Critical == nil {
-			break
-		}
-
-		return e.ComplexityRoot.ImageVulnerabilitySummaryCountsBySeverity.Critical(childComplexity), true
-
-	case "ImageVulnerabilitySummaryCountsBySeverity.high":
-		if e.ComplexityRoot.ImageVulnerabilitySummaryCountsBySeverity.High == nil {
-			break
-		}
-
-		return e.ComplexityRoot.ImageVulnerabilitySummaryCountsBySeverity.High(childComplexity), true
-
-	case "ImageVulnerabilitySummaryCountsBySeverity.low":
-		if e.ComplexityRoot.ImageVulnerabilitySummaryCountsBySeverity.Low == nil {
-			break
-		}
-
-		return e.ComplexityRoot.ImageVulnerabilitySummaryCountsBySeverity.Low(childComplexity), true
-
-	case "ImageVulnerabilitySummaryCountsBySeverity.medium":
-		if e.ComplexityRoot.ImageVulnerabilitySummaryCountsBySeverity.Medium == nil {
-			break
-		}
-
-		return e.ComplexityRoot.ImageVulnerabilitySummaryCountsBySeverity.Medium(childComplexity), true
-
-	case "ImageVulnerabilitySummaryCountsBySeverity.unassigned":
-		if e.ComplexityRoot.ImageVulnerabilitySummaryCountsBySeverity.Unassigned == nil {
-			break
-		}
-
-		return e.ComplexityRoot.ImageVulnerabilitySummaryCountsBySeverity.Unassigned(childComplexity), true
-
 	case "ImageVulnerabilitySuppression.reason":
 		if e.ComplexityRoot.ImageVulnerabilitySuppression.Reason == nil {
 			break
@@ -9255,18 +8364,6 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 
 		return e.ComplexityRoot.Job.Image(childComplexity), true
 
-	case "Job.imageVulnerabilityHistory":
-		if e.ComplexityRoot.Job.ImageVulnerabilityHistory == nil {
-			break
-		}
-
-		args, err := ec.field_Job_imageVulnerabilityHistory_args(ctx, rawArgs)
-		if err != nil {
-			return 0, false
-		}
-
-		return e.ComplexityRoot.Job.ImageVulnerabilityHistory(childComplexity, args["from"].(scalar.Date)), true
-
 	case "Job.issues":
 		if e.ComplexityRoot.Job.Issues == nil {
 			break
@@ -9453,18 +8550,6 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Job.VulnerabilityFindings(childComplexity, args["filter"].(*v0s.WorkloadVulnerabilityFindingsFilter), args["first"].(*int), args["after"].(*pagination.Cursor), args["last"].(*int), args["before"].(*pagination.Cursor), args["orderBy"].(*v0s.VulnerabilityFindingOrder)), true
-
-	case "Job.vulnerabilityFixHistory":
-		if e.ComplexityRoot.Job.VulnerabilityFixHistory == nil {
-			break
-		}
-
-		args, err := ec.field_Job_vulnerabilityFixHistory_args(ctx, rawArgs)
-		if err != nil {
-			return 0, false
-		}
-
-		return e.ComplexityRoot.Job.VulnerabilityFixHistory(childComplexity, args["from"].(scalar.Date)), true
 
 	case "Job.vulnerabilityOverview":
 		if e.ComplexityRoot.Job.VulnerabilityOverview == nil {
@@ -11668,18 +10753,6 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Mutation.UpdateConfigValue(childComplexity, args["input"].(config.UpdateConfigValueInput)), true
-
-	case "Mutation.updateImageVulnerability":
-		if e.ComplexityRoot.Mutation.UpdateImageVulnerability == nil {
-			break
-		}
-
-		args, err := ec.field_Mutation_updateImageVulnerability_args(ctx, rawArgs)
-		if err != nil {
-			return 0, false
-		}
-
-		return e.ComplexityRoot.Mutation.UpdateImageVulnerability(childComplexity, args["input"].(vulnerability.UpdateImageVulnerabilityInput)), true
 
 	case "Mutation.updateJob":
 		if e.ComplexityRoot.Mutation.UpdateJob == nil {
@@ -14092,18 +13165,6 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 
 		return e.ComplexityRoot.Query.ActivityLog(childComplexity, args["first"].(*int), args["after"].(*pagination.Cursor), args["last"].(*int), args["before"].(*pagination.Cursor), args["filter"].(*activitylog.TenantActivityLogFilter)), true
 
-	case "Query.cve":
-		if e.ComplexityRoot.Query.CVE == nil {
-			break
-		}
-
-		args, err := ec.field_Query_cve_args(ctx, rawArgs)
-		if err != nil {
-			return 0, false
-		}
-
-		return e.ComplexityRoot.Query.CVE(childComplexity, args["identifier"].(string)), true
-
 	case "Query.costMonthlySummary":
 		if e.ComplexityRoot.Query.CostMonthlySummary == nil {
 			break
@@ -14122,18 +13183,6 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Query.CurrentUnitPrices(childComplexity), true
-
-	case "Query.cves":
-		if e.ComplexityRoot.Query.Cves == nil {
-			break
-		}
-
-		args, err := ec.field_Query_cves_args(ctx, rawArgs)
-		if err != nil {
-			return 0, false
-		}
-
-		return e.ComplexityRoot.Query.Cves(childComplexity, args["first"].(*int), args["after"].(*pagination.Cursor), args["last"].(*int), args["before"].(*pagination.Cursor), args["orderBy"].(*vulnerability.CVEOrder), args["filter"].(*vulnerability.CVEFilter)), true
 
 	case "Query.deployments":
 		if e.ComplexityRoot.Query.Deployments == nil {
@@ -14189,18 +13238,6 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Query.GlobalWebhooks(childComplexity, args["first"].(*int), args["after"].(*pagination.Cursor), args["last"].(*int), args["before"].(*pagination.Cursor)), true
-
-	case "Query.imageVulnerabilityHistory":
-		if e.ComplexityRoot.Query.ImageVulnerabilityHistory == nil {
-			break
-		}
-
-		args, err := ec.field_Query_imageVulnerabilityHistory_args(ctx, rawArgs)
-		if err != nil {
-			return 0, false
-		}
-
-		return e.ComplexityRoot.Query.ImageVulnerabilityHistory(childComplexity, args["from"].(scalar.Date)), true
 
 	case "Query.issues":
 		if e.ComplexityRoot.Query.Issues == nil {
@@ -14395,42 +13432,6 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Query.VulnerabilityFindings(childComplexity, args["filter"].(*v0s.VulnerabilityFindingsFilter), args["first"].(*int), args["after"].(*pagination.Cursor), args["last"].(*int), args["before"].(*pagination.Cursor), args["orderBy"].(*v0s.VulnerabilityFindingOrder)), true
-
-	case "Query.vulnerabilityFixHistory":
-		if e.ComplexityRoot.Query.VulnerabilityFixHistory == nil {
-			break
-		}
-
-		args, err := ec.field_Query_vulnerabilityFixHistory_args(ctx, rawArgs)
-		if err != nil {
-			return 0, false
-		}
-
-		return e.ComplexityRoot.Query.VulnerabilityFixHistory(childComplexity, args["from"].(scalar.Date)), true
-
-	case "Query.vulnerabilitySummaries":
-		if e.ComplexityRoot.Query.VulnerabilitySummaries == nil {
-			break
-		}
-
-		args, err := ec.field_Query_vulnerabilitySummaries_args(ctx, rawArgs)
-		if err != nil {
-			return 0, false
-		}
-
-		return e.ComplexityRoot.Query.VulnerabilitySummaries(childComplexity, args["first"].(*int), args["after"].(*pagination.Cursor), args["last"].(*int), args["before"].(*pagination.Cursor), args["filter"].(*vulnerability.TenantVulnerabilitySummaryFilter), args["orderBy"].(*vulnerability.VulnerabilitySummaryOrder)), true
-
-	case "Query.vulnerabilitySummary":
-		if e.ComplexityRoot.Query.VulnerabilitySummary == nil {
-			break
-		}
-
-		args, err := ec.field_Query_vulnerabilitySummary_args(ctx, rawArgs)
-		if err != nil {
-			return 0, false
-		}
-
-		return e.ComplexityRoot.Query.VulnerabilitySummary(childComplexity, args["filter"].(*vulnerability.TenantVulnerabilitySummaryFilter)), true
 
 	case "Query.vulnerabilitySuppressions":
 		if e.ComplexityRoot.Query.VulnerabilitySuppressions == nil {
@@ -18134,18 +17135,6 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 
 		return e.ComplexityRoot.Team.ID(childComplexity), true
 
-	case "Team.imageVulnerabilityHistory":
-		if e.ComplexityRoot.Team.ImageVulnerabilityHistory == nil {
-			break
-		}
-
-		args, err := ec.field_Team_imageVulnerabilityHistory_args(ctx, rawArgs)
-		if err != nil {
-			return 0, false
-		}
-
-		return e.ComplexityRoot.Team.ImageVulnerabilityHistory(childComplexity, args["from"].(scalar.Date)), true
-
 	case "Team.inventoryCounts":
 		if e.ComplexityRoot.Team.InventoryCounts == nil {
 			break
@@ -18376,42 +17365,6 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Team.VulnerabilityFindings(childComplexity, args["filter"].(*v0s.TeamVulnerabilityFindingsFilter), args["first"].(*int), args["after"].(*pagination.Cursor), args["last"].(*int), args["before"].(*pagination.Cursor), args["orderBy"].(*v0s.VulnerabilityFindingOrder)), true
-
-	case "Team.vulnerabilityFixHistory":
-		if e.ComplexityRoot.Team.VulnerabilityFixHistory == nil {
-			break
-		}
-
-		args, err := ec.field_Team_vulnerabilityFixHistory_args(ctx, rawArgs)
-		if err != nil {
-			return 0, false
-		}
-
-		return e.ComplexityRoot.Team.VulnerabilityFixHistory(childComplexity, args["from"].(scalar.Date)), true
-
-	case "Team.vulnerabilitySummaries":
-		if e.ComplexityRoot.Team.VulnerabilitySummaries == nil {
-			break
-		}
-
-		args, err := ec.field_Team_vulnerabilitySummaries_args(ctx, rawArgs)
-		if err != nil {
-			return 0, false
-		}
-
-		return e.ComplexityRoot.Team.VulnerabilitySummaries(childComplexity, args["filter"].(*vulnerability.TeamVulnerabilitySummaryFilter), args["first"].(*int), args["after"].(*pagination.Cursor), args["last"].(*int), args["before"].(*pagination.Cursor), args["orderBy"].(*vulnerability.VulnerabilitySummaryOrder)), true
-
-	case "Team.vulnerabilitySummary":
-		if e.ComplexityRoot.Team.VulnerabilitySummary == nil {
-			break
-		}
-
-		args, err := ec.field_Team_vulnerabilitySummary_args(ctx, rawArgs)
-		if err != nil {
-			return 0, false
-		}
-
-		return e.ComplexityRoot.Team.VulnerabilitySummary(childComplexity, args["filter"].(*vulnerability.TeamVulnerabilitySummaryFilter)), true
 
 	case "Team.vulnerabilitySuppressions":
 		if e.ComplexityRoot.Team.VulnerabilitySuppressions == nil {
@@ -20031,188 +18984,6 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 
 		return e.ComplexityRoot.TeamUtilizationData.Used(childComplexity), true
 
-	case "TeamVulnerabilitySummary.countsByPriority":
-		if e.ComplexityRoot.TeamVulnerabilitySummary.CountsByPriority == nil {
-			break
-		}
-
-		return e.ComplexityRoot.TeamVulnerabilitySummary.CountsByPriority(childComplexity), true
-
-	case "TeamVulnerabilitySummary.countsBySeverity":
-		if e.ComplexityRoot.TeamVulnerabilitySummary.CountsBySeverity == nil {
-			break
-		}
-
-		return e.ComplexityRoot.TeamVulnerabilitySummary.CountsBySeverity(childComplexity), true
-
-	case "TeamVulnerabilitySummary.coverage":
-		if e.ComplexityRoot.TeamVulnerabilitySummary.Coverage == nil {
-			break
-		}
-
-		return e.ComplexityRoot.TeamVulnerabilitySummary.Coverage(childComplexity), true
-
-	case "TeamVulnerabilitySummary.critical":
-		if e.ComplexityRoot.TeamVulnerabilitySummary.Critical == nil {
-			break
-		}
-
-		return e.ComplexityRoot.TeamVulnerabilitySummary.Critical(childComplexity), true
-
-	case "TeamVulnerabilitySummary.elevatedWorkloadCount":
-		if e.ComplexityRoot.TeamVulnerabilitySummary.ElevatedWorkloadCount == nil {
-			break
-		}
-
-		return e.ComplexityRoot.TeamVulnerabilitySummary.ElevatedWorkloadCount(childComplexity), true
-
-	case "TeamVulnerabilitySummary.high":
-		if e.ComplexityRoot.TeamVulnerabilitySummary.High == nil {
-			break
-		}
-
-		return e.ComplexityRoot.TeamVulnerabilitySummary.High(childComplexity), true
-
-	case "TeamVulnerabilitySummary.highWorkloadCount":
-		if e.ComplexityRoot.TeamVulnerabilitySummary.HighWorkloadCount == nil {
-			break
-		}
-
-		return e.ComplexityRoot.TeamVulnerabilitySummary.HighWorkloadCount(childComplexity), true
-
-	case "TeamVulnerabilitySummary.lastUpdated":
-		if e.ComplexityRoot.TeamVulnerabilitySummary.LastUpdated == nil {
-			break
-		}
-
-		return e.ComplexityRoot.TeamVulnerabilitySummary.LastUpdated(childComplexity), true
-
-	case "TeamVulnerabilitySummary.low":
-		if e.ComplexityRoot.TeamVulnerabilitySummary.Low == nil {
-			break
-		}
-
-		return e.ComplexityRoot.TeamVulnerabilitySummary.Low(childComplexity), true
-
-	case "TeamVulnerabilitySummary.medium":
-		if e.ComplexityRoot.TeamVulnerabilitySummary.Medium == nil {
-			break
-		}
-
-		return e.ComplexityRoot.TeamVulnerabilitySummary.Medium(childComplexity), true
-
-	case "TeamVulnerabilitySummary.monitorWorkloadCount":
-		if e.ComplexityRoot.TeamVulnerabilitySummary.MonitorWorkloadCount == nil {
-			break
-		}
-
-		return e.ComplexityRoot.TeamVulnerabilitySummary.MonitorWorkloadCount(childComplexity), true
-
-	case "TeamVulnerabilitySummary.riskScore":
-		if e.ComplexityRoot.TeamVulnerabilitySummary.RiskScore == nil {
-			break
-		}
-
-		return e.ComplexityRoot.TeamVulnerabilitySummary.RiskScore(childComplexity), true
-
-	case "TeamVulnerabilitySummary.riskScoreTrend":
-		if e.ComplexityRoot.TeamVulnerabilitySummary.RiskScoreTrend == nil {
-			break
-		}
-
-		return e.ComplexityRoot.TeamVulnerabilitySummary.RiskScoreTrend(childComplexity), true
-
-	case "TeamVulnerabilitySummary.sbomCount":
-		if e.ComplexityRoot.TeamVulnerabilitySummary.SBOMCount == nil {
-			break
-		}
-
-		return e.ComplexityRoot.TeamVulnerabilitySummary.SBOMCount(childComplexity), true
-
-	case "TeamVulnerabilitySummary.unassigned":
-		if e.ComplexityRoot.TeamVulnerabilitySummary.Unassigned == nil {
-			break
-		}
-
-		return e.ComplexityRoot.TeamVulnerabilitySummary.Unassigned(childComplexity), true
-
-	case "TenantVulnerabilitySummary.countsByPriority":
-		if e.ComplexityRoot.TenantVulnerabilitySummary.CountsByPriority == nil {
-			break
-		}
-
-		return e.ComplexityRoot.TenantVulnerabilitySummary.CountsByPriority(childComplexity), true
-
-	case "TenantVulnerabilitySummary.countsBySeverity":
-		if e.ComplexityRoot.TenantVulnerabilitySummary.CountsBySeverity == nil {
-			break
-		}
-
-		return e.ComplexityRoot.TenantVulnerabilitySummary.CountsBySeverity(childComplexity), true
-
-	case "TenantVulnerabilitySummary.coverage":
-		if e.ComplexityRoot.TenantVulnerabilitySummary.Coverage == nil {
-			break
-		}
-
-		return e.ComplexityRoot.TenantVulnerabilitySummary.Coverage(childComplexity), true
-
-	case "TenantVulnerabilitySummary.critical":
-		if e.ComplexityRoot.TenantVulnerabilitySummary.Critical == nil {
-			break
-		}
-
-		return e.ComplexityRoot.TenantVulnerabilitySummary.Critical(childComplexity), true
-
-	case "TenantVulnerabilitySummary.high":
-		if e.ComplexityRoot.TenantVulnerabilitySummary.High == nil {
-			break
-		}
-
-		return e.ComplexityRoot.TenantVulnerabilitySummary.High(childComplexity), true
-
-	case "TenantVulnerabilitySummary.lastUpdated":
-		if e.ComplexityRoot.TenantVulnerabilitySummary.LastUpdated == nil {
-			break
-		}
-
-		return e.ComplexityRoot.TenantVulnerabilitySummary.LastUpdated(childComplexity), true
-
-	case "TenantVulnerabilitySummary.low":
-		if e.ComplexityRoot.TenantVulnerabilitySummary.Low == nil {
-			break
-		}
-
-		return e.ComplexityRoot.TenantVulnerabilitySummary.Low(childComplexity), true
-
-	case "TenantVulnerabilitySummary.medium":
-		if e.ComplexityRoot.TenantVulnerabilitySummary.Medium == nil {
-			break
-		}
-
-		return e.ComplexityRoot.TenantVulnerabilitySummary.Medium(childComplexity), true
-
-	case "TenantVulnerabilitySummary.riskScore":
-		if e.ComplexityRoot.TenantVulnerabilitySummary.RiskScore == nil {
-			break
-		}
-
-		return e.ComplexityRoot.TenantVulnerabilitySummary.RiskScore(childComplexity), true
-
-	case "TenantVulnerabilitySummary.sbomCount":
-		if e.ComplexityRoot.TenantVulnerabilitySummary.SbomCount == nil {
-			break
-		}
-
-		return e.ComplexityRoot.TenantVulnerabilitySummary.SbomCount(childComplexity), true
-
-	case "TenantVulnerabilitySummary.unassigned":
-		if e.ComplexityRoot.TenantVulnerabilitySummary.Unassigned == nil {
-			break
-		}
-
-		return e.ComplexityRoot.TenantVulnerabilitySummary.Unassigned(childComplexity), true
-
 	case "TestWebhookPayload.delivery":
 		if e.ComplexityRoot.TestWebhookPayload.Delivery == nil {
 			break
@@ -20910,13 +19681,6 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.UpdateConfigValuePayload.Config(childComplexity), true
-
-	case "UpdateImageVulnerabilityPayload.vulnerability":
-		if e.ComplexityRoot.UpdateImageVulnerabilityPayload.Vulnerability == nil {
-			break
-		}
-
-		return e.ComplexityRoot.UpdateImageVulnerabilityPayload.Vulnerability(childComplexity), true
 
 	case "UpdateJobPayload.job":
 		if e.ComplexityRoot.UpdateJobPayload.Job == nil {
@@ -22528,62 +21292,6 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 
 		return e.ComplexityRoot.VulnerabilityFixAvailabilityCounts.WithoutFix(childComplexity), true
 
-	case "VulnerabilityFixHistory.samples":
-		if e.ComplexityRoot.VulnerabilityFixHistory.Samples == nil {
-			break
-		}
-
-		return e.ComplexityRoot.VulnerabilityFixHistory.Samples(childComplexity), true
-
-	case "VulnerabilityFixSample.date":
-		if e.ComplexityRoot.VulnerabilityFixSample.Date == nil {
-			break
-		}
-
-		return e.ComplexityRoot.VulnerabilityFixSample.Date(childComplexity), true
-
-	case "VulnerabilityFixSample.days":
-		if e.ComplexityRoot.VulnerabilityFixSample.Days == nil {
-			break
-		}
-
-		return e.ComplexityRoot.VulnerabilityFixSample.Days(childComplexity), true
-
-	case "VulnerabilityFixSample.firstFixedAt":
-		if e.ComplexityRoot.VulnerabilityFixSample.FirstFixedAt == nil {
-			break
-		}
-
-		return e.ComplexityRoot.VulnerabilityFixSample.FirstFixedAt(childComplexity), true
-
-	case "VulnerabilityFixSample.fixedCount":
-		if e.ComplexityRoot.VulnerabilityFixSample.FixedCount == nil {
-			break
-		}
-
-		return e.ComplexityRoot.VulnerabilityFixSample.FixedCount(childComplexity), true
-
-	case "VulnerabilityFixSample.lastFixedAt":
-		if e.ComplexityRoot.VulnerabilityFixSample.LastFixedAt == nil {
-			break
-		}
-
-		return e.ComplexityRoot.VulnerabilityFixSample.LastFixedAt(childComplexity), true
-
-	case "VulnerabilityFixSample.severity":
-		if e.ComplexityRoot.VulnerabilityFixSample.Severity == nil {
-			break
-		}
-
-		return e.ComplexityRoot.VulnerabilityFixSample.Severity(childComplexity), true
-
-	case "VulnerabilityFixSample.totalWorkloads":
-		if e.ComplexityRoot.VulnerabilityFixSample.TotalWorkloads == nil {
-			break
-		}
-
-		return e.ComplexityRoot.VulnerabilityFixSample.TotalWorkloads(childComplexity), true
-
 	case "VulnerabilityImage.digest":
 		if e.ComplexityRoot.VulnerabilityImage.Digest == nil {
 			break
@@ -22667,62 +21375,6 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.VulnerabilityOverviewEdge.Node(childComplexity), true
-
-	case "VulnerabilityRemediation.fixVersion":
-		if e.ComplexityRoot.VulnerabilityRemediation.FixVersion == nil {
-			break
-		}
-
-		return e.ComplexityRoot.VulnerabilityRemediation.FixVersion(childComplexity), true
-
-	case "VulnerabilityRemediation.latestVersion":
-		if e.ComplexityRoot.VulnerabilityRemediation.LatestVersion == nil {
-			break
-		}
-
-		return e.ComplexityRoot.VulnerabilityRemediation.LatestVersion(childComplexity), true
-
-	case "VulnerabilityRiskAssessment.cvssScore":
-		if e.ComplexityRoot.VulnerabilityRiskAssessment.CvssScore == nil {
-			break
-		}
-
-		return e.ComplexityRoot.VulnerabilityRiskAssessment.CvssScore(childComplexity), true
-
-	case "VulnerabilityRiskAssessment.epssPercentile":
-		if e.ComplexityRoot.VulnerabilityRiskAssessment.EpssPercentile == nil {
-			break
-		}
-
-		return e.ComplexityRoot.VulnerabilityRiskAssessment.EpssPercentile(childComplexity), true
-
-	case "VulnerabilityRiskAssessment.epssScore":
-		if e.ComplexityRoot.VulnerabilityRiskAssessment.EpssScore == nil {
-			break
-		}
-
-		return e.ComplexityRoot.VulnerabilityRiskAssessment.EpssScore(childComplexity), true
-
-	case "VulnerabilityRiskAssessment.hasKevEntry":
-		if e.ComplexityRoot.VulnerabilityRiskAssessment.HasKevEntry == nil {
-			break
-		}
-
-		return e.ComplexityRoot.VulnerabilityRiskAssessment.HasKevEntry(childComplexity), true
-
-	case "VulnerabilityRiskAssessment.knownRansomwareUse":
-		if e.ComplexityRoot.VulnerabilityRiskAssessment.KnownRansomwareUse == nil {
-			break
-		}
-
-		return e.ComplexityRoot.VulnerabilityRiskAssessment.KnownRansomwareUse(childComplexity), true
-
-	case "VulnerabilityRiskAssessment.priority":
-		if e.ComplexityRoot.VulnerabilityRiskAssessment.Priority == nil {
-			break
-		}
-
-		return e.ComplexityRoot.VulnerabilityRiskAssessment.Priority(childComplexity), true
 
 	case "VulnerabilitySelectionSummary.affectedWorkloadCount":
 		if e.ComplexityRoot.VulnerabilitySelectionSummary.AffectedWorkloadCount == nil {
@@ -24379,69 +23031,6 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 
 		return e.ComplexityRoot.WorkloadUtilizationRecommendations.MemoryRequestBytes(childComplexity), true
 
-	case "WorkloadVulnerabilitySummary.hasSBOM":
-		if e.ComplexityRoot.WorkloadVulnerabilitySummary.HasSbom == nil {
-			break
-		}
-
-		return e.ComplexityRoot.WorkloadVulnerabilitySummary.HasSbom(childComplexity), true
-
-	case "WorkloadVulnerabilitySummary.id":
-		if e.ComplexityRoot.WorkloadVulnerabilitySummary.ID == nil {
-			break
-		}
-
-		return e.ComplexityRoot.WorkloadVulnerabilitySummary.ID(childComplexity), true
-
-	case "WorkloadVulnerabilitySummary.summary":
-		if e.ComplexityRoot.WorkloadVulnerabilitySummary.Summary == nil {
-			break
-		}
-
-		return e.ComplexityRoot.WorkloadVulnerabilitySummary.Summary(childComplexity), true
-
-	case "WorkloadVulnerabilitySummary.workload":
-		if e.ComplexityRoot.WorkloadVulnerabilitySummary.Workload == nil {
-			break
-		}
-
-		return e.ComplexityRoot.WorkloadVulnerabilitySummary.Workload(childComplexity), true
-
-	case "WorkloadVulnerabilitySummaryConnection.edges":
-		if e.ComplexityRoot.WorkloadVulnerabilitySummaryConnection.Edges == nil {
-			break
-		}
-
-		return e.ComplexityRoot.WorkloadVulnerabilitySummaryConnection.Edges(childComplexity), true
-
-	case "WorkloadVulnerabilitySummaryConnection.nodes":
-		if e.ComplexityRoot.WorkloadVulnerabilitySummaryConnection.Nodes == nil {
-			break
-		}
-
-		return e.ComplexityRoot.WorkloadVulnerabilitySummaryConnection.Nodes(childComplexity), true
-
-	case "WorkloadVulnerabilitySummaryConnection.pageInfo":
-		if e.ComplexityRoot.WorkloadVulnerabilitySummaryConnection.PageInfo == nil {
-			break
-		}
-
-		return e.ComplexityRoot.WorkloadVulnerabilitySummaryConnection.PageInfo(childComplexity), true
-
-	case "WorkloadVulnerabilitySummaryEdge.cursor":
-		if e.ComplexityRoot.WorkloadVulnerabilitySummaryEdge.Cursor == nil {
-			break
-		}
-
-		return e.ComplexityRoot.WorkloadVulnerabilitySummaryEdge.Cursor(childComplexity), true
-
-	case "WorkloadVulnerabilitySummaryEdge.node":
-		if e.ComplexityRoot.WorkloadVulnerabilitySummaryEdge.Node == nil {
-			break
-		}
-
-		return e.ComplexityRoot.WorkloadVulnerabilitySummaryEdge.Node(childComplexity), true
-
 	case "WorkloadWarningEvent.count":
 		if e.ComplexityRoot.WorkloadWarningEvent.Count == nil {
 			break
@@ -24491,69 +23080,6 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 
 		return e.ComplexityRoot.WorkloadWarningEvent.TriggeredAt(childComplexity), true
 
-	case "WorkloadWithVulnerability.id":
-		if e.ComplexityRoot.WorkloadWithVulnerability.ID == nil {
-			break
-		}
-
-		return e.ComplexityRoot.WorkloadWithVulnerability.ID(childComplexity), true
-
-	case "WorkloadWithVulnerability.vulnerability":
-		if e.ComplexityRoot.WorkloadWithVulnerability.Vulnerability == nil {
-			break
-		}
-
-		return e.ComplexityRoot.WorkloadWithVulnerability.Vulnerability(childComplexity), true
-
-	case "WorkloadWithVulnerability.workload":
-		if e.ComplexityRoot.WorkloadWithVulnerability.Workload == nil {
-			break
-		}
-
-		return e.ComplexityRoot.WorkloadWithVulnerability.Workload(childComplexity), true
-
-	case "WorkloadWithVulnerabilityConnection.edges":
-		if e.ComplexityRoot.WorkloadWithVulnerabilityConnection.Edges == nil {
-			break
-		}
-
-		return e.ComplexityRoot.WorkloadWithVulnerabilityConnection.Edges(childComplexity), true
-
-	case "WorkloadWithVulnerabilityConnection.impact":
-		if e.ComplexityRoot.WorkloadWithVulnerabilityConnection.Impact == nil {
-			break
-		}
-
-		return e.ComplexityRoot.WorkloadWithVulnerabilityConnection.Impact(childComplexity), true
-
-	case "WorkloadWithVulnerabilityConnection.nodes":
-		if e.ComplexityRoot.WorkloadWithVulnerabilityConnection.Nodes == nil {
-			break
-		}
-
-		return e.ComplexityRoot.WorkloadWithVulnerabilityConnection.Nodes(childComplexity), true
-
-	case "WorkloadWithVulnerabilityConnection.pageInfo":
-		if e.ComplexityRoot.WorkloadWithVulnerabilityConnection.PageInfo == nil {
-			break
-		}
-
-		return e.ComplexityRoot.WorkloadWithVulnerabilityConnection.PageInfo(childComplexity), true
-
-	case "WorkloadWithVulnerabilityEdge.cursor":
-		if e.ComplexityRoot.WorkloadWithVulnerabilityEdge.Cursor == nil {
-			break
-		}
-
-		return e.ComplexityRoot.WorkloadWithVulnerabilityEdge.Cursor(childComplexity), true
-
-	case "WorkloadWithVulnerabilityEdge.node":
-		if e.ComplexityRoot.WorkloadWithVulnerabilityEdge.Node == nil {
-			break
-		}
-
-		return e.ComplexityRoot.WorkloadWithVulnerabilityEdge.Node(childComplexity), true
-
 	}
 	return 0, false
 }
@@ -24577,10 +23103,6 @@ func (e *executableSchema) Exec(ctx context.Context) graphql.ResponseHandler {
 		ec.unmarshalInputBigQueryDatasetOrder,
 		ec.unmarshalInputBucketFilter,
 		ec.unmarshalInputBucketOrder,
-		ec.unmarshalInputCVEFilter,
-		ec.unmarshalInputCVEOrder,
-		ec.unmarshalInputCVEWorkloadOrder,
-		ec.unmarshalInputCVEWorkloadsFilter,
 		ec.unmarshalInputChangeDeploymentKeyInput,
 		ec.unmarshalInputConfigFilter,
 		ec.unmarshalInputConfigOrder,
@@ -24624,8 +23146,6 @@ func (e *executableSchema) Exec(ctx context.Context) graphql.ResponseHandler {
 		ec.unmarshalInputEnableReconcilerInput,
 		ec.unmarshalInputEnvironmentOrder,
 		ec.unmarshalInputEnvironmentWorkloadOrder,
-		ec.unmarshalInputImageVulnerabilityFilter,
-		ec.unmarshalInputImageVulnerabilityOrder,
 		ec.unmarshalInputIssueFilter,
 		ec.unmarshalInputIssueOrder,
 		ec.unmarshalInputJobOrder,
@@ -24683,19 +23203,16 @@ func (e *executableSchema) Exec(ctx context.Context) graphql.ResponseHandler {
 		ec.unmarshalInputTeamRepositoryFilter,
 		ec.unmarshalInputTeamScopeInput,
 		ec.unmarshalInputTeamVulnerabilityFindingsFilter,
-		ec.unmarshalInputTeamVulnerabilitySummaryFilter,
 		ec.unmarshalInputTeamVulnerabilitySuppressionsFilter,
 		ec.unmarshalInputTeamWorkloadsFilter,
 		ec.unmarshalInputTenantActivityLogFilter,
 		ec.unmarshalInputTenantIssueFilter,
-		ec.unmarshalInputTenantVulnerabilitySummaryFilter,
 		ec.unmarshalInputTestWebhookInput,
 		ec.unmarshalInputTriggerJobInput,
 		ec.unmarshalInputUpdateApplicationInput,
 		ec.unmarshalInputUpdateApplicationReplicasInput,
 		ec.unmarshalInputUpdateConfigInput,
 		ec.unmarshalInputUpdateConfigValueInput,
-		ec.unmarshalInputUpdateImageVulnerabilityInput,
 		ec.unmarshalInputUpdateJobInput,
 		ec.unmarshalInputUpdateKafkaTopicInput,
 		ec.unmarshalInputUpdateOpenSearchInput,
@@ -24721,7 +23238,6 @@ func (e *executableSchema) Exec(ctx context.Context) graphql.ResponseHandler {
 		ec.unmarshalInputVulnerabilityFindingOrder,
 		ec.unmarshalInputVulnerabilityFindingsFilter,
 		ec.unmarshalInputVulnerabilityOverviewOrder,
-		ec.unmarshalInputVulnerabilitySummaryOrder,
 		ec.unmarshalInputVulnerabilitySuppressionFilter,
 		ec.unmarshalInputVulnerabilitySuppressionKeyInput,
 		ec.unmarshalInputWebhookEventSelection,
@@ -39171,886 +37687,26 @@ extend enum ActivityLogActivityType {
 	VALKEY_CREDENTIALS_CREATED
 }
 `, BuiltIn: false},
-	{Name: "../schema/vulnerability.graphqls", Input: `extend type Mutation {
-	"""
-	Updates a vulnerability
-	This mutation is currently unstable and may change in the future.
-	"""
-	updateImageVulnerability(input: UpdateImageVulnerabilityInput!): UpdateImageVulnerabilityPayload!
-		@deprecated(
-			reason: "Uses legacy v13s assessments. Use setVulnerabilitySuppressions and deleteVulnerabilitySuppressions only after assessments are migrated and v0s writes are enabled for the tenant."
-		)
-}
-
-extend type Query {
-	"Get the vulnerability summary history for all teams."
-	imageVulnerabilityHistory(
-		"Get vulnerability summary from given date until today."
-		from: Date!
-	): ImageVulnerabilityHistory!
-		@deprecated(reason: "Legacy v13s vulnerability history is being retired without replacement.")
-
-	"Get the vulnerability summary for the tenant."
-	vulnerabilitySummary(
-		"Filter the aggregate."
-		filter: TenantVulnerabilitySummaryFilter
-	): TenantVulnerabilitySummary!
-		@deprecated(
-			reason: "Uses legacy v13s data. Use Query.vulnerabilityFindings.summary for v0s counts and coverage; counting semantics differ."
-		)
-
-	"List per-workload vulnerability summaries across all teams."
-	vulnerabilitySummaries(
-		"Get the first n items in the connection. This can be used in combination with the after parameter."
-		first: Int
-
-		"Get items after this cursor."
-		after: Cursor
-
-		"Get the last n items in the connection. This can be used in combination with the before parameter."
-		last: Int
-
-		"Get items before this cursor."
-		before: Cursor
-
-		"Filter workload vulnerability summaries across all teams."
-		filter: TenantVulnerabilitySummaryFilter
-
-		"Order workload vulnerability summaries across all teams."
-		orderBy: VulnerabilitySummaryOrder
-	): WorkloadVulnerabilitySummaryConnection!
-		@deprecated(
-			reason: "Uses legacy v13s data. Use Query.vulnerabilityFindings.affectedWorkloads with Workload.vulnerabilityOverview for affected workloads, or Team.workloads for the complete inventory."
-		)
-
-	"Get the mean time to fix history for all teams."
-	vulnerabilityFixHistory(from: Date!): VulnerabilityFixHistory!
-		@deprecated(
-			reason: "Legacy v13s mean-time-to-fix history is being retired without replacement."
-		)
-
-	"Get a specific CVE by its identifier."
-	cve(identifier: String!): CVE!
-		@deprecated(
-			reason: "Uses legacy v13s data. Use Query.vulnerability(identifier:) for v0s advisory details."
-		)
-
-	"List active CVEs for workloads in all environments."
-	cves(
-		"Get the first n items in the connection. This can be used in combination with the after parameter."
-		first: Int
-
-		"Get items after this cursor."
-		after: Cursor
-
-		"Get the last n items in the connection. This can be used in combination with the before parameter."
-		last: Int
-
-		"Get items before this cursor."
-		before: Cursor
-
-		"Ordering options for items returned from the connection."
-		orderBy: CVEOrder
-
-		"Filter CVEs before pagination. Totals cover the entire filtered selection."
-		filter: CVEFilter
-	): CVEConnection!
-		@deprecated(
-			reason: "Uses legacy v13s data. Use Query.vulnerabilityFindings.vulnerabilities for v0s vulnerability groups and counts."
-		)
-}
-
-"Filter active CVEs."
-input CVEFilter {
-	"Only include CVEs affecting the selected teams."
-	teamScope: TeamScopeInput
-
-	"Operational priority. URGENT requires workload context and currently returns no CVEs."
-	priority: CVEPriority
-}
-
-"Ordering options when fetching CVEs."
-input CVEOrder {
-	"The field to order items by."
-	field: CVEOrderField!
-
-	"The direction to order items by."
-	direction: OrderDirection!
-}
-
-enum CVEOrderField {
-	"Order by CVE identifier."
-	IDENTIFIER
-	"Order by CVE severity."
-	SEVERITY
-	"Order by CVSS score."
-	CVSS_SCORE
-	"Order by number of affected workloads."
-	AFFECTED_WORKLOADS_COUNT
-	"Order by CVE priority derived from threat intelligence signals."
-	PRIORITY
-}
-
-extend interface Workload {
-	"Get the vulnerability summary history for workload."
-	imageVulnerabilityHistory(
-		"Get vulnerability summary from given date until today."
-		from: Date!
-	): ImageVulnerabilityHistory!
-		@deprecated(reason: "Legacy v13s vulnerability history is being retired without replacement.")
-
-	"Get the mean time to fix history for a workload."
-	vulnerabilityFixHistory(from: Date!): VulnerabilityFixHistory!
-		@deprecated(
-			reason: "Legacy v13s mean-time-to-fix history is being retired without replacement."
-		)
-}
-
-extend enum TeamOrderField {
-	"The accumulated risk score of the teams workloads."
-	RISK_SCORE
-		@deprecated(reason: "Legacy v13s risk-score ordering is being retired without replacement.")
-	"The accumulated number of critical vulnerabilities of the teams workloads."
-	CRITICAL_VULNERABILITIES
-		@deprecated(
-			reason: "Legacy v13s team ordering is being retired. Read Team.vulnerabilityFindings.summary for v0s counts; no replacement team ordering is provided."
-		)
-	"The accumulated number of high vulnerabilities of the teams workloads."
-	HIGH_VULNERABILITIES
-		@deprecated(
-			reason: "Legacy v13s team ordering is being retired. Read Team.vulnerabilityFindings.summary for v0s counts; no replacement team ordering is provided."
-		)
-	"The accumulated number of medium vulnerabilities of the teams workloads."
-	MEDIUM_VULNERABILITIES
-		@deprecated(
-			reason: "Legacy v13s team ordering is being retired. Read Team.vulnerabilityFindings.summary for v0s counts; no replacement team ordering is provided."
-		)
-	"The accumulated number of low vulnerabilities of the teams workloads."
-	LOW_VULNERABILITIES
-		@deprecated(
-			reason: "Legacy v13s team ordering is being retired. Read Team.vulnerabilityFindings.summary for v0s counts; no replacement team ordering is provided."
-		)
-	"The accumulated number of unassigned vulnerabilities of the teams workloads."
-	UNASSIGNED_VULNERABILITIES
-		@deprecated(
-			reason: "Legacy v13s team ordering is being retired. Read Team.vulnerabilityFindings.summary for v0s counts; no replacement team ordering is provided."
-		)
-	"The team's software bill of materials (SBOM) coverage."
-	SBOM_COVERAGE
-		@deprecated(
-			reason: "Legacy v13s team ordering is being retired. Read Team.vulnerabilityFindings.summary.coverage for v0s coverage; no replacement team ordering is provided."
-		)
-	"The accumulated number of known exploited vulnerabilities (KEV) of the teams workloads."
-	KNOWN_EXPLOITED_VULNERABILITIES
-		@deprecated(
-			reason: "Legacy v13s team ordering is being retired. Read Team.vulnerabilityFindings.summary for v0s KEV counts; no replacement team ordering is provided."
-		)
-}
-
-extend type Application {
-	"Get the vulnerability summary history for application."
-	imageVulnerabilityHistory(
-		"Get vulnerability summary from given date until today."
-		from: Date!
-	): ImageVulnerabilityHistory!
-		@deprecated(reason: "Legacy v13s vulnerability history is being retired without replacement.")
-
-	"Get the mean time to fix history for an application."
-	vulnerabilityFixHistory(from: Date!): VulnerabilityFixHistory!
-		@deprecated(
-			reason: "Legacy v13s mean-time-to-fix history is being retired without replacement."
-		)
-}
-
-extend type Job {
-	"Get the vulnerability summary history for job."
-	imageVulnerabilityHistory(
-		"Get vulnerability summary from given date until today."
-		from: Date!
-	): ImageVulnerabilityHistory!
-		@deprecated(reason: "Legacy v13s vulnerability history is being retired without replacement.")
-
-	"Get the mean time to fix history for a job."
-	vulnerabilityFixHistory(from: Date!): VulnerabilityFixHistory!
-		@deprecated(
-			reason: "Legacy v13s mean-time-to-fix history is being retired without replacement."
-		)
-}
-
-extend type Team {
-	"Get the vulnerability summary history for team."
-	imageVulnerabilityHistory(
-		"Get vulnerability summary from given date until today."
-		from: Date!
-	): ImageVulnerabilityHistory!
-		@deprecated(reason: "Legacy v13s vulnerability history is being retired without replacement.")
-
-	"Get the mean time to fix history for a team."
-	vulnerabilityFixHistory(from: Date!): VulnerabilityFixHistory!
-		@deprecated(
-			reason: "Legacy v13s mean-time-to-fix history is being retired without replacement."
-		)
-}
-
-type ImageVulnerabilityHistory {
-	"Vulnerability summary samples."
-	samples: [ImageVulnerabilitySample!]!
-}
-
-"""
-Legacy v13s SBOM metadata for a container image. Use Workload.vulnerabilityCoverage
-for v0s scan coverage; processing-start timestamps have no replacement.
-"""
-type ContainerImageSBOM implements Node {
-	"The globally unique ID of the container image SBOM node."
-	id: ID!
-
-	"The SBOM pipeline status."
-	status: SBOMStatus!
-		@deprecated(
-			reason: "Uses legacy v13s pipeline status. Use Workload.vulnerabilityCoverage.status for v0s scan coverage; statuses are not equivalent."
-		)
-
-	"""
-	The timestamp when SBOM processing started for this image.
-	Useful as a progress indicator when status is PROCESSING.
-	"""
-	processingStartedAt: Time
-		@deprecated(
-			reason: "Legacy v13s processing-start timestamps are being retired without replacement."
-		)
-}
-
-extend type ContainerImage {
-	"SBOM pipeline status and processing information for this image."
-	sbom: ContainerImageSBOM!
-		@deprecated(
-			reason: "Uses legacy v13s pipeline metadata. Use Workload.vulnerabilityCoverage for v0s scan coverage; statuses are not equivalent."
-		)
-
-	"""
-	Whether the image has a software bill of materials (SBOM) attached to it.
-	"""
-	hasSBOM: Boolean!
-		@deprecated(
-			reason: "Uses legacy v13s SBOM status. Use Workload.vulnerabilityCoverage for v0s scan coverage; missing scan data does not mean a clean image."
-		)
-
-	"Get the vulnerabilities of the image."
-	vulnerabilities(
-		"Get the first n items in the connection. This can be used in combination with the after parameter."
-		first: Int
-
-		"Get items after this cursor."
-		after: Cursor
-
-		"Get the last n items in the connection. This can be used in combination with the before parameter."
-		last: Int
-
-		"Get items before this cursor."
-		before: Cursor
-
-		"Filter the vulnerabilities."
-		filter: ImageVulnerabilityFilter
-
-		"Ordering options for items returned from the connection."
-		orderBy: ImageVulnerabilityOrder
-	): ImageVulnerabilityConnection!
-		@deprecated(
-			reason: "Uses legacy v13s image findings. Use Workload.vulnerabilityFindings for v0s findings and workload-specific assessments."
-		)
-
-	"Get the summary of the vulnerabilities of the image."
-	vulnerabilitySummary: ImageVulnerabilitySummary
-		@deprecated(
-			reason: "Uses legacy v13s image counts. Use Workload.vulnerabilityOverview for v0s counts and coverage; counting semantics differ."
-		)
-
-	"Workloads using this container image."
-	workloadReferences(
-		"Get the first n items in the connection. This can be used in combination with the after parameter."
-		first: Int
-
-		"Get items after this cursor."
-		after: Cursor
-
-		"Get the last n items in the connection. This can be used in combination with the before parameter."
-		last: Int
-
-		"Get items before this cursor."
-		before: Cursor
-	): ContainerImageWorkloadReferenceConnection!
-		@deprecated(
-			reason: "Uses legacy v13s image inventory. Use Team.workloads and inspect each workload's image for current image references."
-		)
-}
-
-extend type Team {
-	"Get the legacy vulnerability summary for the team."
-	vulnerabilitySummary(
-		"Filter the aggregate by environment, priority, KEV or user labels."
-		filter: TeamVulnerabilitySummaryFilter
-	): TeamVulnerabilitySummary!
-		@deprecated(
-			reason: "Uses legacy v13s data. Use Team.vulnerabilityFindings.summary for v0s counts and coverage; counting semantics differ."
-		)
-
-	"Fetch vulnerability summaries for workloads in the team."
-	vulnerabilitySummaries(
-		"Filter workload vulnerability summaries by environment, priority, KEV or user labels."
-		filter: TeamVulnerabilitySummaryFilter
-
-		"Get the first n items in the connection. This can be used in combination with the after parameter."
-		first: Int
-
-		"Get items after this cursor."
-		after: Cursor
-
-		"Get the last n items in the connection. This can be used in combination with the before parameter."
-		last: Int
-
-		"Get items before this cursor."
-		before: Cursor
-
-		"Ordering options for items returned from the connection."
-		orderBy: VulnerabilitySummaryOrder
-	): WorkloadVulnerabilitySummaryConnection!
-		@deprecated(
-			reason: "Uses legacy v13s data. Use Team.workloads with Workload.vulnerabilityOverview for v0s counts and coverage."
-		)
-}
-
-type WorkloadVulnerabilitySummaryConnection {
-	"Information to aid in pagination."
-	pageInfo: PageInfo!
-
-	"List of edges."
-	edges: [WorkloadVulnerabilitySummaryEdge!]!
-
-	"List of nodes."
-	nodes: [WorkloadVulnerabilitySummary!]!
-}
-
-type WorkloadVulnerabilitySummaryEdge {
-	"A cursor for use in pagination."
-	cursor: Cursor!
-
-	"The workload vulnerability summary."
-	node: WorkloadVulnerabilitySummary!
-}
-
-extend enum ActivityLogEntryResourceType {
+	{Name: "../schema/vulnerability.graphqls", Input: `extend enum ActivityLogEntryResourceType {
 	"All activity log entries related to vulnerabilities will use this resource type."
 	VULNERABILITY
 }
 
-"""
-Input for filtering team vulnerability summaries.
-"""
-input TeamVulnerabilitySummaryFilter {
-	"""
-	Match all user-label filters for team vulnerability summaries and their aggregate.
-	An omitted value matches any value; an empty string matches only an empty value.
-	"""
-	labels: [LabelFilter!]
-
-	"""
-	Only return vulnerability summaries for the given environment.
-	"""
-	environmentName: String
-
-	"""
-	Only return vulnerability summaries whose highest priority is exactly one of
-	the given values. URGENT is workload-contextual and cannot be resolved at
-	summary scope, so including it in this set is rejected as an error.
-	"""
-	priorities: [CVEPriority!]
-
-	"""
-	Deprecated. Use priorities instead. When set, this is treated as a
-	single-element priorities list. Ignored if priorities is also set.
-	"""
-	priority: CVEPriority @deprecated(reason: "Use priorities instead, which accepts a list.")
-
-	"""
-	Only return vulnerability summaries with (true) or without (false) at least
-	one CISA Known Exploited Vulnerabilities (KEV) catalog entry.
-	"""
-	hasKevEntry: Boolean
-}
-
-"""
-Input for filtering vulnerability summaries across all teams.
-"""
-input TenantVulnerabilitySummaryFilter {
-	"Filter by team selection."
-	teamScope: TeamScopeInput
-
-	"Only include workloads in this environment."
-	environmentName: String
-
-	"""
-	Only return vulnerability summaries whose highest priority is exactly one of
-	the given values. URGENT is workload-contextual and cannot be resolved at
-	summary scope, so including it in this set is rejected as an error.
-	"""
-	priorities: [CVEPriority!]
-
-	"""
-	Only return vulnerability summaries with (true) or without (false) at least
-	one CISA Known Exploited Vulnerabilities (KEV) catalog entry.
-	"""
-	hasKevEntry: Boolean
-}
-
-"""
-Input for filtering image vulnerabilities.
-"""
-input ImageVulnerabilityFilter {
-	"""
-	Only return vulnerabilities for this PURL type, for example maven or npm.
-	Omit to include all package types.
-	"""
-	packageType: String
-
-	"""
-	Only return vulnerabilities with the given severity.
-	"""
-	severity: ImageVulnerabilitySeverity
-	severitySince: Time
-
-	"""
-	Only return vulnerabilities whose priority is exactly one of the given values.
-	URGENT is workload-contextual and cannot be resolved at image scope, so
-	including it in this set is rejected as an error.
-	"""
-	priorities: [CVEPriority!]
-
-	"""
-	Only return vulnerabilities with (true) or without (false) a CISA Known
-	Exploited Vulnerabilities (KEV) catalog entry.
-	"""
-	hasKevEntry: Boolean
-}
-
-type ImageVulnerabilitySummary {
-	"Total number of vulnerabilities."
-	total: Int!
-
-	"Risk score of the image."
-	riskScore: Int!
-		@deprecated(reason: "Legacy v13s risk scores are being retired without replacement.")
-
-	"Vulnerability counts grouped by severity."
-	countsBySeverity: ImageVulnerabilitySummaryCountsBySeverity!
-
-	"Vulnerability counts grouped by operational priority."
-	countsByPriority: ImageVulnerabilitySummaryCountsByPriority!
-
-	"Number of vulnerabilities with severity LOW."
-	low: Int! @deprecated(reason: "Use countsBySeverity.low instead.")
-
-	"Number of vulnerabilities with severity MEDIUM."
-	medium: Int! @deprecated(reason: "Use countsBySeverity.medium instead.")
-
-	"Number of vulnerabilities with severity HIGH."
-	high: Int! @deprecated(reason: "Use countsBySeverity.high instead.")
-
-	"Number of vulnerabilities with severity CRITICAL."
-	critical: Int! @deprecated(reason: "Use countsBySeverity.critical instead.")
-
-	"Number of vulnerabilities with severity UNASSIGNED."
-	unassigned: Int! @deprecated(reason: "Use countsBySeverity.unassigned instead.")
-
-	"Timestamp of the last update of the vulnerability summary."
-	lastUpdated: Time
-
-	"""
-	When set, the vulnerability counts are sourced from this older image tag because
-	no summary exists yet for the requested tag (e.g. a newly deployed image that is
-	still being scanned). The value is the tag the stale data originates from.
-	"""
-	staleImageTag: String
-}
-
-"Vulnerability counts grouped by severity."
-type ImageVulnerabilitySummaryCountsBySeverity {
-	"Number of vulnerabilities with severity CRITICAL."
-	critical: Int!
-
-	"Number of vulnerabilities with severity HIGH."
-	high: Int!
-
-	"Number of vulnerabilities with severity MEDIUM."
-	medium: Int!
-
-	"Number of vulnerabilities with severity LOW."
-	low: Int!
-
-	"Number of vulnerabilities with severity UNASSIGNED."
-	unassigned: Int!
-}
-
-"Vulnerability counts grouped by operational priority."
-type ImageVulnerabilitySummaryCountsByPriority {
-	"Deprecated. Always 0 at image and summary scope; use knownExploited for the KEV count."
-	urgent: Int!
-		@deprecated(
-			reason: "Always 0 at image and summary scope. Use knownExploited for the KEV count."
-		)
-
-	"Number of vulnerabilities with a CISA Known Exploited Vulnerabilities (KEV) entry."
-	knownExploited: Int!
-
-	"Vulnerabilities with strong exploitation indicators."
-	highRisk: Int!
-
-	"Vulnerabilities with elevated exploitation risk."
-	elevatedRisk: Int!
-
-	"Vulnerabilities that should be monitored."
-	monitor: Int!
-}
-
-type ImageVulnerabilityConnection {
-	"""
-	Facets over all matching findings, ignoring pagination and respecting the current filter.
-	"""
-	facets: ImageVulnerabilityFacets
-
-	"Information to aid in pagination."
-	pageInfo: PageInfo!
-
-	"List of edges."
-	edges: [ImageVulnerabilityEdge!]!
-
-	"List of nodes."
-	nodes: [ImageVulnerability!]!
-}
-
-"""
-Distribution counts over all matching image findings, ignoring pagination and respecting the current filter.
-"""
-type ImageVulnerabilityFacets {
-	"Distribution of matching findings by PURL type."
-	packageTypes: [StringFacetItem!]!
-}
-
-type ImageVulnerabilitySample {
-	"The historic image vulnerability summary"
-	summary: ImageVulnerabilitySummary!
-
-	"Timestamp of the vulnerability summary."
-	date: Time!
-}
-
-type ContainerImageWorkloadReferenceConnection {
-	"Information to aid in pagination."
-	pageInfo: PageInfo!
-
-	"List of edges."
-	edges: [ContainerImageWorkloadReferenceEdge!]!
-
-	"List of nodes."
-	nodes: [ContainerImageWorkloadReference!]!
-}
-
-type ImageVulnerabilityEdge {
-	"A cursor for use in pagination."
-	cursor: Cursor!
-
-	"The image vulnerability."
-	node: ImageVulnerability!
-}
-
-"""
-Threat intelligence and scoring signals used to prioritize a vulnerability.
-"""
-type VulnerabilityRiskAssessment {
-	"Operational priority derived from the available risk signals."
-	priority: CVEPriority!
-
-	"CVSS score of the vulnerability."
-	cvssScore: Float
-
-	"EPSS score, representing the estimated probability of exploitation."
-	epssScore: Float
-
-	"EPSS percentile of the vulnerability as a percentage (0-100)."
-	epssPercentile: Float
-
-	"Whether the vulnerability has a CISA Known Exploited Vulnerabilities (KEV) entry."
-	hasKevEntry: Boolean!
-
-	"Whether the vulnerability is known to be used in ransomware attacks."
-	knownRansomwareUse: Boolean!
-}
-
-"""
-Package version information that helps remediate an image vulnerability.
-"""
-type VulnerabilityRemediation {
-	"First known package version that contains a fix."
-	fixVersion: String
-
-	"Latest available version of the package, which may include changes beyond the fix."
-	latestVersion: String
-}
-
-type ContainerImageWorkloadReferenceEdge {
-	"A cursor for use in pagination."
-	cursor: Cursor!
-
-	"The workload reference."
-	node: ContainerImageWorkloadReference!
-}
-
-type ContainerImageWorkloadReference {
-	"The workload using the container image."
-	workload: Workload!
-}
-
-"A legacy v13s image finding. Use VulnerabilityFinding for workload-specific v0s findings."
-type ImageVulnerability implements Node {
-	"The globally unique ID of the image vulnerability node."
-	id: ID!
-
-	"The unique identifier of the vulnerability. E.g. CVE-****-****."
-	identifier: String!
-
-	"Severity of the vulnerability."
-	severity: ImageVulnerabilitySeverity!
-
-	"Priority of the vulnerability based on threat intelligence signals."
-	priority: CVEPriority! @deprecated(reason: "Use riskAssessment.priority instead.")
-
-	"Risk and threat intelligence signals used to prioritize the image vulnerability."
-	riskAssessment: VulnerabilityRiskAssessment!
-
-	"Description of the vulnerability."
-	description: String!
-
-	"Package name of the vulnerability."
-	package: String!
-
-	"CVSS score of the vulnerability."
-	cvssScore: Float @deprecated(reason: "Use riskAssessment.cvssScore instead.")
-
-	"EPSS score of the vulnerability."
-	epssScore: Float @deprecated(reason: "Use riskAssessment.epssScore instead.")
-
-	"EPSS percentile of the vulnerability (0-1)."
-	epssPercentile: Float @deprecated(reason: "Use riskAssessment.epssPercentile instead.")
-
-	"Whether the vulnerability has a CISA KEV entry."
-	hasKevEntry: Boolean! @deprecated(reason: "Use riskAssessment.hasKevEntry instead.")
-
-	"Whether the vulnerability has known ransomware use."
-	knownRansomwareUse: Boolean! @deprecated(reason: "Use riskAssessment.knownRansomwareUse instead.")
-
-	"Package version information used to remediate the image vulnerability."
-	remediation: VulnerabilityRemediation!
-
-	"First known package version that contains a fix."
-	fixVersion: String @deprecated(reason: "Use remediation.fixVersion instead.")
-
-	"Latest available version of the package."
-	latestVersion: String @deprecated(reason: "Use remediation.latestVersion instead.")
-
-	suppression: ImageVulnerabilitySuppression
-
-	"Timestamp of when the vulnerability got its current severity."
-	severitySince: Time
-
-	"Link to the vulnerability details."
-	vulnerabilityDetailsLink: String!
-}
-
-"Operational priority levels for vulnerabilities and CVEs."
-enum CVEPriority {
-	"Requires immediate action based on workload context, including internet exposure. Not assigned to CVEs at global scope; a KEV entry alone does not imply URGENT."
-	URGENT
-	"Vulnerability is associated with ransomware or has a high EPSS percentile."
-	HIGH
-	"Vulnerability has a critical or high severity and elevated EPSS percentile."
-	ELEVATED
-	"Vulnerability requires monitoring but no immediate action."
-	MONITOR
-}
-
-"Legacy v13s advisory data. Use Vulnerability and VulnerabilityOverview for v0s data."
-type CVE implements Node {
-	"The globally unique ID of the CVE."
-	id: ID!
-
-	"The unique identifier of the CVE. E.g. CVE-****-****."
-	identifier: String!
-
-	"Severity of the CVE."
-	severity: ImageVulnerabilitySeverity!
-
-	"Title of the CVE"
-	title: String!
-
-	"Description of the CVE."
-	description: String!
-
-	"Link to the CVE details."
-	detailsLink: String!
-
-	"CVSS score of the CVE."
-	cvssScore: Float @deprecated(reason: "Use riskAssessment.cvssScore instead.")
-
-	"Priority of the CVE based on threat intelligence signals."
-	priority: CVEPriority! @deprecated(reason: "Use riskAssessment.priority instead.")
-
-	"EPSS score of the CVE (probability of exploitation)."
-	epssScore: Float @deprecated(reason: "Use riskAssessment.epssScore instead.")
-
-	"EPSS percentile of the CVE (0-1)."
-	epssPercentile: Float @deprecated(reason: "Use riskAssessment.epssPercentile instead.")
-
-	"Whether the CVE has a Known Exploited Vulnerability (KEV) entry."
-	hasKevEntry: Boolean! @deprecated(reason: "Use riskAssessment.hasKevEntry instead.")
-
-	"Whether the CVE is known to be used in ransomware attacks."
-	knownRansomwareUse: Boolean! @deprecated(reason: "Use riskAssessment.knownRansomwareUse instead.")
-
-	"Risk and threat intelligence signals used to prioritize the CVE."
-	riskAssessment: VulnerabilityRiskAssessment!
-
-	"Affected workloads within the team selection of the CVE list, when applicable."
-	workloads(
-		"Get the first n items in the connection. This can be used in combination with the after parameter."
-		first: Int
-
-		"Get items after this cursor."
-		after: Cursor
-
-		"Get the last n items in the connection. This can be used in combination with the before parameter."
-		last: Int
-
-		"Get items before this cursor."
-		before: Cursor
-
-		"Further filter affected workloads."
-		filter: CVEWorkloadsFilter
-
-		"Order all matching findings before pagination. Defaults to team ascending."
-		orderBy: CVEWorkloadOrder
-	): WorkloadWithVulnerabilityConnection!
-		@deprecated(
-			reason: "Uses legacy v13s findings. Use vulnerabilityFindings filtered by vulnerabilityIdentifiers, with affectedWorkloads for distinct workloads or nodes for package findings."
-		)
-}
-
-"Ordering options for workloads affected by a CVE."
-input CVEWorkloadOrder {
-	"The field to order findings by."
-	field: CVEWorkloadOrderField!
-	"The direction to order findings by."
-	direction: OrderDirection!
-}
-
-"Fields available for ordering workloads affected by a CVE."
-enum CVEWorkloadOrderField {
-	"Workload name."
-	WORKLOAD
-	"Container image name and tag."
-	IMAGE
-	"Affected package name."
-	PACKAGE
-	"Owning team."
-	TEAM
-	"Workload environment."
-	ENVIRONMENT
-	"Whether the finding is suppressed."
-	SUPPRESSED
-}
-
-"Distinct affected resources across the entire filtered selection, including suppressed findings."
-type CVEImpact {
-	"Number of distinct workloads, regardless of how many packages are affected."
-	workloadCount: Int!
-	"Number of distinct container image references, identified by name and tag."
-	imageCount: Int!
-	"Number of distinct affected package identifiers."
-	packageCount: Int!
-}
-
-"Filter workloads affected by a CVE."
-input CVEWorkloadsFilter {
-	"Filter by team selection. Combined with teamSlugs, only teams matching both are included."
-	teamScope: TeamScopeInput
-
-	"Only include workloads in this environment."
-	environmentName: String
-
-	"Only include workloads owned by these teams."
-	teamSlugs: [Slug!] @deprecated(reason: "Use teamScope.teamSlugs instead.")
-}
-
-type WorkloadWithVulnerabilityConnection {
-	"Distinct affected resource counts across all matching findings, not just this page. Null when the counts are unavailable, such as on a page past the last finding."
-	impact: CVEImpact
-
-	"Information to aid in pagination."
-	pageInfo: PageInfo!
-
-	"List of edges."
-	edges: [WorkloadWithVulnerabilityEdge!]!
-
-	"List of nodes."
-	nodes: [WorkloadWithVulnerability!]!
-}
-
-type WorkloadWithVulnerabilityEdge {
-	"A cursor for use in pagination."
-	cursor: Cursor!
-
-	"The vulnerability."
-	node: WorkloadWithVulnerability!
-}
-
-"A workload affected by a specific vulnerability."
-type WorkloadWithVulnerability implements Node {
-	"The globally unique ID of the workload vulnerability node."
-	id: ID!
-
-	"The vulnerability affecting the workload."
-	vulnerability: ImageVulnerability!
-
-	"The workload affected by the vulnerability."
-	workload: Workload!
-}
-
-type CVEConnection {
-	"Information to aid in pagination."
-	pageInfo: PageInfo!
-
-	"List of edges."
-	edges: [CVEEdge!]!
-
-	"List of nodes."
-	nodes: [CVE!]!
-}
-
-type CVEEdge {
-	"A cursor for use in pagination."
-	cursor: Cursor!
-
-	"The CVE."
-	node: CVE!
-}
-
+"Severity recorded in a historical image vulnerability activity entry."
 enum ImageVulnerabilitySeverity {
+	"Low severity."
 	LOW
+	"Medium severity."
 	MEDIUM
+	"High severity."
 	HIGH
+	"Critical severity."
 	CRITICAL
+	"No severity was assigned."
 	UNASSIGNED
 }
 
+"Suppression state recorded in a historical image vulnerability activity entry."
 enum ImageVulnerabilitySuppressionState {
 	"Vulnerability is in triage."
 	IN_TRIAGE
@@ -40062,306 +37718,7 @@ enum ImageVulnerabilitySuppressionState {
 	NOT_AFFECTED
 }
 
-"Ordering options when fetching teams."
-input ImageVulnerabilityOrder {
-	"The field to order items by."
-	field: ImageVulnerabilityOrderField!
-
-	"The direction to order items by."
-	direction: OrderDirection!
-}
-
-enum ImageVulnerabilityOrderField {
-	"Order by vulnerability identifier."
-	IDENTIFIER
-	"Order by vulnerability severity."
-	SEVERITY
-	"Order by when the vulnerability received its current severity."
-	SEVERITY_SINCE
-	"Order by affected package name."
-	PACKAGE
-	"Order by suppression state."
-	STATE
-	"Order by whether the vulnerability is suppressed."
-	SUPPRESSED
-	"Order by vulnerability priority derived from threat intelligence signals."
-	PRIORITY
-}
-
-"A legacy v13s workload summary. Use Workload.vulnerabilityOverview for v0s data."
-type WorkloadVulnerabilitySummary implements Node {
-	"The globally unique ID of the workload vulnerability summary node."
-	id: ID!
-
-	"The workload"
-	workload: Workload!
-
-	"True if the workload has a software bill of materials (SBOM) attached."
-	hasSBOM: Boolean!
-		@deprecated(
-			reason: "Uses legacy v13s SBOM status. Use Workload.vulnerabilityCoverage for v0s scan coverage; statuses are not equivalent."
-		)
-
-	"The vulnerability summary for the workload."
-	summary: ImageVulnerabilitySummary!
-}
-
-"""
-Ordering options when fetching vulnerability summaries for workloads.
-"""
-input VulnerabilitySummaryOrder {
-	"""
-	The field to order items by.
-	"""
-	field: VulnerabilitySummaryOrderByField!
-
-	"""
-	The direction to order items by.
-	"""
-	direction: OrderDirection!
-}
-
-enum VulnerabilitySummaryOrderByField {
-	"""
-	Order by name.
-	"""
-	NAME
-	"""
-	Order by the name of the environment the workload is deployed in.
-	"""
-	ENVIRONMENT
-	"""
-	Order by risk score.
-	"""
-	VULNERABILITY_RISK_SCORE
-	"""
-	Order by vulnerability severity critical.
-	"""
-	VULNERABILITY_SEVERITY_CRITICAL
-	"""
-	Order by vulnerability severity high.
-	"""
-	VULNERABILITY_SEVERITY_HIGH
-	"""
-	Order by vulnerability severity medium.
-	"""
-	VULNERABILITY_SEVERITY_MEDIUM
-	"""
-	Order by vulnerability severity low.
-	"""
-	VULNERABILITY_SEVERITY_LOW
-	"""
-	Order by vulnerability severity unassigned.
-	"""
-	VULNERABILITY_SEVERITY_UNASSIGNED
-	"Deprecated. URGENT requires workload internet exposure and cannot be ordered at summary scope."
-	VULNERABILITY_PRIORITY_URGENT
-		@deprecated(
-			reason: "Backed by a count that is always 0. URGENT requires workload internet exposure, so ordering by this value has no effect and falls back to a stable name sort."
-		)
-	"""
-	Order by the number of high-risk vulnerabilities.
-
-	High-risk vulnerabilities are not known exploited, but have strong
-	exploitation indicators such as known ransomware use or very high EPSS.
-	"""
-	VULNERABILITY_PRIORITY_HIGH_RISK
-	"""
-	Order by the number of elevated-risk vulnerabilities.
-
-	Elevated-risk vulnerabilities are lower priority than high-risk, but still
-	have meaningful exploitation risk signals.
-	"""
-	VULNERABILITY_PRIORITY_ELEVATED_RISK
-	"""
-	Order by the number of monitor vulnerabilities.
-
-	Monitor vulnerabilities should be tracked, but do not currently indicate the
-	same operational urgency as the higher priority buckets.
-	"""
-	VULNERABILITY_PRIORITY_MONITOR
-}
-
-extend input TeamFilter {
-	"""
-	Filter by the team's highest operational vulnerability priority across all environments.
-	Groups are mutually exclusive. Without orderBy, teams are ordered by the group's
-	finding count descending, then slug ascending. Missing summaries produce an error.
-	"""
-	vulnerabilityPriorityGroup: TeamVulnerabilityPriorityGroup
-		@deprecated(
-			reason: "Legacy v13s operational-priority filtering is being retired without replacement."
-		)
-}
-
-"Mutually exclusive groups based on the highest operational vulnerability priority."
-enum TeamVulnerabilityPriorityGroup {
-	"At least one high-risk finding."
-	HIGH
-	"No high-risk findings and at least one elevated-risk finding."
-	ELEVATED
-	"No high-risk or elevated-risk findings and at least one monitor finding."
-	MONITOR
-	"A valid summary confirms no high-risk, elevated-risk or monitor findings."
-	NONE
-}
-
-type TenantVulnerabilitySummary {
-	"Risk score of the tenant."
-	riskScore: Int!
-		@deprecated(reason: "Legacy v13s risk scores are being retired without replacement.")
-
-	"Vulnerability counts grouped by severity."
-	countsBySeverity: ImageVulnerabilitySummaryCountsBySeverity!
-
-	"Vulnerability counts grouped by operational priority."
-	countsByPriority: ImageVulnerabilitySummaryCountsByPriority!
-
-	"Number of vulnerabilities with severity CRITICAL."
-	critical: Int! @deprecated(reason: "Use countsBySeverity.critical instead.")
-
-	"Number of vulnerabilities with severity HIGH."
-	high: Int! @deprecated(reason: "Use countsBySeverity.high instead.")
-
-	"Number of vulnerabilities with severity MEDIUM."
-	medium: Int! @deprecated(reason: "Use countsBySeverity.medium instead.")
-
-	"Number of vulnerabilities with severity LOW."
-	low: Int! @deprecated(reason: "Use countsBySeverity.low instead.")
-
-	"Number of vulnerabilities with severity UNASSIGNED."
-	unassigned: Int! @deprecated(reason: "Use countsBySeverity.unassigned instead.")
-
-	"Number of workloads with a software bill of materials (SBOM) attached."
-	sbomCount: Int!
-
-	"SBOM Coverage of the tenant."
-	coverage: Float!
-
-	"Timestamp of the last update of the vulnerability summary."
-	lastUpdated: Time
-}
-
-type TeamVulnerabilitySummary {
-	"Risk score of the team."
-	riskScore: Int!
-		@deprecated(reason: "Legacy v13s risk scores are being retired without replacement.")
-
-	"Vulnerability counts grouped by severity."
-	countsBySeverity: ImageVulnerabilitySummaryCountsBySeverity!
-
-	"Vulnerability counts grouped by operational priority."
-	countsByPriority: ImageVulnerabilitySummaryCountsByPriority!
-
-	"""
-	Number of workloads whose highest vulnerability priority is HIGH.
-
-	Counts workloads, not findings. Use countsByPriority.highRisk for the number
-	of findings. Each workload is counted under exactly one priority, and
-	workloads without unsuppressed findings are not counted at all, so these
-	counts do not necessarily sum to the total number of workloads.
-	"""
-	highWorkloadCount: Int!
-
-	"""
-	Number of workloads whose highest vulnerability priority is ELEVATED.
-
-	Counts workloads, not findings. Use countsByPriority.elevatedRisk for the
-	number of findings. Each workload is counted under exactly one priority, and
-	workloads without unsuppressed findings are not counted at all, so these
-	counts do not necessarily sum to the total number of workloads.
-	"""
-	elevatedWorkloadCount: Int!
-
-	"""
-	Number of workloads whose highest vulnerability priority is MONITOR.
-
-	Counts workloads, not findings. Use countsByPriority.monitor for the number
-	of findings. Each workload is counted under exactly one priority, and
-	workloads without unsuppressed findings are not counted at all, so these
-	counts do not necessarily sum to the total number of workloads.
-	"""
-	monitorWorkloadCount: Int!
-
-	"Number of vulnerabilities with severity CRITICAL."
-	critical: Int! @deprecated(reason: "Use countsBySeverity.critical instead.")
-
-	"Number of vulnerabilities with severity HIGH."
-	high: Int! @deprecated(reason: "Use countsBySeverity.high instead.")
-
-	"Number of vulnerabilities with severity MEDIUM."
-	medium: Int! @deprecated(reason: "Use countsBySeverity.medium instead.")
-
-	"Number of vulnerabilities with severity LOW."
-	low: Int! @deprecated(reason: "Use countsBySeverity.low instead.")
-
-	"Number of vulnerabilities with severity UNASSIGNED."
-	unassigned: Int! @deprecated(reason: "Use countsBySeverity.unassigned instead.")
-
-	"Number of workloads with a software bill of materials (SBOM) attached."
-	sbomCount: Int!
-
-	"Coverage of the team."
-	coverage: Float!
-
-	"Timestamp of the last update of the vulnerability summary."
-	lastUpdated: Time
-
-	"Trend of vulnerability status for the whole team. Not affected by the vulnerabilitySummary filter."
-	riskScoreTrend: TeamVulnerabilityRiskScoreTrend!
-		@deprecated(reason: "Legacy v13s risk-score trends are being retired without replacement.")
-}
-
-enum TeamVulnerabilityRiskScoreTrend {
-	"Risk score is increasing."
-	UP
-	"Risk score is decreasing."
-	DOWN
-	"Risk score is not changing."
-	FLAT
-}
-
-extend enum WorkloadOrderField {
-	"Order by risk score"
-	VULNERABILITY_RISK_SCORE
-		@deprecated(reason: "Legacy v13s risk-score ordering is being retired without replacement.")
-	"Order apps by vulnerability severity critical"
-	VULNERABILITY_SEVERITY_CRITICAL
-		@deprecated(
-			reason: "Legacy v13s finding-count ordering. Use VULNERABILITY_UNIQUE_CRITICAL for v0s unique-vulnerability ordering; counting semantics differ."
-		)
-	"Order apps by vulnerability severity high"
-	VULNERABILITY_SEVERITY_HIGH
-		@deprecated(
-			reason: "Legacy v13s finding-count ordering. Use VULNERABILITY_UNIQUE_HIGH for v0s unique-vulnerability ordering; counting semantics differ."
-		)
-	"Order apps by vulnerability severity medium"
-	VULNERABILITY_SEVERITY_MEDIUM
-		@deprecated(
-			reason: "Legacy v13s finding-count ordering. Use VULNERABILITY_UNIQUE_MEDIUM for v0s unique-vulnerability ordering; counting semantics differ."
-		)
-	"Order apps by vulnerability severity low"
-	VULNERABILITY_SEVERITY_LOW
-		@deprecated(
-			reason: "Legacy v13s finding-count ordering. Use VULNERABILITY_UNIQUE_LOW for v0s unique-vulnerability ordering; counting semantics differ."
-		)
-	"Order apps by vulnerability severity unassigned"
-	VULNERABILITY_SEVERITY_UNASSIGNED
-		@deprecated(
-			reason: "Legacy v13s finding-count ordering. Use VULNERABILITY_UNIQUE_UNKNOWN for v0s unique-vulnerability ordering; counting semantics differ."
-		)
-	"Order by whether the workload has a software bill of materials (SBOM)"
-	HAS_SBOM
-		@deprecated(
-			reason: "Legacy v13s SBOM ordering is being retired without replacement. Read Workload.vulnerabilityCoverage or filter with TeamWorkloadsFilter.vulnerabilityCoverageStatuses."
-		)
-	"Order by the last time the vulnerabilities were scanned."
-	VULNERABILITY_LAST_SCANNED
-		@deprecated(
-			reason: "Legacy v13s scan-time ordering is being retired without replacement. Read Workload.vulnerabilityCoverage.scannedAt for the v0s scan time."
-		)
-}
-
+"Suppression details recorded in historical image vulnerability activity."
 type ImageVulnerabilitySuppression {
 	"Suppression state of the vulnerability."
 	state: ImageVulnerabilitySuppressionState!
@@ -40369,22 +37726,7 @@ type ImageVulnerabilitySuppression {
 	reason: String!
 }
 
-input UpdateImageVulnerabilityInput {
-	"The id of the vulnerability to suppress."
-	vulnerabilityID: ID!
-	"The reason for suppressing the vulnerability."
-	reason: String!
-	"Should the vulnerability be suppressed."
-	suppress: Boolean!
-	"New state of the vulnerability."
-	state: ImageVulnerabilitySuppressionState
-}
-
-type UpdateImageVulnerabilityPayload {
-	"The vulnerability updated."
-	vulnerability: ImageVulnerability
-}
-
+"Details recorded when an image vulnerability assessment changed."
 type VulnerabilityActivityLogEntryData {
 	"The unique identifier of the vulnerability. E.g. CVE-****-****."
 	identifier: String!
@@ -40398,6 +37740,7 @@ type VulnerabilityActivityLogEntryData {
 	newSuppression: ImageVulnerabilitySuppression
 }
 
+"A historical update to an image vulnerability assessment."
 type VulnerabilityUpdatedActivityLogEntry implements ActivityLogEntry & Node {
 	"""
 	ID of the entry.
@@ -40449,51 +37792,6 @@ type VulnerabilityUpdatedActivityLogEntry implements ActivityLogEntry & Node {
 extend enum ActivityLogActivityType {
 	"Activity log entry for when a vulnerability is updated."
 	VULNERABILITY_UPDATED
-}
-
-"Trend of mean time to fix vulnerabilities grouped by severity."
-type VulnerabilityFixHistory {
-	"Mean time to fix samples."
-	samples: [VulnerabilityFixSample!]!
-}
-
-"One MTTR sample for a severity at a point in time."
-type VulnerabilityFixSample {
-	"Severity of vulnerabilities in this sample."
-	severity: ImageVulnerabilitySeverity!
-
-	"Snapshot date of the sample."
-	date: Time!
-
-	"Mean time to fix in days."
-	days: Int!
-
-	"Number of vulnerabilities fixed in this sample."
-	fixedCount: Int!
-
-	"Earliest time a vulnerability was fixed in this sample."
-	firstFixedAt: Time
-
-	"Latest time a vulnerability was fixed in this sample."
-	lastFixedAt: Time
-
-	"Total number of workloads with this severity of vulnerabilities."
-	totalWorkloads: Int!
-}
-
-"The SBOM pipeline status for an image or workload."
-enum SBOMStatus {
-	"SBOM generation is in progress."
-	PROCESSING
-
-	"SBOM data is available."
-	READY
-
-	"No SBOM is available for this image or workload."
-	NO_SBOM
-
-	"SBOM generation failed."
-	FAILED
 }
 `, BuiltIn: false},
 	{Name: "../schema/webhooks.graphqls", Input: `"""
@@ -41659,14 +38957,6 @@ input TeamWorkloadsFilter {
 	"""
 	labels: [LabelFilter!]
 
-	"""
-	Only return workloads with the given SBOM pipeline status.
-	"""
-	sbomStatus: SBOMStatus
-		@deprecated(
-			reason: "Uses legacy v13s pipeline status. Use vulnerabilityCoverageStatuses for v0s scan coverage; statuses are not equivalent."
-		)
-
 	"Only return workloads with one of these vulnerability scan statuses."
 	vulnerabilityCoverageStatuses: [VulnerabilityCoverageStatus!]
 }
@@ -41915,10 +39205,6 @@ func (ec *executionContext) childFields_Application(ctx context.Context, field g
 		return ec.fieldContext_Application_vulnerabilityOverview(ctx, field)
 	case "valkeys":
 		return ec.fieldContext_Application_valkeys(ctx, field)
-	case "imageVulnerabilityHistory":
-		return ec.fieldContext_Application_imageVulnerabilityHistory(ctx, field)
-	case "vulnerabilityFixHistory":
-		return ec.fieldContext_Application_vulnerabilityFixHistory(ctx, field)
 	case "events":
 		return ec.fieldContext_Application_events(ctx, field)
 	}
@@ -42337,74 +39623,6 @@ func (ec *executionContext) childFields_BucketFacets(ctx context.Context, field 
 	return nil, fmt.Errorf("no field named %q was found under type BucketFacets", field.Name)
 }
 
-func (ec *executionContext) childFields_CVE(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-	switch field.Name {
-	case "id":
-		return ec.fieldContext_CVE_id(ctx, field)
-	case "identifier":
-		return ec.fieldContext_CVE_identifier(ctx, field)
-	case "severity":
-		return ec.fieldContext_CVE_severity(ctx, field)
-	case "title":
-		return ec.fieldContext_CVE_title(ctx, field)
-	case "description":
-		return ec.fieldContext_CVE_description(ctx, field)
-	case "detailsLink":
-		return ec.fieldContext_CVE_detailsLink(ctx, field)
-	case "cvssScore":
-		return ec.fieldContext_CVE_cvssScore(ctx, field)
-	case "priority":
-		return ec.fieldContext_CVE_priority(ctx, field)
-	case "epssScore":
-		return ec.fieldContext_CVE_epssScore(ctx, field)
-	case "epssPercentile":
-		return ec.fieldContext_CVE_epssPercentile(ctx, field)
-	case "hasKevEntry":
-		return ec.fieldContext_CVE_hasKevEntry(ctx, field)
-	case "knownRansomwareUse":
-		return ec.fieldContext_CVE_knownRansomwareUse(ctx, field)
-	case "riskAssessment":
-		return ec.fieldContext_CVE_riskAssessment(ctx, field)
-	case "workloads":
-		return ec.fieldContext_CVE_workloads(ctx, field)
-	}
-	return nil, fmt.Errorf("no field named %q was found under type CVE", field.Name)
-}
-
-func (ec *executionContext) childFields_CVEConnection(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-	switch field.Name {
-	case "pageInfo":
-		return ec.fieldContext_CVEConnection_pageInfo(ctx, field)
-	case "edges":
-		return ec.fieldContext_CVEConnection_edges(ctx, field)
-	case "nodes":
-		return ec.fieldContext_CVEConnection_nodes(ctx, field)
-	}
-	return nil, fmt.Errorf("no field named %q was found under type CVEConnection", field.Name)
-}
-
-func (ec *executionContext) childFields_CVEEdge(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-	switch field.Name {
-	case "cursor":
-		return ec.fieldContext_CVEEdge_cursor(ctx, field)
-	case "node":
-		return ec.fieldContext_CVEEdge_node(ctx, field)
-	}
-	return nil, fmt.Errorf("no field named %q was found under type CVEEdge", field.Name)
-}
-
-func (ec *executionContext) childFields_CVEImpact(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-	switch field.Name {
-	case "workloadCount":
-		return ec.fieldContext_CVEImpact_workloadCount(ctx, field)
-	case "imageCount":
-		return ec.fieldContext_CVEImpact_imageCount(ctx, field)
-	case "packageCount":
-		return ec.fieldContext_CVEImpact_packageCount(ctx, field)
-	}
-	return nil, fmt.Errorf("no field named %q was found under type CVEImpact", field.Name)
-}
-
 func (ec *executionContext) childFields_ChangeDeploymentKeyPayload(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 	switch field.Name {
 	case "deploymentKey":
@@ -42541,60 +39759,8 @@ func (ec *executionContext) childFields_ContainerImage(ctx context.Context, fiel
 		return ec.fieldContext_ContainerImage_digest(ctx, field)
 	case "activityLog":
 		return ec.fieldContext_ContainerImage_activityLog(ctx, field)
-	case "sbom":
-		return ec.fieldContext_ContainerImage_sbom(ctx, field)
-	case "hasSBOM":
-		return ec.fieldContext_ContainerImage_hasSBOM(ctx, field)
-	case "vulnerabilities":
-		return ec.fieldContext_ContainerImage_vulnerabilities(ctx, field)
-	case "vulnerabilitySummary":
-		return ec.fieldContext_ContainerImage_vulnerabilitySummary(ctx, field)
-	case "workloadReferences":
-		return ec.fieldContext_ContainerImage_workloadReferences(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type ContainerImage", field.Name)
-}
-
-func (ec *executionContext) childFields_ContainerImageSBOM(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-	switch field.Name {
-	case "id":
-		return ec.fieldContext_ContainerImageSBOM_id(ctx, field)
-	case "status":
-		return ec.fieldContext_ContainerImageSBOM_status(ctx, field)
-	case "processingStartedAt":
-		return ec.fieldContext_ContainerImageSBOM_processingStartedAt(ctx, field)
-	}
-	return nil, fmt.Errorf("no field named %q was found under type ContainerImageSBOM", field.Name)
-}
-
-func (ec *executionContext) childFields_ContainerImageWorkloadReference(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-	switch field.Name {
-	case "workload":
-		return ec.fieldContext_ContainerImageWorkloadReference_workload(ctx, field)
-	}
-	return nil, fmt.Errorf("no field named %q was found under type ContainerImageWorkloadReference", field.Name)
-}
-
-func (ec *executionContext) childFields_ContainerImageWorkloadReferenceConnection(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-	switch field.Name {
-	case "pageInfo":
-		return ec.fieldContext_ContainerImageWorkloadReferenceConnection_pageInfo(ctx, field)
-	case "edges":
-		return ec.fieldContext_ContainerImageWorkloadReferenceConnection_edges(ctx, field)
-	case "nodes":
-		return ec.fieldContext_ContainerImageWorkloadReferenceConnection_nodes(ctx, field)
-	}
-	return nil, fmt.Errorf("no field named %q was found under type ContainerImageWorkloadReferenceConnection", field.Name)
-}
-
-func (ec *executionContext) childFields_ContainerImageWorkloadReferenceEdge(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-	switch field.Name {
-	case "cursor":
-		return ec.fieldContext_ContainerImageWorkloadReferenceEdge_cursor(ctx, field)
-	case "node":
-		return ec.fieldContext_ContainerImageWorkloadReferenceEdge_node(ctx, field)
-	}
-	return nil, fmt.Errorf("no field named %q was found under type ContainerImageWorkloadReferenceEdge", field.Name)
 }
 
 func (ec *executionContext) childFields_CostMonthlySummary(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
@@ -43181,158 +40347,6 @@ func (ec *executionContext) childFields_GitHubActorClaims(ctx context.Context, f
 	return nil, fmt.Errorf("no field named %q was found under type GitHubActorClaims", field.Name)
 }
 
-func (ec *executionContext) childFields_ImageVulnerability(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-	switch field.Name {
-	case "id":
-		return ec.fieldContext_ImageVulnerability_id(ctx, field)
-	case "identifier":
-		return ec.fieldContext_ImageVulnerability_identifier(ctx, field)
-	case "severity":
-		return ec.fieldContext_ImageVulnerability_severity(ctx, field)
-	case "priority":
-		return ec.fieldContext_ImageVulnerability_priority(ctx, field)
-	case "riskAssessment":
-		return ec.fieldContext_ImageVulnerability_riskAssessment(ctx, field)
-	case "description":
-		return ec.fieldContext_ImageVulnerability_description(ctx, field)
-	case "package":
-		return ec.fieldContext_ImageVulnerability_package(ctx, field)
-	case "cvssScore":
-		return ec.fieldContext_ImageVulnerability_cvssScore(ctx, field)
-	case "epssScore":
-		return ec.fieldContext_ImageVulnerability_epssScore(ctx, field)
-	case "epssPercentile":
-		return ec.fieldContext_ImageVulnerability_epssPercentile(ctx, field)
-	case "hasKevEntry":
-		return ec.fieldContext_ImageVulnerability_hasKevEntry(ctx, field)
-	case "knownRansomwareUse":
-		return ec.fieldContext_ImageVulnerability_knownRansomwareUse(ctx, field)
-	case "remediation":
-		return ec.fieldContext_ImageVulnerability_remediation(ctx, field)
-	case "fixVersion":
-		return ec.fieldContext_ImageVulnerability_fixVersion(ctx, field)
-	case "latestVersion":
-		return ec.fieldContext_ImageVulnerability_latestVersion(ctx, field)
-	case "suppression":
-		return ec.fieldContext_ImageVulnerability_suppression(ctx, field)
-	case "severitySince":
-		return ec.fieldContext_ImageVulnerability_severitySince(ctx, field)
-	case "vulnerabilityDetailsLink":
-		return ec.fieldContext_ImageVulnerability_vulnerabilityDetailsLink(ctx, field)
-	}
-	return nil, fmt.Errorf("no field named %q was found under type ImageVulnerability", field.Name)
-}
-
-func (ec *executionContext) childFields_ImageVulnerabilityConnection(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-	switch field.Name {
-	case "facets":
-		return ec.fieldContext_ImageVulnerabilityConnection_facets(ctx, field)
-	case "pageInfo":
-		return ec.fieldContext_ImageVulnerabilityConnection_pageInfo(ctx, field)
-	case "edges":
-		return ec.fieldContext_ImageVulnerabilityConnection_edges(ctx, field)
-	case "nodes":
-		return ec.fieldContext_ImageVulnerabilityConnection_nodes(ctx, field)
-	}
-	return nil, fmt.Errorf("no field named %q was found under type ImageVulnerabilityConnection", field.Name)
-}
-
-func (ec *executionContext) childFields_ImageVulnerabilityEdge(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-	switch field.Name {
-	case "cursor":
-		return ec.fieldContext_ImageVulnerabilityEdge_cursor(ctx, field)
-	case "node":
-		return ec.fieldContext_ImageVulnerabilityEdge_node(ctx, field)
-	}
-	return nil, fmt.Errorf("no field named %q was found under type ImageVulnerabilityEdge", field.Name)
-}
-
-func (ec *executionContext) childFields_ImageVulnerabilityFacets(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-	switch field.Name {
-	case "packageTypes":
-		return ec.fieldContext_ImageVulnerabilityFacets_packageTypes(ctx, field)
-	}
-	return nil, fmt.Errorf("no field named %q was found under type ImageVulnerabilityFacets", field.Name)
-}
-
-func (ec *executionContext) childFields_ImageVulnerabilityHistory(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-	switch field.Name {
-	case "samples":
-		return ec.fieldContext_ImageVulnerabilityHistory_samples(ctx, field)
-	}
-	return nil, fmt.Errorf("no field named %q was found under type ImageVulnerabilityHistory", field.Name)
-}
-
-func (ec *executionContext) childFields_ImageVulnerabilitySample(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-	switch field.Name {
-	case "summary":
-		return ec.fieldContext_ImageVulnerabilitySample_summary(ctx, field)
-	case "date":
-		return ec.fieldContext_ImageVulnerabilitySample_date(ctx, field)
-	}
-	return nil, fmt.Errorf("no field named %q was found under type ImageVulnerabilitySample", field.Name)
-}
-
-func (ec *executionContext) childFields_ImageVulnerabilitySummary(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-	switch field.Name {
-	case "total":
-		return ec.fieldContext_ImageVulnerabilitySummary_total(ctx, field)
-	case "riskScore":
-		return ec.fieldContext_ImageVulnerabilitySummary_riskScore(ctx, field)
-	case "countsBySeverity":
-		return ec.fieldContext_ImageVulnerabilitySummary_countsBySeverity(ctx, field)
-	case "countsByPriority":
-		return ec.fieldContext_ImageVulnerabilitySummary_countsByPriority(ctx, field)
-	case "low":
-		return ec.fieldContext_ImageVulnerabilitySummary_low(ctx, field)
-	case "medium":
-		return ec.fieldContext_ImageVulnerabilitySummary_medium(ctx, field)
-	case "high":
-		return ec.fieldContext_ImageVulnerabilitySummary_high(ctx, field)
-	case "critical":
-		return ec.fieldContext_ImageVulnerabilitySummary_critical(ctx, field)
-	case "unassigned":
-		return ec.fieldContext_ImageVulnerabilitySummary_unassigned(ctx, field)
-	case "lastUpdated":
-		return ec.fieldContext_ImageVulnerabilitySummary_lastUpdated(ctx, field)
-	case "staleImageTag":
-		return ec.fieldContext_ImageVulnerabilitySummary_staleImageTag(ctx, field)
-	}
-	return nil, fmt.Errorf("no field named %q was found under type ImageVulnerabilitySummary", field.Name)
-}
-
-func (ec *executionContext) childFields_ImageVulnerabilitySummaryCountsByPriority(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-	switch field.Name {
-	case "urgent":
-		return ec.fieldContext_ImageVulnerabilitySummaryCountsByPriority_urgent(ctx, field)
-	case "knownExploited":
-		return ec.fieldContext_ImageVulnerabilitySummaryCountsByPriority_knownExploited(ctx, field)
-	case "highRisk":
-		return ec.fieldContext_ImageVulnerabilitySummaryCountsByPriority_highRisk(ctx, field)
-	case "elevatedRisk":
-		return ec.fieldContext_ImageVulnerabilitySummaryCountsByPriority_elevatedRisk(ctx, field)
-	case "monitor":
-		return ec.fieldContext_ImageVulnerabilitySummaryCountsByPriority_monitor(ctx, field)
-	}
-	return nil, fmt.Errorf("no field named %q was found under type ImageVulnerabilitySummaryCountsByPriority", field.Name)
-}
-
-func (ec *executionContext) childFields_ImageVulnerabilitySummaryCountsBySeverity(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-	switch field.Name {
-	case "critical":
-		return ec.fieldContext_ImageVulnerabilitySummaryCountsBySeverity_critical(ctx, field)
-	case "high":
-		return ec.fieldContext_ImageVulnerabilitySummaryCountsBySeverity_high(ctx, field)
-	case "medium":
-		return ec.fieldContext_ImageVulnerabilitySummaryCountsBySeverity_medium(ctx, field)
-	case "low":
-		return ec.fieldContext_ImageVulnerabilitySummaryCountsBySeverity_low(ctx, field)
-	case "unassigned":
-		return ec.fieldContext_ImageVulnerabilitySummaryCountsBySeverity_unassigned(ctx, field)
-	}
-	return nil, fmt.Errorf("no field named %q was found under type ImageVulnerabilitySummaryCountsBySeverity", field.Name)
-}
-
 func (ec *executionContext) childFields_ImageVulnerabilitySuppression(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 	switch field.Name {
 	case "state":
@@ -43571,10 +40585,6 @@ func (ec *executionContext) childFields_Job(ctx context.Context, field graphql.C
 		return ec.fieldContext_Job_vulnerabilityOverview(ctx, field)
 	case "valkeys":
 		return ec.fieldContext_Job_valkeys(ctx, field)
-	case "imageVulnerabilityHistory":
-		return ec.fieldContext_Job_imageVulnerabilityHistory(ctx, field)
-	case "vulnerabilityFixHistory":
-		return ec.fieldContext_Job_vulnerabilityFixHistory(ctx, field)
 	case "events":
 		return ec.fieldContext_Job_events(ctx, field)
 	}
@@ -45759,14 +42769,6 @@ func (ec *executionContext) childFields_Team(ctx context.Context, field graphql.
 		return ec.fieldContext_Team_vulnerabilitySuppressions(ctx, field)
 	case "valkeys":
 		return ec.fieldContext_Team_valkeys(ctx, field)
-	case "imageVulnerabilityHistory":
-		return ec.fieldContext_Team_imageVulnerabilityHistory(ctx, field)
-	case "vulnerabilityFixHistory":
-		return ec.fieldContext_Team_vulnerabilityFixHistory(ctx, field)
-	case "vulnerabilitySummary":
-		return ec.fieldContext_Team_vulnerabilitySummary(ctx, field)
-	case "vulnerabilitySummaries":
-		return ec.fieldContext_Team_vulnerabilitySummaries(ctx, field)
 	case "webhooks":
 		return ec.fieldContext_Team_webhooks(ctx, field)
 	case "workloads":
@@ -46281,70 +43283,6 @@ func (ec *executionContext) childFields_TeamUtilizationData(ctx context.Context,
 	return nil, fmt.Errorf("no field named %q was found under type TeamUtilizationData", field.Name)
 }
 
-func (ec *executionContext) childFields_TeamVulnerabilitySummary(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-	switch field.Name {
-	case "riskScore":
-		return ec.fieldContext_TeamVulnerabilitySummary_riskScore(ctx, field)
-	case "countsBySeverity":
-		return ec.fieldContext_TeamVulnerabilitySummary_countsBySeverity(ctx, field)
-	case "countsByPriority":
-		return ec.fieldContext_TeamVulnerabilitySummary_countsByPriority(ctx, field)
-	case "highWorkloadCount":
-		return ec.fieldContext_TeamVulnerabilitySummary_highWorkloadCount(ctx, field)
-	case "elevatedWorkloadCount":
-		return ec.fieldContext_TeamVulnerabilitySummary_elevatedWorkloadCount(ctx, field)
-	case "monitorWorkloadCount":
-		return ec.fieldContext_TeamVulnerabilitySummary_monitorWorkloadCount(ctx, field)
-	case "critical":
-		return ec.fieldContext_TeamVulnerabilitySummary_critical(ctx, field)
-	case "high":
-		return ec.fieldContext_TeamVulnerabilitySummary_high(ctx, field)
-	case "medium":
-		return ec.fieldContext_TeamVulnerabilitySummary_medium(ctx, field)
-	case "low":
-		return ec.fieldContext_TeamVulnerabilitySummary_low(ctx, field)
-	case "unassigned":
-		return ec.fieldContext_TeamVulnerabilitySummary_unassigned(ctx, field)
-	case "sbomCount":
-		return ec.fieldContext_TeamVulnerabilitySummary_sbomCount(ctx, field)
-	case "coverage":
-		return ec.fieldContext_TeamVulnerabilitySummary_coverage(ctx, field)
-	case "lastUpdated":
-		return ec.fieldContext_TeamVulnerabilitySummary_lastUpdated(ctx, field)
-	case "riskScoreTrend":
-		return ec.fieldContext_TeamVulnerabilitySummary_riskScoreTrend(ctx, field)
-	}
-	return nil, fmt.Errorf("no field named %q was found under type TeamVulnerabilitySummary", field.Name)
-}
-
-func (ec *executionContext) childFields_TenantVulnerabilitySummary(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-	switch field.Name {
-	case "riskScore":
-		return ec.fieldContext_TenantVulnerabilitySummary_riskScore(ctx, field)
-	case "countsBySeverity":
-		return ec.fieldContext_TenantVulnerabilitySummary_countsBySeverity(ctx, field)
-	case "countsByPriority":
-		return ec.fieldContext_TenantVulnerabilitySummary_countsByPriority(ctx, field)
-	case "critical":
-		return ec.fieldContext_TenantVulnerabilitySummary_critical(ctx, field)
-	case "high":
-		return ec.fieldContext_TenantVulnerabilitySummary_high(ctx, field)
-	case "medium":
-		return ec.fieldContext_TenantVulnerabilitySummary_medium(ctx, field)
-	case "low":
-		return ec.fieldContext_TenantVulnerabilitySummary_low(ctx, field)
-	case "unassigned":
-		return ec.fieldContext_TenantVulnerabilitySummary_unassigned(ctx, field)
-	case "sbomCount":
-		return ec.fieldContext_TenantVulnerabilitySummary_sbomCount(ctx, field)
-	case "coverage":
-		return ec.fieldContext_TenantVulnerabilitySummary_coverage(ctx, field)
-	case "lastUpdated":
-		return ec.fieldContext_TenantVulnerabilitySummary_lastUpdated(ctx, field)
-	}
-	return nil, fmt.Errorf("no field named %q was found under type TenantVulnerabilitySummary", field.Name)
-}
-
 func (ec *executionContext) childFields_TestWebhookPayload(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 	switch field.Name {
 	case "delivery":
@@ -46505,14 +43443,6 @@ func (ec *executionContext) childFields_UpdateConfigValuePayload(ctx context.Con
 		return ec.fieldContext_UpdateConfigValuePayload_config(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type UpdateConfigValuePayload", field.Name)
-}
-
-func (ec *executionContext) childFields_UpdateImageVulnerabilityPayload(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-	switch field.Name {
-	case "vulnerability":
-		return ec.fieldContext_UpdateImageVulnerabilityPayload_vulnerability(ctx, field)
-	}
-	return nil, fmt.Errorf("no field named %q was found under type UpdateImageVulnerabilityPayload", field.Name)
 }
 
 func (ec *executionContext) childFields_UpdateJobPayload(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
@@ -47131,34 +44061,6 @@ func (ec *executionContext) childFields_VulnerabilityFixAvailabilityCounts(ctx c
 	return nil, fmt.Errorf("no field named %q was found under type VulnerabilityFixAvailabilityCounts", field.Name)
 }
 
-func (ec *executionContext) childFields_VulnerabilityFixHistory(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-	switch field.Name {
-	case "samples":
-		return ec.fieldContext_VulnerabilityFixHistory_samples(ctx, field)
-	}
-	return nil, fmt.Errorf("no field named %q was found under type VulnerabilityFixHistory", field.Name)
-}
-
-func (ec *executionContext) childFields_VulnerabilityFixSample(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-	switch field.Name {
-	case "severity":
-		return ec.fieldContext_VulnerabilityFixSample_severity(ctx, field)
-	case "date":
-		return ec.fieldContext_VulnerabilityFixSample_date(ctx, field)
-	case "days":
-		return ec.fieldContext_VulnerabilityFixSample_days(ctx, field)
-	case "fixedCount":
-		return ec.fieldContext_VulnerabilityFixSample_fixedCount(ctx, field)
-	case "firstFixedAt":
-		return ec.fieldContext_VulnerabilityFixSample_firstFixedAt(ctx, field)
-	case "lastFixedAt":
-		return ec.fieldContext_VulnerabilityFixSample_lastFixedAt(ctx, field)
-	case "totalWorkloads":
-		return ec.fieldContext_VulnerabilityFixSample_totalWorkloads(ctx, field)
-	}
-	return nil, fmt.Errorf("no field named %q was found under type VulnerabilityFixSample", field.Name)
-}
-
 func (ec *executionContext) childFields_VulnerabilityImage(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 	switch field.Name {
 	case "name":
@@ -47205,34 +44107,6 @@ func (ec *executionContext) childFields_VulnerabilityOverviewEdge(ctx context.Co
 		return ec.fieldContext_VulnerabilityOverviewEdge_node(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type VulnerabilityOverviewEdge", field.Name)
-}
-
-func (ec *executionContext) childFields_VulnerabilityRemediation(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-	switch field.Name {
-	case "fixVersion":
-		return ec.fieldContext_VulnerabilityRemediation_fixVersion(ctx, field)
-	case "latestVersion":
-		return ec.fieldContext_VulnerabilityRemediation_latestVersion(ctx, field)
-	}
-	return nil, fmt.Errorf("no field named %q was found under type VulnerabilityRemediation", field.Name)
-}
-
-func (ec *executionContext) childFields_VulnerabilityRiskAssessment(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-	switch field.Name {
-	case "priority":
-		return ec.fieldContext_VulnerabilityRiskAssessment_priority(ctx, field)
-	case "cvssScore":
-		return ec.fieldContext_VulnerabilityRiskAssessment_cvssScore(ctx, field)
-	case "epssScore":
-		return ec.fieldContext_VulnerabilityRiskAssessment_epssScore(ctx, field)
-	case "epssPercentile":
-		return ec.fieldContext_VulnerabilityRiskAssessment_epssPercentile(ctx, field)
-	case "hasKevEntry":
-		return ec.fieldContext_VulnerabilityRiskAssessment_hasKevEntry(ctx, field)
-	case "knownRansomwareUse":
-		return ec.fieldContext_VulnerabilityRiskAssessment_knownRansomwareUse(ctx, field)
-	}
-	return nil, fmt.Errorf("no field named %q was found under type VulnerabilityRiskAssessment", field.Name)
 }
 
 func (ec *executionContext) childFields_VulnerabilitySelectionSummary(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
@@ -47745,78 +44619,6 @@ func (ec *executionContext) childFields_WorkloadUtilizationRecommendations(ctx c
 		return ec.fieldContext_WorkloadUtilizationRecommendations_memoryLimitBytes(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type WorkloadUtilizationRecommendations", field.Name)
-}
-
-func (ec *executionContext) childFields_WorkloadVulnerabilitySummary(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-	switch field.Name {
-	case "id":
-		return ec.fieldContext_WorkloadVulnerabilitySummary_id(ctx, field)
-	case "workload":
-		return ec.fieldContext_WorkloadVulnerabilitySummary_workload(ctx, field)
-	case "hasSBOM":
-		return ec.fieldContext_WorkloadVulnerabilitySummary_hasSBOM(ctx, field)
-	case "summary":
-		return ec.fieldContext_WorkloadVulnerabilitySummary_summary(ctx, field)
-	}
-	return nil, fmt.Errorf("no field named %q was found under type WorkloadVulnerabilitySummary", field.Name)
-}
-
-func (ec *executionContext) childFields_WorkloadVulnerabilitySummaryConnection(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-	switch field.Name {
-	case "pageInfo":
-		return ec.fieldContext_WorkloadVulnerabilitySummaryConnection_pageInfo(ctx, field)
-	case "edges":
-		return ec.fieldContext_WorkloadVulnerabilitySummaryConnection_edges(ctx, field)
-	case "nodes":
-		return ec.fieldContext_WorkloadVulnerabilitySummaryConnection_nodes(ctx, field)
-	}
-	return nil, fmt.Errorf("no field named %q was found under type WorkloadVulnerabilitySummaryConnection", field.Name)
-}
-
-func (ec *executionContext) childFields_WorkloadVulnerabilitySummaryEdge(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-	switch field.Name {
-	case "cursor":
-		return ec.fieldContext_WorkloadVulnerabilitySummaryEdge_cursor(ctx, field)
-	case "node":
-		return ec.fieldContext_WorkloadVulnerabilitySummaryEdge_node(ctx, field)
-	}
-	return nil, fmt.Errorf("no field named %q was found under type WorkloadVulnerabilitySummaryEdge", field.Name)
-}
-
-func (ec *executionContext) childFields_WorkloadWithVulnerability(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-	switch field.Name {
-	case "id":
-		return ec.fieldContext_WorkloadWithVulnerability_id(ctx, field)
-	case "vulnerability":
-		return ec.fieldContext_WorkloadWithVulnerability_vulnerability(ctx, field)
-	case "workload":
-		return ec.fieldContext_WorkloadWithVulnerability_workload(ctx, field)
-	}
-	return nil, fmt.Errorf("no field named %q was found under type WorkloadWithVulnerability", field.Name)
-}
-
-func (ec *executionContext) childFields_WorkloadWithVulnerabilityConnection(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-	switch field.Name {
-	case "impact":
-		return ec.fieldContext_WorkloadWithVulnerabilityConnection_impact(ctx, field)
-	case "pageInfo":
-		return ec.fieldContext_WorkloadWithVulnerabilityConnection_pageInfo(ctx, field)
-	case "edges":
-		return ec.fieldContext_WorkloadWithVulnerabilityConnection_edges(ctx, field)
-	case "nodes":
-		return ec.fieldContext_WorkloadWithVulnerabilityConnection_nodes(ctx, field)
-	}
-	return nil, fmt.Errorf("no field named %q was found under type WorkloadWithVulnerabilityConnection", field.Name)
-}
-
-func (ec *executionContext) childFields_WorkloadWithVulnerabilityEdge(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-	switch field.Name {
-	case "cursor":
-		return ec.fieldContext_WorkloadWithVulnerabilityEdge_cursor(ctx, field)
-	case "node":
-		return ec.fieldContext_WorkloadWithVulnerabilityEdge_node(ctx, field)
-	}
-	return nil, fmt.Errorf("no field named %q was found under type WorkloadWithVulnerabilityEdge", field.Name)
 }
 
 func (ec *executionContext) childFields___Directive(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {

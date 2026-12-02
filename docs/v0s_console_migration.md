@@ -7,21 +7,17 @@ Only fields described as implemented are available; proposed additions must not
 be used to advertise readiness. An updated protobuf client alone does not
 establish that the running backend implements the requested behavior.
 
-v13s and v0s coexist in Nais API. Existing `cve`, `cves`,
-`vulnerabilitySummary`, `vulnerabilitySummaries`, image/history fields,
-assessment mutations, ordering and pagination retain their v13s behavior.
-Console must use one coherent vulnerability read/write flow, not combine v0s
-findings with v13s summaries or assessments. v0s reads never fall back to v13s.
+Nais API serves vulnerability reads and assessments from v0s. The v13s client
+and its GraphQL operations have been removed. Historical v13s activity remains
+readable from the API database.
 
-### Legacy GraphQL deprecation
+### Removed v13s GraphQL contract
 
-The v13s entry points are deprecated, not removed or redirected. Existing
-queries, mutations, node IDs, filters, ordering and pagination keep their
-behavior during migration, including TPT's `image.vulnerabilities` reads.
-There is no removal date yet. Deploy and verify consumer migrations before
-removing the legacy integration.
+The legacy fields below are removed, not redirected. Verify the deployed
+operations of Console, TPT (previously using `image.vulnerabilities`), and
+other known clients against the new schema before merging the removal.
 
-| Deprecated surface                                        | Migration                                                                                                                                       |
+| Removed surface                                           | Migration                                                                                                                                       |
 | --------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
 | `cve` / `cves`                                            | `vulnerability(identifier:)` for advisory details; `vulnerabilityFindings.vulnerabilities` for filtered groups                                  |
 | Tenant/team `vulnerabilitySummary`                        | The corresponding `vulnerabilityFindings.summary`                                                                                               |
@@ -43,12 +39,14 @@ ordering, workload SBOM ordering, scan-time ordering and processing-start
 timestamps also have no replacement ordering or timestamp where stated in the
 schema.
 
-Only legacy entry points and the filter/order choices on shared surfaces are
-deprecated as a group; historical activity-log fields remain available.
-Legacy Node types are documented as such, but generic `node` lookup remains
-available for both old and new IDs. Do not mix v0s reads with legacy assessment
-writes. Deprecation does not enable writes or import v13s assessments, and direct
-v0s writes do not replicate back to v13s for rollback.
+Removed finding and summary Node types can no longer be fetched with `node`.
+Historical `VULNERABILITY_UPDATED` entries retain their payload, filter and Node
+IDs. They are available via `ContainerImage.activityLog` or tenant `activityLog`
+without a team filter. They were recorded without a team or environment and are
+not returned by team logs. v0s assessment events remain separate.
+
+Removing v13s does not enable v0s writes or import assessments. Direct v0s
+writes do not replicate back to v13s for rollback.
 
 Of the vulnerability-derived Issues, only `MISSING_SBOM` remains produced.
 `VULNERABLE_IMAGE` and `EXTERNAL_INGRESS_URGENT_VULNERABILITY` are retired;
@@ -106,7 +104,7 @@ exclusive keyset boundaries.
   the gap table describes remaining API adapter work, not missing backend reads.
 - Identifier filtering always uses repeated `vulnerability_ids`, including for
   one ID. The old singular field is reserved. CVSS is absent from the v0s
-  contract; legacy v13s fields are unchanged.
+  contract.
 - Durable assessment-event delivery is not part of this pinned contract.
   Keep new assessment writes gated.
 - [nais/v0s#21](https://github.com/nais/v0s/pull/21) adds independent traversal
@@ -259,8 +257,8 @@ fallbacks. A matching workload's coverage is independent of its finding filter.
 These sort on the corresponding unique-severity bucket, using the same
 `filter.vulnerabilityFilter` supplied to each row's `vulnerabilityOverview(filter:)`.
 This filter changes counts, not membership or coverage. Passing it with a
-legacy or omitted order field is an error. Existing `VULNERABILITY_SEVERITY_*`
-ordering continues to use v13s and must not be used in a v0s view.
+non-vulnerability or omitted order field is an error. Legacy
+`VULNERABILITY_SEVERITY_*` workload ordering is no longer available.
 `Team.vulnerabilityFindings` combines environments, labels and finding
 predicates in a single `TeamVulnerabilityFindingsFilter`.
 `vulnerabilityFindings.affectedWorkloads` is the affected-only list for both
@@ -352,7 +350,7 @@ Real v0s clients always use live selection; there is no separate activation flag
 or tenant opt-in. The local fake remains in strict mode. Live selection affects
 only paginated findings and nested unique-vulnerability groups.
 There is no GraphQL change and no change to suppressions, `affectedWorkloads`,
-legacy v13s fields or assessment activation.
+or assessment activation.
 
 For real v0s clients, API derives a server-only `v1.` SHA-256/base64url selection key
 from explicit team/environment/workload scope, normalized environment/label
@@ -518,8 +516,7 @@ selection in either direction.
 Roll out the backend containing v0s v0.12.0 pagination support first, then this
 API version, then Console's shared pagination flow. Missing backend PageInfo is
 an explicit compatibility error, not a fallback to forward-only behavior.
-Reset incompatible cursors on rollout. This does not activate assessment writes
-or change legacy v13s reads/writes.
+Reset incompatible cursors on rollout. This does not activate assessment writes.
 
 ### Affected-workload pagination
 
@@ -1182,8 +1179,8 @@ available; Console must not present one as functional.
 1. Publish and deploy backend support for ordering, shared current-workload/image
    selection, package-type facets, paginated groups, distinct totals and correct
    multiple-ID filtering. Verify actual server behavior.
-2. Deploy additive API fields and explicit readiness information. Keep legacy
-   v13s APIs operational; no implicit fallback between models.
+2. Deploy additive API fields and explicit readiness information before removing
+   the legacy endpoints. There is no implicit fallback between models.
 3. Keep assessment writes disabled by default. Verify set and delete in a test
    environment, including that activity logging failures do not fail a
    successful assessment mutation.
@@ -1195,12 +1192,15 @@ available; Console must not present one as functional.
 6. Switch Console to the coherent v0s read/write flow. Stop depending on retired
    KEV issue types and remove their obsolete riskScore fragments together with
    legacy vulnerability fragments. GraphQL type removal remains separate work.
-7. Leave legacy v13s queries and mutations available for legacy consumers.
-   Eventual removal is a separate change.
+7. Remove the v13s client and GraphQL contract only after consumer migrations
+   are deployed and verified. Confirm assessment migration and that legacy
+   writes and synchronization have stopped. Keep rollback compatible with v0s
+   assessment state; coordinate v13s service shutdown separately.
 
-Rolling Console back does not copy newer v0s assessments into v13s. Preserve
-assessment state; explicitly reconcile any data transfer instead of claiming
-consistency between independent models.
+After removal, rolling Console back to a version that calls v13s GraphQL fields
+also requires restoring a compatible API and v13s service. Rolling back does not
+copy newer v0s assessments into v13s; preserve and explicitly reconcile
+assessment state.
 
 ### Remaining cutover coordination
 

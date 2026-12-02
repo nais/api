@@ -37,7 +37,6 @@ import (
 	fakeHookd "github.com/nais/api/internal/thirdparty/hookd/fake"
 	"github.com/nais/api/internal/unleash"
 	"github.com/nais/api/internal/user"
-	"github.com/nais/api/internal/vulnerability"
 	"github.com/nais/api/internal/workload/logging"
 	testmanager "github.com/nais/tester/lua"
 	"github.com/nais/tester/lua/runner"
@@ -236,11 +235,6 @@ func newGQLRunner(
 		return nil, nil, nil, err
 	}
 
-	vMgr, err := vulnerability.NewFakeManager(ctx, log.WithField("subsystem", "vulnerability"))
-	if err != nil {
-		return nil, nil, nil, err
-	}
-
 	notifierCtx, notifyCancel := context.WithCancel(ctx)
 	notifier := notify.New(pool, log, notify.WithRetries(0))
 	webhookDispatcher, err := webhook.NewDispatcher(pool, notifier, "https://api.example.test", false, watchers.IngressWatcher, log)
@@ -285,7 +279,6 @@ func newGQLRunner(
 				Aliases: []string{"legacy-dev"},
 			},
 		},
-		vMgr,
 		newV0sManager(config),
 		config.TenantName,
 		clusters(),

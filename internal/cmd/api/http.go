@@ -61,7 +61,6 @@ import (
 	"github.com/nais/api/internal/usersync"
 	"github.com/nais/api/internal/utilization"
 	"github.com/nais/api/internal/v0s"
-	"github.com/nais/api/internal/vulnerability"
 	"github.com/nais/api/internal/workload"
 	"github.com/nais/api/internal/workload/application"
 	"github.com/nais/api/internal/workload/config"
@@ -218,7 +217,6 @@ func ConfigureGraph(
 	aivenClient aiven.AivenClient,
 	aivenProjects aiven.Projects,
 	kafkaEnvironments kafkatopic.Environments,
-	vulnMgr *vulnerability.Manager,
 	v0sMgr *v0s.Manager,
 	tenantName string,
 	clusters []string,
@@ -405,7 +403,6 @@ func ConfigureGraph(
 		ctx = authz.NewLoaderContext(ctx, pool)
 		ctx = activitylog.NewLoaderContext(ctx, pool)
 		ctx = event.NewLoaderContext(ctx, pool)
-		ctx = vulnerability.NewLoaderContext(ctx, vulnMgr, log)
 		ctx = v0s.WithManager(ctx, v0sMgr)
 		ctx = v0s.NewLoaderContext(ctx, func(ctx context.Context) (*protoapi.ListWorkloadImagesResponse, error) {
 			for _, env := range watchers.AppWatcher.EnvironmentNames() {

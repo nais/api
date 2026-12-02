@@ -1,4 +1,4 @@
-// Package v0s adapts the v0s gRPC contract without changing the legacy v13s API.
+// Package v0s adapts the v0s gRPC contract for the Nais API.
 package v0s
 
 import (
