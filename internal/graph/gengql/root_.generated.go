@@ -35716,7 +35716,7 @@ enum SqlInstanceState {
 		"Get items before this cursor."
 		before: Cursor
 
-		"Ordering options. Defaults to team slug ascending. Security sorts break ties by slug ascending. Restart pagination when switching to or from a security sort or NAME, or changing their filters."
+		"Ordering options for items returned from the connection."
 		orderBy: TeamOrder
 
 		"Filter options for the teams returned from the connection."
@@ -36121,8 +36121,6 @@ input SetTeamMemberRoleInput {
 enum TeamOrderField {
 	"The unique slug of the team."
 	SLUG
-	"The team's name, currently its slug."
-	NAME
 	"Total workloads in the team's current vulnerability scan coverage."
 	TOTAL_WORKLOADS
 	"Scanned workloads divided by total workloads. Teams without workloads sort last in both directions."

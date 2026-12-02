@@ -1,7 +1,6 @@
 package graph
 
 import (
-	"slices"
 	"testing"
 
 	"github.com/google/go-cmp/cmp"
@@ -34,10 +33,6 @@ func TestSortTeamSecurity(t *testing.T) {
 		t.Run(string(field), func(t *testing.T) {
 			var asc, desc []slug.Slug
 			switch field {
-			case team.TeamOrderFieldName:
-				asc = []slug.Slug{"a-empty", "b-pending", "c-clean", "d-findings", "e-findings"}
-				desc = slices.Clone(asc)
-				slices.Reverse(desc)
 			case team.TeamOrderFieldTotalWorkloads:
 				asc = []slug.Slug{"a-empty", "b-pending", "c-clean", "e-findings", "d-findings"}
 				desc = []slug.Slug{"d-findings", "b-pending", "c-clean", "e-findings", "a-empty"}

@@ -38,16 +38,13 @@ func orderedTeams(ctx context.Context, first *int, after *pagination.Cursor, las
 	if err != nil {
 		return nil, err
 	}
-	var summaries map[slug.Slug]*v0s.VulnerabilitySelectionSummary
-	if order.Field != team.TeamOrderFieldName {
-		selections := make(map[slug.Slug][]workload.Workload, len(teams))
-		for _, t := range teams {
-			selections[t.Slug] = selectTeamWorkloads(ctx, t.Slug, nil)
-		}
-		summaries, err = v0s.BatchTeamSummaries(ctx, selections)
-		if err != nil {
-			return nil, err
-		}
+	selections := make(map[slug.Slug][]workload.Workload, len(teams))
+	for _, t := range teams {
+		selections[t.Slug] = selectTeamWorkloads(ctx, t.Slug, nil)
+	}
+	summaries, err := v0s.BatchTeamSummaries(ctx, selections)
+	if err != nil {
+		return nil, err
 	}
 	sortTeamSecurity(teams, order, summaries)
 	key := struct {
@@ -89,26 +86,24 @@ func decodeTeamOrderCursor(c *pagination.Cursor) (*pagination.Cursor, string, er
 func sortTeamSecurity(teams []*team.Team, order team.TeamOrder, summaries map[slug.Slug]*v0s.VulnerabilitySelectionSummary) {
 	slices.SortFunc(teams, func(a, b *team.Team) int {
 		tie := cmp.Compare(a.Slug, b.Slug)
-		result := tie
-		if order.Field != team.TeamOrderFieldName {
-			x, y := summaries[a.Slug], summaries[b.Slug]
-			xm, ym := measurableTeamOrder(order.Field, x), measurableTeamOrder(order.Field, y)
-			if xm != ym {
-				if xm {
-					return -1
-				}
-				return 1
+		x, y := summaries[a.Slug], summaries[b.Slug]
+		xm, ym := measurableTeamOrder(order.Field, x), measurableTeamOrder(order.Field, y)
+		if xm != ym {
+			if xm {
+				return -1
 			}
-			if !xm {
-				return tie
-			}
-			if order.Field == team.TeamOrderFieldScanCoverage {
-				xh, xl := bits.Mul64(uint64(x.Coverage.Scanned), uint64(y.Coverage.TotalWorkloads))
-				yh, yl := bits.Mul64(uint64(y.Coverage.Scanned), uint64(x.Coverage.TotalWorkloads))
-				result = cmp.Or(cmp.Compare(xh, yh), cmp.Compare(xl, yl))
-			} else {
-				result = cmp.Compare(teamSecurityCount(order.Field, x), teamSecurityCount(order.Field, y))
-			}
+			return 1
+		}
+		if !xm {
+			return tie
+		}
+		var result int
+		if order.Field == team.TeamOrderFieldScanCoverage {
+			xh, xl := bits.Mul64(uint64(x.Coverage.Scanned), uint64(y.Coverage.TotalWorkloads))
+			yh, yl := bits.Mul64(uint64(y.Coverage.Scanned), uint64(x.Coverage.TotalWorkloads))
+			result = cmp.Or(cmp.Compare(xh, yh), cmp.Compare(xl, yl))
+		} else {
+			result = cmp.Compare(teamSecurityCount(order.Field, x), teamSecurityCount(order.Field, y))
 		}
 		if order.Direction == model.OrderDirectionDesc {
 			result = -result

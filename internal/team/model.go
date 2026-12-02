@@ -83,7 +83,6 @@ type TeamOrderField string
 
 const (
 	TeamOrderFieldSlug           TeamOrderField = "SLUG"
-	TeamOrderFieldName           TeamOrderField = "NAME"
 	TeamOrderFieldTotalWorkloads TeamOrderField = "TOTAL_WORKLOADS"
 	TeamOrderFieldScanCoverage   TeamOrderField = "SCAN_COVERAGE"
 	TeamOrderFieldUniqueKev      TeamOrderField = "UNIQUE_KEV"
@@ -96,7 +95,6 @@ const (
 
 var AllTeamOrderFields = []TeamOrderField{
 	TeamOrderFieldSlug,
-	TeamOrderFieldName,
 	TeamOrderFieldTotalWorkloads,
 	TeamOrderFieldScanCoverage,
 	TeamOrderFieldUniqueKev,
