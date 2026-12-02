@@ -4072,6 +4072,11 @@ type ComplexityRoot struct {
 		Severity            func(childComplexity int) int
 	}
 
+	VulnerabilityAssessmentCounts struct {
+		Assessed   func(childComplexity int) int
+		Unassessed func(childComplexity int) int
+	}
+
 	VulnerabilityCoverage struct {
 		Error       func(childComplexity int) int
 		ImageDigest func(childComplexity int) int
@@ -4128,10 +4133,19 @@ type ComplexityRoot struct {
 	}
 
 	VulnerabilityFindingFacets struct {
-		CountsBySeverity       func(childComplexity int) int
-		FixableFindings        func(childComplexity int) int
-		KnownExploitedFindings func(childComplexity int) int
-		PackageTypes           func(childComplexity int) int
+		AffectedWorkloadEnvironments func(childComplexity int) int
+		AssessmentStatus             func(childComplexity int) int
+		CountsBySeverity             func(childComplexity int) int
+		FixAvailability              func(childComplexity int) int
+		FixableFindings              func(childComplexity int) int
+		KnownExploitedFindings       func(childComplexity int) int
+		PackageTypes                 func(childComplexity int) int
+		SeverityOptions              func(childComplexity int) int
+	}
+
+	VulnerabilityFixAvailabilityCounts struct {
+		WithFix    func(childComplexity int) int
+		WithoutFix func(childComplexity int) int
 	}
 
 	VulnerabilityFixHistory struct {
@@ -22161,6 +22175,20 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 
 		return e.ComplexityRoot.VulnerabilityActivityLogEntryData.Severity(childComplexity), true
 
+	case "VulnerabilityAssessmentCounts.assessed":
+		if e.ComplexityRoot.VulnerabilityAssessmentCounts.Assessed == nil {
+			break
+		}
+
+		return e.ComplexityRoot.VulnerabilityAssessmentCounts.Assessed(childComplexity), true
+
+	case "VulnerabilityAssessmentCounts.unassessed":
+		if e.ComplexityRoot.VulnerabilityAssessmentCounts.Unassessed == nil {
+			break
+		}
+
+		return e.ComplexityRoot.VulnerabilityAssessmentCounts.Unassessed(childComplexity), true
+
 	case "VulnerabilityCoverage.error":
 		if e.ComplexityRoot.VulnerabilityCoverage.Error == nil {
 			break
@@ -22430,12 +22458,33 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 
 		return e.ComplexityRoot.VulnerabilityFindingEdge.Node(childComplexity), true
 
+	case "VulnerabilityFindingFacets.affectedWorkloadEnvironments":
+		if e.ComplexityRoot.VulnerabilityFindingFacets.AffectedWorkloadEnvironments == nil {
+			break
+		}
+
+		return e.ComplexityRoot.VulnerabilityFindingFacets.AffectedWorkloadEnvironments(childComplexity), true
+
+	case "VulnerabilityFindingFacets.assessmentStatus":
+		if e.ComplexityRoot.VulnerabilityFindingFacets.AssessmentStatus == nil {
+			break
+		}
+
+		return e.ComplexityRoot.VulnerabilityFindingFacets.AssessmentStatus(childComplexity), true
+
 	case "VulnerabilityFindingFacets.countsBySeverity":
 		if e.ComplexityRoot.VulnerabilityFindingFacets.CountsBySeverity == nil {
 			break
 		}
 
 		return e.ComplexityRoot.VulnerabilityFindingFacets.CountsBySeverity(childComplexity), true
+
+	case "VulnerabilityFindingFacets.fixAvailability":
+		if e.ComplexityRoot.VulnerabilityFindingFacets.FixAvailability == nil {
+			break
+		}
+
+		return e.ComplexityRoot.VulnerabilityFindingFacets.FixAvailability(childComplexity), true
 
 	case "VulnerabilityFindingFacets.fixableFindings":
 		if e.ComplexityRoot.VulnerabilityFindingFacets.FixableFindings == nil {
@@ -22457,6 +22506,27 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.VulnerabilityFindingFacets.PackageTypes(childComplexity), true
+
+	case "VulnerabilityFindingFacets.severityOptions":
+		if e.ComplexityRoot.VulnerabilityFindingFacets.SeverityOptions == nil {
+			break
+		}
+
+		return e.ComplexityRoot.VulnerabilityFindingFacets.SeverityOptions(childComplexity), true
+
+	case "VulnerabilityFixAvailabilityCounts.withFix":
+		if e.ComplexityRoot.VulnerabilityFixAvailabilityCounts.WithFix == nil {
+			break
+		}
+
+		return e.ComplexityRoot.VulnerabilityFixAvailabilityCounts.WithFix(childComplexity), true
+
+	case "VulnerabilityFixAvailabilityCounts.withoutFix":
+		if e.ComplexityRoot.VulnerabilityFixAvailabilityCounts.WithoutFix == nil {
+			break
+		}
+
+		return e.ComplexityRoot.VulnerabilityFixAvailabilityCounts.WithoutFix(childComplexity), true
 
 	case "VulnerabilityFixHistory.samples":
 		if e.ComplexityRoot.VulnerabilityFixHistory.Samples == nil {
@@ -38026,7 +38096,7 @@ type VulnerabilityFindingConnection {
 	nodes: [VulnerabilityFinding!]!
 	"Pagination information and the full filtered total."
 	pageInfo: PageInfo!
-	"Counts over the full filtered selection, regardless of pagination."
+	"Counts across the full selection, independent of finding and workload pagination. Individual fields describe any filters they ignore."
 	facets: VulnerabilityFindingFacets!
 	"Server-aggregated counts across the full filtered selection, independent of finding pagination and ordering. Coverage includes all workloads in scope, regardless of finding filters."
 	summary: VulnerabilitySelectionSummary!
@@ -38198,6 +38268,30 @@ type VulnerabilityFindingFacets {
 	knownExploitedFindings: Int!
 	"Finding counts by package ecosystem across the full filtered selection, including any selected package type."
 	packageTypes: [StringFacetItem!]!
+	"Environment names and counts of unique workloads with at least one matching package finding. Ignores the environments filter and omits environments without matches."
+	affectedWorkloadEnvironments: [StringFacetItem!]!
+	"Counts of package findings with and without an assessment. Ignores the suppressed filter, including its default."
+	assessmentStatus: VulnerabilityAssessmentCounts!
+	"Package finding counts by severity. Ignores the severities filter."
+	severityOptions: VulnerabilitySeverityCounts!
+	"Counts of package findings with and without a known fixed version. Ignores the onlyWithFix filter."
+	fixAvailability: VulnerabilityFixAvailabilityCounts!
+}
+
+"Counts of matching package findings by assessment status, not counts of workloads."
+type VulnerabilityAssessmentCounts {
+	"Package findings that match suppressed: ONLY."
+	assessed: Int!
+	"Package findings that match suppressed: EXCLUDE."
+	unassessed: Int!
+}
+
+"Counts of matching package findings by availability of a known fixed version."
+type VulnerabilityFixAvailabilityCounts {
+	"Package findings that match onlyWithFix: true."
+	withFix: Int!
+	"Package findings without a known fixed version."
+	withoutFix: Int!
 }
 
 "Counts grouped by severity. The containing field specifies whether findings or unique vulnerabilities are counted."
@@ -46880,6 +46974,16 @@ func (ec *executionContext) childFields_VulnerabilityActivityLogEntryData(ctx co
 	return nil, fmt.Errorf("no field named %q was found under type VulnerabilityActivityLogEntryData", field.Name)
 }
 
+func (ec *executionContext) childFields_VulnerabilityAssessmentCounts(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "assessed":
+		return ec.fieldContext_VulnerabilityAssessmentCounts_assessed(ctx, field)
+	case "unassessed":
+		return ec.fieldContext_VulnerabilityAssessmentCounts_unassessed(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type VulnerabilityAssessmentCounts", field.Name)
+}
+
 func (ec *executionContext) childFields_VulnerabilityCoverage(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 	switch field.Name {
 	case "status":
@@ -47000,8 +47104,26 @@ func (ec *executionContext) childFields_VulnerabilityFindingFacets(ctx context.C
 		return ec.fieldContext_VulnerabilityFindingFacets_knownExploitedFindings(ctx, field)
 	case "packageTypes":
 		return ec.fieldContext_VulnerabilityFindingFacets_packageTypes(ctx, field)
+	case "affectedWorkloadEnvironments":
+		return ec.fieldContext_VulnerabilityFindingFacets_affectedWorkloadEnvironments(ctx, field)
+	case "assessmentStatus":
+		return ec.fieldContext_VulnerabilityFindingFacets_assessmentStatus(ctx, field)
+	case "severityOptions":
+		return ec.fieldContext_VulnerabilityFindingFacets_severityOptions(ctx, field)
+	case "fixAvailability":
+		return ec.fieldContext_VulnerabilityFindingFacets_fixAvailability(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type VulnerabilityFindingFacets", field.Name)
+}
+
+func (ec *executionContext) childFields_VulnerabilityFixAvailabilityCounts(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "withFix":
+		return ec.fieldContext_VulnerabilityFixAvailabilityCounts_withFix(ctx, field)
+	case "withoutFix":
+		return ec.fieldContext_VulnerabilityFixAvailabilityCounts_withoutFix(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type VulnerabilityFixAvailabilityCounts", field.Name)
 }
 
 func (ec *executionContext) childFields_VulnerabilityFixHistory(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {

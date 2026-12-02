@@ -73,7 +73,7 @@ func TestFakeManagerServesVulnerabilityQueries(t *testing.T) {
 		summary.Coverage.TotalWorkloads != 3 || summary.Coverage.Scanned != 2 || summary.Coverage.NoSbom != 1 {
 		t.Errorf("incorrect fake selection summary: %+v", summary)
 	}
-	if _, err := findings.Facets(ctx); err != nil {
+	if _, err := findings.Facets().CountsBySeverity(ctx); err != nil {
 		t.Fatalf("fake finding facets: %v", err)
 	}
 	vulnerabilities, err := findings.Vulnerabilities(ctx, &first, nil, nil, nil, nil)

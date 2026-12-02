@@ -78,7 +78,7 @@ type VulnerabilityFindingEdge = pagination.Edge[*VulnerabilityFinding]
 
 type VulnerabilityFindingConnection struct {
 	pagination.Connection[*VulnerabilityFinding]
-	loadFacets            func(context.Context) (*VulnerabilityFindingFacets, error)
+	facets                VulnerabilityFindingFacets
 	loadVulnerabilities   func(context.Context, *int, *pagination.Cursor, *int, *pagination.Cursor, *VulnerabilityOverviewOrder) (*VulnerabilityOverviewConnection, error)
 	loadSummary           func(context.Context) (*VulnerabilitySelectionSummary, error)
 	loadAffectedWorkloads func(context.Context, *int, *pagination.Cursor, *int, *pagination.Cursor) (*workload.WorkloadConnection, error)
@@ -102,8 +102,8 @@ type VulnerabilitySelectionSummary struct {
 	Coverage                         *workload.VulnerabilityCoverageCounts
 }
 
-func (c *VulnerabilityFindingConnection) Facets(ctx context.Context) (*VulnerabilityFindingFacets, error) {
-	return c.loadFacets(ctx)
+func (c *VulnerabilityFindingConnection) Facets() *VulnerabilityFindingFacets {
+	return &c.facets
 }
 
 func (c *VulnerabilityFindingConnection) Vulnerabilities(ctx context.Context, first *int, after *pagination.Cursor, last *int, before *pagination.Cursor, orderBy *VulnerabilityOverviewOrder) (*VulnerabilityOverviewConnection, error) {
@@ -178,13 +178,6 @@ type VulnerabilityWorkloadRef struct {
 type VulnerabilityImage struct {
 	Name   string
 	Digest string
-}
-
-type VulnerabilityFindingFacets struct {
-	CountsBySeverity       *VulnerabilitySeverityCounts
-	FixableFindings        int64
-	KnownExploitedFindings int64
-	PackageTypes           []model.StringFacetItem
 }
 
 type VulnerabilitySeverityCounts struct {

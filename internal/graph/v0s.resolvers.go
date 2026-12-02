@@ -55,7 +55,18 @@ func (r *queryResolver) VulnerabilityFindings(ctx context.Context, filter *v0s.V
 	if err != nil {
 		return nil, err
 	}
-	return v0s.FindingsForSelection(ctx, v0s.Scope{}, selected, metadata, findings, first, after, last, before, orderBy, needsVulnerabilityFindingPage(ctx))
+	connection, err := v0s.FindingsForSelection(ctx, v0s.Scope{}, selected, metadata, findings, first, after, last, before, orderBy, needsVulnerabilityFindingPage(ctx))
+	if err != nil {
+		return nil, err
+	}
+	if metadata != nil && len(metadata.Environments) > 0 {
+		withoutEnvironments := *metadata
+		withoutEnvironments.Environments = nil
+		connection.SetEnvironmentFacetSelection(func(ctx context.Context) ([]workload.Workload, error) {
+			return selectVulnerabilityWorkloads(ctx, &withoutEnvironments)
+		})
+	}
+	return connection, nil
 }
 
 func (r *queryResolver) Vulnerability(ctx context.Context, identifier string) (*v0s.Vulnerability, error) {
@@ -76,7 +87,18 @@ func (r *teamResolver) VulnerabilityFindings(ctx context.Context, obj *team.Team
 		metadata = &v0s.VulnerabilityWorkloadFilter{Environments: filter.Environments, Labels: filter.Labels}
 		findings = &filter.VulnerabilityFindingFilter
 	}
-	return v0s.FindingsForSelection(ctx, scope, selectTeamWorkloads(ctx, obj.Slug, workloadFilter), metadata, findings, first, after, last, before, orderBy, needsVulnerabilityFindingPage(ctx))
+	connection, err := v0s.FindingsForSelection(ctx, scope, selectTeamWorkloads(ctx, obj.Slug, workloadFilter), metadata, findings, first, after, last, before, orderBy, needsVulnerabilityFindingPage(ctx))
+	if err != nil {
+		return nil, err
+	}
+	if workloadFilter != nil && len(workloadFilter.Environments) > 0 {
+		withoutEnvironments := *workloadFilter
+		withoutEnvironments.Environments = nil
+		connection.SetEnvironmentFacetSelection(func(ctx context.Context) ([]workload.Workload, error) {
+			return selectTeamWorkloads(ctx, scope.Team, &withoutEnvironments), nil
+		})
+	}
+	return connection, nil
 }
 
 func (r *teamResolver) VulnerabilitySuppressions(ctx context.Context, obj *team.Team, filter *v0s.TeamVulnerabilitySuppressionsFilter, first *int, after *pagination.Cursor, last *int, before *pagination.Cursor) (*pagination.Connection[*v0s.VulnerabilitySuppression], error) {

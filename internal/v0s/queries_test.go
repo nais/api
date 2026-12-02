@@ -140,9 +140,9 @@ func TestWorkloadFacetsShareGroupedCounts(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	facets, err := page.Facets(ctx)
-	if err != nil || facets.FixableFindings != 3 {
-		t.Fatalf("app facets: %+v, %v", facets, err)
+	fixable, err := page.Facets().FixableFindings(ctx)
+	if err != nil || fixable != 3 {
+		t.Fatalf("app fixable findings: %d, %v", fixable, err)
 	}
 	calls := c.countCalls
 	scope.Workload = "job"
@@ -150,9 +150,9 @@ func TestWorkloadFacetsShareGroupedCounts(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	facets, err = page.Facets(ctx)
-	if err != nil || facets.FixableFindings != 1 {
-		t.Fatalf("job facets: %+v, %v", facets, err)
+	fixable, err = page.Facets().FixableFindings(ctx)
+	if err != nil || fixable != 1 {
+		t.Fatalf("job fixable findings: %d, %v", fixable, err)
 	}
 	if c.countCalls != calls {
 		t.Fatal("another workload's facets repeated the same grouped backend requests")
@@ -231,10 +231,7 @@ func TestFindingOrderingAndPackageFacets(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				facets, err := page.Facets(ctx)
-				if err != nil {
-					t.Fatal(err)
-				}
+				facets := page.Facets()
 				if diff := cmp.Diff([]model.StringFacetItem{{Value: "npm", Count: 7}}, facets.PackageTypes); diff != "" {
 					t.Fatalf("full-selection package facets (-want +got):\n%s", diff)
 				}
@@ -284,10 +281,7 @@ func TestFindingEmptyWorkloadSelection(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	facets, err := page.Facets(t.Context())
-	if err != nil {
-		t.Fatal(err)
-	}
+	facets := page.Facets()
 	if len(facets.PackageTypes) != 0 {
 		t.Errorf("empty selection has package facets: %v", facets.PackageTypes)
 	}

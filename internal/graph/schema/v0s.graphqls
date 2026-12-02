@@ -337,7 +337,7 @@ type VulnerabilityFindingConnection {
 	nodes: [VulnerabilityFinding!]!
 	"Pagination information and the full filtered total."
 	pageInfo: PageInfo!
-	"Counts over the full filtered selection, regardless of pagination."
+	"Counts across the full selection, independent of finding and workload pagination. Individual fields describe any filters they ignore."
 	facets: VulnerabilityFindingFacets!
 	"Server-aggregated counts across the full filtered selection, independent of finding pagination and ordering. Coverage includes all workloads in scope, regardless of finding filters."
 	summary: VulnerabilitySelectionSummary!
@@ -509,6 +509,30 @@ type VulnerabilityFindingFacets {
 	knownExploitedFindings: Int!
 	"Finding counts by package ecosystem across the full filtered selection, including any selected package type."
 	packageTypes: [StringFacetItem!]!
+	"Environment names and counts of unique workloads with at least one matching package finding. Ignores the environments filter and omits environments without matches."
+	affectedWorkloadEnvironments: [StringFacetItem!]!
+	"Counts of package findings with and without an assessment. Ignores the suppressed filter, including its default."
+	assessmentStatus: VulnerabilityAssessmentCounts!
+	"Package finding counts by severity. Ignores the severities filter."
+	severityOptions: VulnerabilitySeverityCounts!
+	"Counts of package findings with and without a known fixed version. Ignores the onlyWithFix filter."
+	fixAvailability: VulnerabilityFixAvailabilityCounts!
+}
+
+"Counts of matching package findings by assessment status, not counts of workloads."
+type VulnerabilityAssessmentCounts {
+	"Package findings that match suppressed: ONLY."
+	assessed: Int!
+	"Package findings that match suppressed: EXCLUDE."
+	unassessed: Int!
+}
+
+"Counts of matching package findings by availability of a known fixed version."
+type VulnerabilityFixAvailabilityCounts {
+	"Package findings that match onlyWithFix: true."
+	withFix: Int!
+	"Package findings without a known fixed version."
+	withoutFix: Int!
 }
 
 "Counts grouped by severity. The containing field specifies whether findings or unique vulnerabilities are counted."
