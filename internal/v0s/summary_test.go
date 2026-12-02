@@ -2,9 +2,12 @@ package v0s_test
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"testing"
 
 	"github.com/google/go-cmp/cmp"
+	"github.com/nais/api/internal/graph/apierror"
 	"github.com/nais/api/internal/slug"
 	"github.com/nais/api/internal/v0s"
 	"github.com/nais/api/internal/workload"
@@ -13,6 +16,89 @@ import (
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 )
+
+func TestBatchTeamSummariesReusesExactTeamSummary(t *testing.T) {
+	c := &client{}
+	ctx := c.context(t, "app", "stale")
+	c.workloads[0].Image.Status = protoapi.ImageStatus_IMAGE_STATUS_SCANNED
+	calls := 0
+	c.batchSummaries = func(req *protoapi.BatchGetTeamSummariesRequest) (*protoapi.BatchGetTeamSummariesResponse, error) {
+		calls++
+		if diff := cmp.Diff([]string{"empty", "team-one"}, req.GetTeams()); diff != "" {
+			t.Errorf("teams (-want +got):\n%s", diff)
+		}
+		refs := req.GetWorkloadSelector().GetWorkloads()
+		if len(refs) != 1 || refs[0].GetName() != "app" || req.GetFindingFilter().GetSuppressed() != protoapi.SuppressedFilter_SUPPRESSED_FILTER_EXCLUDE {
+			t.Errorf("incorrect batch selector or filter: %v", req)
+		}
+		return &protoapi.BatchGetTeamSummariesResponse{Summaries: []*protoapi.TeamSummary{
+			{Team: "empty", Summary: &protoapi.GetSummaryResponse{
+				SeverityCounts: &protoapi.VulnerabilitySeverityCounts{}, Coverage: &protoapi.WorkloadCoverage{},
+			}},
+			{Team: "team-one", Summary: &protoapi.GetSummaryResponse{
+				UniqueKevVulnerabilityCount: 1, SeverityCounts: &protoapi.VulnerabilitySeverityCounts{High: 1},
+				Coverage: &protoapi.WorkloadCoverage{TotalWorkloadCount: 1, ScannedCount: 1},
+			}},
+		}}, nil
+	}
+	items := []workload.Workload{
+		selectedWorkload{name: "app", kind: workload.TypeApplication},
+		selectedWorkload{name: "stale", kind: workload.TypeApplication, image: "repo/stale:2"},
+	}
+	got, err := v0s.BatchTeamSummaries(ctx, map[slug.Slug][]workload.Workload{"team-one": items, "empty": nil})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if calls != 1 || got["team-one"].Coverage.Pending != 1 || got["team-one"].Coverage.TotalWorkloads != 2 || got["team-one"].Coverage.Scanned != 1 || got["empty"].Coverage.TotalWorkloads != 0 {
+		t.Fatalf("incorrect batch coverage or calls: %+v, %d", got, calls)
+	}
+	page, err := v0s.FindingsForSelection(ctx, v0s.Scope{Team: "team-one"}, items, nil, nil, nil, nil, nil, nil, nil, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	child, err := page.Summary(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if diff := cmp.Diff(got["team-one"], child); diff != "" {
+		t.Errorf("sort and display summaries differ (-want +got):\n%s", diff)
+	}
+}
+
+func TestBatchTeamSummariesRejectsPartialResultsAndUnauthenticatedReads(t *testing.T) {
+	if _, err := v0s.BatchTeamSummaries(t.Context(), nil); !errors.Is(err, apierror.ErrForbidden) {
+		t.Fatalf("expected forbidden without an authenticated actor, got %v", err)
+	}
+	teams := make(map[slug.Slug][]workload.Workload)
+	for i := range 101 {
+		teams[slug.Slug(fmt.Sprintf("team-%03d", i))] = nil
+	}
+	c := &client{}
+	ctx := c.context(t)
+	calls := 0
+	c.batchSummaries = func(req *protoapi.BatchGetTeamSummariesRequest) (*protoapi.BatchGetTeamSummariesResponse, error) {
+		calls++
+		if calls == 2 {
+			if len(req.GetTeams()) != 1 {
+				t.Fatalf("second batch has %d teams", len(req.GetTeams()))
+			}
+			return &protoapi.BatchGetTeamSummariesResponse{}, nil
+		}
+		if len(req.GetTeams()) != 100 || req.GetWorkloadSelector() == nil || len(req.GetWorkloadSelector().GetWorkloads()) != 0 {
+			t.Fatalf("expected 100 teams with an explicit empty selector: %v", req)
+		}
+		resp := &protoapi.BatchGetTeamSummariesResponse{}
+		for _, name := range req.GetTeams() {
+			resp.Summaries = append(resp.Summaries, &protoapi.TeamSummary{
+				Team: name, Summary: &protoapi.GetSummaryResponse{SeverityCounts: &protoapi.VulnerabilitySeverityCounts{}, Coverage: &protoapi.WorkloadCoverage{}},
+			})
+		}
+		return resp, nil
+	}
+	if got, err := v0s.BatchTeamSummaries(ctx, teams); got != nil || err == nil || calls != 2 {
+		t.Fatalf("expected all-or-nothing batch result, got %v, %v (%d calls)", got, err, calls)
+	}
+}
 
 type selectedWorkload struct {
 	workload.Workload

@@ -166,6 +166,29 @@ func List(ctx context.Context, page *pagination.Pagination, orderBy *TeamOrder, 
 }
 
 func listAndSortByExternalSort(ctx context.Context, page *pagination.Pagination, orderBy *TeamOrder, filter *TeamFilter) (*TeamConnection, error) {
+	filteredTeams, err := listFiltered(ctx, orderBy, filter)
+	if err != nil {
+		return nil, err
+	}
+	if filter != nil && filter.VulnerabilityPriorityGroup != nil && orderBy == nil {
+		return pagination.NewConnection(pagination.Slice(filteredTeams, page), page, len(filteredTeams)), nil
+	}
+	if orderBy == nil {
+		orderBy = &TeamOrder{Field: "_SLUG", Direction: model.OrderDirectionAsc}
+	} else if orderBy.Field == TeamOrderFieldSlug {
+		sort := *orderBy
+		sort.Field = "_SLUG"
+		orderBy = &sort
+	}
+	SortFilter.Sort(ctx, filteredTeams, orderBy.Field, orderBy.Direction)
+	return pagination.NewConnection(pagination.Slice(filteredTeams, page), page, len(filteredTeams)), nil
+}
+
+func ListFiltered(ctx context.Context, filter *TeamFilter) ([]*Team, error) {
+	return listFiltered(ctx, nil, filter)
+}
+
+func listFiltered(ctx context.Context, orderBy *TeamOrder, filter *TeamFilter) ([]*Team, error) {
 	all, err := db(ctx).ListAllForExternalSort(ctx, orderBy.String())
 	if err != nil {
 		return nil, err
@@ -191,24 +214,8 @@ func listAndSortByExternalSort(ctx context.Context, page *pagination.Pagination,
 		if err != nil {
 			return nil, err
 		}
-		if orderBy == nil {
-			return pagination.NewConnection(pagination.Slice(filteredTeams, page), page, len(filteredTeams)), nil
-		}
-		order := *orderBy
-		orderBy = &order
 	}
-
-	if orderBy == nil {
-		orderBy = &TeamOrder{
-			Field:     "_SLUG",
-			Direction: model.OrderDirectionAsc,
-		}
-	} else if orderBy.Field == TeamOrderFieldSlug {
-		orderBy.Field = "_SLUG"
-	}
-
-	SortFilter.Sort(ctx, filteredTeams, orderBy.Field, orderBy.Direction)
-	return pagination.NewConnection(pagination.Slice(filteredTeams, page), page, len(filteredTeams)), nil
+	return filteredTeams, nil
 }
 
 func ListForUser(ctx context.Context, userID uuid.UUID, page *pagination.Pagination, orderBy *UserTeamOrder) (*TeamMemberConnection, error) {

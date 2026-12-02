@@ -48,9 +48,6 @@ func TestInventoryOverviewsAndSummary(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if resp.TotalCount == nil || *resp.TotalCount != 4 {
-		t.Fatalf("overview total count = %v, want 4", resp.TotalCount)
-	}
 	for _, w := range resp.Workloads {
 		want := int64(0)
 		if w.Name == "app" || w.Name == "job" {

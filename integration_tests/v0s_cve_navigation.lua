@@ -49,6 +49,40 @@ local fields = [[
 	}
 ]]
 
+Test.gql("Team security sorting shares v0s summary values and binds the cursor", function(t)
+	t.addHeader("x-user-email", member:email())
+	local filter = [[{teamScope: {teamSlugs: ["v0s-overview", "v0s-team"]}, hasWorkloads: true}]]
+	local function query(direction, cursor, selection)
+		t.query(string.format([[{
+			teams(first: 1 %s, orderBy: {field: UNIQUE_KEV, direction: %s}, filter: %s) {
+				nodes { slug vulnerabilityFindings { summary { knownExploitedVulnerabilityCount } } }
+				pageInfo { totalCount endCursor hasNextPage }
+			}
+		}]], cursor, direction, selection))
+	end
+	query("DESC", "", filter)
+	t.check { data = { teams = {
+		nodes = { { slug = "v0s-overview", vulnerabilityFindings = { summary = { knownExploitedVulnerabilityCount = 3 } } } },
+		pageInfo = { totalCount = 2, endCursor = Save("team_security_cursor"), hasNextPage = true },
+	} } }
+	local after = ', after: "' .. State.team_security_cursor .. '"'
+	query("DESC", after, filter)
+	t.check { data = { teams = {
+		nodes = { { slug = "v0s-team", vulnerabilityFindings = { summary = { knownExploitedVulnerabilityCount = 1 } } } },
+		pageInfo = { totalCount = 2, endCursor = NotNull(), hasNextPage = false },
+	} } }
+	for _, case in ipairs({
+		{ "ASC",  filter },
+		{ "DESC", [[{teamScope: {memberOfViewer: true}, hasWorkloads: true}]] },
+	}) do
+		query(case[1], after, case[2])
+		t.check { data = Null, errors = { {
+			message = "Cursor does not belong to this team ordering or selection; restart without a cursor",
+			path = { "teams" }, locations = NotNull(),
+		} } }
+	end
+end)
+
 local function selectionResult()
 	return {
 		nodes = { { vulnerabilityIdentifier = "CVE-shared" } },

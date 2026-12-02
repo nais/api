@@ -27,6 +27,11 @@ type client struct {
 	countCalls      int
 	vulnerabilities func(*protoapi.ListVulnerabilitiesRequest) (*protoapi.ListVulnerabilitiesResponse, error)
 	summary         func(*protoapi.GetSummaryRequest) (*protoapi.GetSummaryResponse, error)
+	batchSummaries  func(*protoapi.BatchGetTeamSummariesRequest) (*protoapi.BatchGetTeamSummariesResponse, error)
+}
+
+func (c *client) BatchGetTeamSummaries(_ context.Context, req *protoapi.BatchGetTeamSummariesRequest, _ ...grpc.CallOption) (*protoapi.BatchGetTeamSummariesResponse, error) {
+	return c.batchSummaries(req)
 }
 
 func (c *client) ListWorkloads(_ context.Context, req *protoapi.ListWorkloadsRequest, _ ...grpc.CallOption) (*protoapi.ListWorkloadsResponse, error) {

@@ -172,31 +172,12 @@ func findings(ctx context.Context, input Scope, selected []workload.Workload, wo
 	}
 	var current map[workloadKey]*protoapi.Workload
 	if selected != nil {
-		keys := make([]workloadKey, len(selected))
-		for i, w := range selected {
-			key := workloadKey{w.GetEnvironmentName(), w.GetTeamSlug().String(), w.GetName()}
-			if !s.matches(key) {
-				return nil, apierror.Errorf("Selected workload is outside the vulnerability scope")
-			}
-			keys[i] = key
-		}
-		current = make(map[workloadKey]*protoapi.Workload)
-		if len(keys) > 0 {
-			rows, err := l.selectedWorkloads.LoadAll(ctx, keys)
-			if err != nil {
-				return nil, err
-			}
-			for i, w := range selected {
-				if row := rows[i]; row != nil && w.GetImageString() != "" && row.GetImageReference() == w.GetImageString() {
-					current[keys[i]] = row
-				}
-			}
-		}
+		current, err = l.reconcileSelectedWorkloads(ctx, s, selected)
 	} else {
 		current, err = l.currentWorkloads(ctx, s)
-		if err != nil {
-			return nil, err
-		}
+	}
+	if err != nil {
+		return nil, err
 	}
 	request := &protoapi.ListFindingsRequest{Filter: f, OrderBy: order, WorkloadSelector: findingWorkloadSelector(current)}
 	data, err := proto.Marshal(request)
