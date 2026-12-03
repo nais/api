@@ -22,7 +22,6 @@ import (
 	netv1 "k8s.io/api/networking/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
-	"k8s.io/utils/ptr"
 )
 
 func TestLocalWebhookURLsRequireExplicitOptIn(t *testing.T) {
@@ -209,7 +208,7 @@ func TestWebhookDestinationPolicyUsesInternalIngresses(t *testing.T) {
 			},
 		}
 		if class != "" {
-			ingress.Spec.IngressClassName = ptr.To(class)
+			ingress.Spec.IngressClassName = new(class)
 		}
 		data, err := json.Marshal(ingress)
 		if err != nil {

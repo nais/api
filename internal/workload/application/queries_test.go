@@ -14,7 +14,6 @@ import (
 	logrustest "github.com/sirupsen/logrus/hooks/test"
 	netv1 "k8s.io/api/networking/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
-	"k8s.io/utils/ptr"
 )
 
 func TestGetIngressTypeByHostPreservesWorkloadScope(t *testing.T) {
@@ -34,7 +33,7 @@ func TestGetIngressTypeByHostPreservesWorkloadScope(t *testing.T) {
 				Name: tt.name, Namespace: tt.team, Labels: map[string]string{"app": tt.app},
 			},
 			Spec: netv1.IngressSpec{
-				IngressClassName: ptr.To(tt.class),
+				IngressClassName: new(tt.class),
 				Rules:            []netv1.IngressRule{{Host: tt.host}},
 			},
 		}
