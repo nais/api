@@ -11,6 +11,11 @@ Nais API serves vulnerability reads and assessments from v0s. The v13s client
 and its GraphQL operations have been removed. Historical v13s activity remains
 readable from the API database.
 
+The vulnerability models and activity log handlers, including historical v13s
+entries, live in `internal/v0s`. Their GraphQL contract is collected in
+`internal/graph/schema/v0s.graphqls`; historical event types and payloads remain
+unchanged.
+
 ### Removed v13s GraphQL contract
 
 The legacy fields below are removed, not redirected. Verify the deployed

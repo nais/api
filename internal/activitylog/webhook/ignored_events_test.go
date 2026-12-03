@@ -11,7 +11,7 @@ import (
 	"github.com/nais/api/internal/slug"
 	_ "github.com/nais/api/internal/tunnel"
 	_ "github.com/nais/api/internal/unleash"
-	_ "github.com/nais/api/internal/vulnerability"
+	_ "github.com/nais/api/internal/v0s"
 	_ "github.com/nais/api/internal/workload/application"
 	_ "github.com/nais/api/internal/workload/job"
 )
