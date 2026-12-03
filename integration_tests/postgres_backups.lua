@@ -1,7 +1,13 @@
 local member = User.new("backup-member", "backup-member@usersen.com")
 local outsider = User.new("backup-outsider", "backup-outsider@usersen.com")
+local adminOutsider = User.new("backup-admin-outsider", "backup-admin@usersen.com", "backup-admin-ext")
+adminOutsider:admin(true)
 local team = Team.new("pg-crud-team", "Postgres backups", "#backups")
 team:addMember(member)
+local teamSa = ServiceAccount.new("backup-export-sa", "pg-crud-team")
+teamSa:assignRole("Team member")
+local globalSa = ServiceAccount.new("global-backup-sa")
+globalSa:assignRole("Team member")
 Helper.readK8sResources("k8s_resources/postgres_crud")
 Helper.readK8sResources("k8s_resources/postgres_backups")
 
@@ -189,6 +195,97 @@ Test.gql("Restoring from a standalone backup is rejected when not completed, exp
 	t.check { data = Null, errors = { { locations = NotNull(), path = { "createPostgres" }, message = Contains("must not be smaller than the backup") } } }
 end)
 
+Test.gql("Non-members cannot generate signed download URLs for a completed backup", function(t)
+	t.addHeader("x-user-email", outsider:email())
+	t.query [[mutation { createPostgresBackupDownload(input: {
+		teamSlug: "pg-crud-team", environmentName: "dev", name: "retained-backup"
+	}) { expiresAt } }]]
+	t.check { data = Null, errors = { { locations = NotNull(), path = { "createPostgresBackupDownload" }, message = Contains("You are authenticated") } } }
+end)
+
+Test.gql("Global admins who are not team members cannot generate signed download URLs", function(t)
+	t.addHeader("x-user-email", adminOutsider:email())
+	t.query [[mutation { createPostgresBackupDownload(input: {
+		teamSlug: "pg-crud-team", environmentName: "dev", name: "retained-backup"
+	}) { expiresAt } }]]
+	t.check { data = Null, errors = { { locations = NotNull(), path = { "createPostgresBackupDownload" }, message = Contains("You are authenticated") } } }
+end)
+
+Test.gql("Global service accounts cannot generate signed download URLs", function(t)
+	t.addHeader("Authorization", "Bearer " .. globalSa:token())
+	t.query [[mutation { createPostgresBackupDownload(input: {
+		teamSlug: "pg-crud-team", environmentName: "dev", name: "retained-backup"
+	}) { expiresAt } }]]
+	t.check { data = Null, errors = { { locations = NotNull(), path = { "createPostgresBackupDownload" }, message = Contains("You are authenticated") } } }
+end)
+
+Test.gql("Team-scoped service accounts can generate signed download URLs", function(t)
+	t.addHeader("Authorization", "Bearer " .. teamSa:token())
+	t.query [[mutation { createPostgresBackupDownload(input: {
+		teamSlug: "pg-crud-team", environmentName: "dev", name: "retained-backup"
+	}) { backup { name } files { key } } }]]
+	t.check { data = { createPostgresBackupDownload = {
+		backup = { name = "retained-backup" },
+		files = {
+			{ key = "server/base/20261125T100000/backup.info" },
+			{ key = "server/base/20261125T100000/data.tar.gz" },
+			{ key = "server/wals/0000000100000000/000000010000000000000001.gz" },
+			{ key = "nais-backup.json" },
+		},
+	} } }
+end)
+
+Test.gql("Signed download URLs require a completed, non-expired backup and return verified archive files", function(t)
+	t.addHeader("x-user-email", member:email())
+	t.query [[mutation { createPostgresBackupDownload(input: {
+		teamSlug: "pg-crud-team", environmentName: "dev", name: "fresh-backup"
+	}) { expiresAt } }]]
+	t.check { data = Null, errors = { { locations = NotNull(), path = { "createPostgresBackupDownload" }, message = Contains("not completed") } } }
+
+	t.query [[mutation { createPostgresBackupDownload(input: {
+		teamSlug: "pg-crud-team", environmentName: "dev", name: "expired-backup"
+	}) { expiresAt } }]]
+	t.check { data = Null, errors = { { locations = NotNull(), path = { "createPostgresBackupDownload" }, message = Contains("has expired") } } }
+
+	t.query [[mutation { createPostgresBackupDownload(input: {
+		teamSlug: "pg-crud-team", environmentName: "dev", name: "retained-backup"
+	}) {
+		backup { name phase }
+		expiresAt
+		files { key url sizeBytes sha256 }
+	} }]]
+	t.check { data = { createPostgresBackupDownload = {
+		backup = { name = "retained-backup", phase = "COMPLETED" },
+		expiresAt = NotNull(),
+		files = {
+			{
+				key = "server/base/20261125T100000/backup.info",
+				url = Contains("https://storage.googleapis.com/private-bucket/retained-backup/server/base/20261125T100000/backup.info?"),
+				sizeBytes = 1024,
+				sha256 = string.rep("a", 64),
+			},
+			{
+				key = "server/base/20261125T100000/data.tar.gz",
+				url = Contains("https://storage.googleapis.com/private-bucket/retained-backup/server/base/20261125T100000/data.tar.gz?"),
+				sizeBytes = 5368700000,
+				sha256 = string.rep("b", 64),
+			},
+			{
+				key = "server/wals/0000000100000000/000000010000000000000001.gz",
+				url = Contains("https://storage.googleapis.com/private-bucket/retained-backup/server/wals/0000000100000000/000000010000000000000001.gz?"),
+				sizeBytes = 8096,
+				sha256 = string.rep("c", 64),
+			},
+			{
+				key = "nais-backup.json",
+				url = Contains("https://storage.googleapis.com/private-bucket/retained-backup/nais-backup.json?"),
+				sizeBytes = NotNull(),
+				sha256 = NotNull(),
+			},
+		},
+	} } }
+end)
+
 Test.gql("Backup deletion does not require the source database", function(t)
 	t.addHeader("x-user-email", member:email())
 	t.query [[mutation { deletePostgresBackup(input: {
@@ -200,7 +297,7 @@ end)
 Test.gql("Standalone backup requests are audited", function(t)
 	t.addHeader("x-user-email", member:email())
 	t.query [[{ team(slug: "pg-crud-team") { activityLog(filter: {
-		activityTypes: [POSTGRES_BACKUP_CREATED, POSTGRES_BACKUP_DELETION_REQUESTED]
+		activityTypes: [POSTGRES_BACKUP_CREATED, POSTGRES_BACKUP_DOWNLOAD_CREATED, POSTGRES_BACKUP_DELETION_REQUESTED]
 	}) { pageInfo { totalCount } } } }]]
-	t.check { data = { team = { activityLog = { pageInfo = { totalCount = 2 } } } } }
+	t.check { data = { team = { activityLog = { pageInfo = { totalCount = 4 } } } } }
 end)

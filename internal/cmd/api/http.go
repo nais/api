@@ -350,6 +350,22 @@ func ConfigureGraph(
 
 	dynamicClients := watcherMgr.GetDynamicClients()
 
+	var backupArchiveStore postgres.BackupArchiveStore
+	if err := logStep("postgres.BackupArchiveStore", func() error {
+		if fakes.WithFakeKubernetes {
+			backupArchiveStore = postgres.NewFakeBackupArchiveStore()
+			return nil
+		}
+		var err error
+		backupArchiveStore, err = postgres.NewGCSBackupArchiveStore(ctx)
+		if err != nil {
+			return fmt.Errorf("create Postgres backup archive store: %w", err)
+		}
+		return nil
+	}); err != nil {
+		return nil, err
+	}
+
 	var costOpts []cost.Option
 	if fakes.WithFakeCostClient {
 		costOpts = append(costOpts, cost.WithClient(cost.NewFakeClient()))
@@ -390,7 +406,7 @@ func ConfigureGraph(
 		ctx = alerts.NewLoaderContext(ctx, prometheusClient, log)
 		ctx = metrics.NewLoaderContext(ctx, prometheusClient, log)
 		ctx = sqlinstance.NewLoaderContext(ctx, sqlAdminService, watchers.SqlDatabaseWatcher, watchers.SqlInstanceWatcher, auditLogProjectID, auditLogLocation)
-		ctx = postgres.NewLoaderContext(ctx, watchers.PostgresWatcher, watchers.PostgresBackupWatcher, auditLogProjectID, auditLogLocation, tenantName, dynamicClients)
+		ctx = postgres.NewLoaderContext(ctx, watchers.PostgresWatcher, watchers.PostgresBackupWatcher, auditLogProjectID, auditLogLocation, tenantName, dynamicClients, postgres.WithBackupArchiveStore(backupArchiveStore))
 		ctx = aivencredentials.NewClientContext(ctx, dynamicClients, log)
 		ctx = database.NewLoaderContext(ctx, pool)
 		ctx = issue.NewContext(ctx, pool)

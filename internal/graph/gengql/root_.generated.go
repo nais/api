@@ -723,6 +723,12 @@ type ComplexityRoot struct {
 		Name      func(childComplexity int) int
 	}
 
+	CreatePostgresBackupDownloadPayload struct {
+		Backup    func(childComplexity int) int
+		ExpiresAt func(childComplexity int) int
+		Files     func(childComplexity int) int
+	}
+
 	CreatePostgresBackupPayload struct {
 		Backup func(childComplexity int) int
 	}
@@ -1579,6 +1585,7 @@ type ComplexityRoot struct {
 		CreatePostgres                   func(childComplexity int, input postgres.CreatePostgresInput) int
 		CreatePostgresAccess             func(childComplexity int, input postgres.CreatePostgresAccessInput) int
 		CreatePostgresBackup             func(childComplexity int, input postgres.CreatePostgresBackupInput) int
+		CreatePostgresBackupDownload     func(childComplexity int, input postgres.CreatePostgresBackupDownloadInput) int
 		CreateSecret                     func(childComplexity int, input secret.CreateSecretInput) int
 		CreateServiceAccount             func(childComplexity int, input serviceaccount.CreateServiceAccountInput) int
 		CreateServiceAccountToken        func(childComplexity int, input serviceaccount.CreateServiceAccountTokenInput) int
@@ -1933,6 +1940,13 @@ type ComplexityRoot struct {
 		Edges    func(childComplexity int) int
 		Nodes    func(childComplexity int) int
 		PageInfo func(childComplexity int) int
+	}
+
+	PostgresBackupDownloadFile struct {
+		Key       func(childComplexity int) int
+		SHA256    func(childComplexity int) int
+		SizeBytes func(childComplexity int) int
+		URL       func(childComplexity int) int
 	}
 
 	PostgresBackupEdge struct {
@@ -6697,6 +6711,27 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 
 		return e.ComplexityRoot.CreatePostgresAccessPayload.Name(childComplexity), true
 
+	case "CreatePostgresBackupDownloadPayload.backup":
+		if e.ComplexityRoot.CreatePostgresBackupDownloadPayload.Backup == nil {
+			break
+		}
+
+		return e.ComplexityRoot.CreatePostgresBackupDownloadPayload.Backup(childComplexity), true
+
+	case "CreatePostgresBackupDownloadPayload.expiresAt":
+		if e.ComplexityRoot.CreatePostgresBackupDownloadPayload.ExpiresAt == nil {
+			break
+		}
+
+		return e.ComplexityRoot.CreatePostgresBackupDownloadPayload.ExpiresAt(childComplexity), true
+
+	case "CreatePostgresBackupDownloadPayload.files":
+		if e.ComplexityRoot.CreatePostgresBackupDownloadPayload.Files == nil {
+			break
+		}
+
+		return e.ComplexityRoot.CreatePostgresBackupDownloadPayload.Files(childComplexity), true
+
 	case "CreatePostgresBackupPayload.backup":
 		if e.ComplexityRoot.CreatePostgresBackupPayload.Backup == nil {
 			break
@@ -10226,6 +10261,18 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 
 		return e.ComplexityRoot.Mutation.CreatePostgresBackup(childComplexity, args["input"].(postgres.CreatePostgresBackupInput)), true
 
+	case "Mutation.createPostgresBackupDownload":
+		if e.ComplexityRoot.Mutation.CreatePostgresBackupDownload == nil {
+			break
+		}
+
+		args, err := ec.field_Mutation_createPostgresBackupDownload_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Mutation.CreatePostgresBackupDownload(childComplexity, args["input"].(postgres.CreatePostgresBackupDownloadInput)), true
+
 	case "Mutation.createSecret":
 		if e.ComplexityRoot.Mutation.CreateSecret == nil {
 			break
@@ -12314,6 +12361,34 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.PostgresBackupConnection.PageInfo(childComplexity), true
+
+	case "PostgresBackupDownloadFile.key":
+		if e.ComplexityRoot.PostgresBackupDownloadFile.Key == nil {
+			break
+		}
+
+		return e.ComplexityRoot.PostgresBackupDownloadFile.Key(childComplexity), true
+
+	case "PostgresBackupDownloadFile.sha256":
+		if e.ComplexityRoot.PostgresBackupDownloadFile.SHA256 == nil {
+			break
+		}
+
+		return e.ComplexityRoot.PostgresBackupDownloadFile.SHA256(childComplexity), true
+
+	case "PostgresBackupDownloadFile.sizeBytes":
+		if e.ComplexityRoot.PostgresBackupDownloadFile.SizeBytes == nil {
+			break
+		}
+
+		return e.ComplexityRoot.PostgresBackupDownloadFile.SizeBytes(childComplexity), true
+
+	case "PostgresBackupDownloadFile.url":
+		if e.ComplexityRoot.PostgresBackupDownloadFile.URL == nil {
+			break
+		}
+
+		return e.ComplexityRoot.PostgresBackupDownloadFile.URL(childComplexity), true
 
 	case "PostgresBackupEdge.cursor":
 		if e.ComplexityRoot.PostgresBackupEdge.Cursor == nil {
@@ -23114,6 +23189,7 @@ func (e *executableSchema) Exec(ctx context.Context) graphql.ResponseHandler {
 		ec.unmarshalInputCreateOpenSearchCredentialsInput,
 		ec.unmarshalInputCreateOpenSearchInput,
 		ec.unmarshalInputCreatePostgresAccessInput,
+		ec.unmarshalInputCreatePostgresBackupDownloadInput,
 		ec.unmarshalInputCreatePostgresBackupInput,
 		ec.unmarshalInputCreatePostgresInput,
 		ec.unmarshalInputCreateSecretInput,
@@ -30820,6 +30896,10 @@ type PostgresBackupEdge {
 extend type Mutation {
 	"Request a standalone backup of a Postgres database in a team environment."
 	createPostgresBackup(input: CreatePostgresBackupInput!): CreatePostgresBackupPayload!
+	"Generate temporary signed download URLs for the files in a completed standalone Postgres backup."
+	createPostgresBackupDownload(
+		input: CreatePostgresBackupDownloadInput!
+	): CreatePostgresBackupDownloadPayload!
 	"Request deletion of a standalone backup. Cleanup is asynchronous."
 	deletePostgresBackup(input: DeletePostgresBackupInput!): DeletePostgresBackupPayload!
 }
@@ -30844,6 +30924,38 @@ type CreatePostgresBackupPayload {
 	backup: PostgresBackup!
 }
 
+"Identifies the standalone Postgres backup to generate temporary download URLs for."
+input CreatePostgresBackupDownloadInput {
+	"Name of the backup."
+	name: String!
+	"Team that owns the backup."
+	teamSlug: Slug!
+	"Environment containing the backup."
+	environmentName: String!
+}
+
+"Temporary signed download URLs and integrity metadata for a standalone Postgres backup."
+type CreatePostgresBackupDownloadPayload {
+	"The backup the download URLs belong to."
+	backup: PostgresBackup!
+	"When the generated download URLs expire."
+	expiresAt: Time!
+	"Files that make up the backup archive, including base backup files, required WAL files, and nais-backup.json."
+	files: [PostgresBackupDownloadFile!]!
+}
+
+"A temporary signed download URL and integrity metadata for one file in a standalone Postgres backup."
+type PostgresBackupDownloadFile {
+	"Relative path of the file within the backup archive."
+	key: String!
+	"Temporary HTTPS GET URL for downloading the file directly from object storage."
+	url: String!
+	"Verified file size in bytes."
+	sizeBytes: Int!
+	"Hex-encoded SHA-256 checksum of the file."
+	sha256: String!
+}
+
 "Identifies the standalone Postgres backup to delete."
 input DeletePostgresBackupInput {
 	"Name of the backup."
@@ -30865,6 +30977,8 @@ extend enum ActivityLogActivityType {
 	POSTGRES_BACKUP_CREATED
 	"Deletion of a standalone Postgres backup was requested."
 	POSTGRES_BACKUP_DELETION_REQUESTED
+	"Temporary download URLs were generated for a standalone Postgres backup."
+	POSTGRES_BACKUP_DOWNLOAD_CREATED
 }
 
 extend enum ActivityLogEntryResourceType {
@@ -39815,6 +39929,18 @@ func (ec *executionContext) childFields_CreatePostgresAccessPayload(ctx context.
 	return nil, fmt.Errorf("no field named %q was found under type CreatePostgresAccessPayload", field.Name)
 }
 
+func (ec *executionContext) childFields_CreatePostgresBackupDownloadPayload(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "backup":
+		return ec.fieldContext_CreatePostgresBackupDownloadPayload_backup(ctx, field)
+	case "expiresAt":
+		return ec.fieldContext_CreatePostgresBackupDownloadPayload_expiresAt(ctx, field)
+	case "files":
+		return ec.fieldContext_CreatePostgresBackupDownloadPayload_files(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type CreatePostgresBackupDownloadPayload", field.Name)
+}
+
 func (ec *executionContext) childFields_CreatePostgresBackupPayload(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 	switch field.Name {
 	case "backup":
@@ -41491,6 +41617,20 @@ func (ec *executionContext) childFields_PostgresBackupConnection(ctx context.Con
 		return ec.fieldContext_PostgresBackupConnection_edges(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type PostgresBackupConnection", field.Name)
+}
+
+func (ec *executionContext) childFields_PostgresBackupDownloadFile(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "key":
+		return ec.fieldContext_PostgresBackupDownloadFile_key(ctx, field)
+	case "url":
+		return ec.fieldContext_PostgresBackupDownloadFile_url(ctx, field)
+	case "sizeBytes":
+		return ec.fieldContext_PostgresBackupDownloadFile_sizeBytes(ctx, field)
+	case "sha256":
+		return ec.fieldContext_PostgresBackupDownloadFile_sha256(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type PostgresBackupDownloadFile", field.Name)
 }
 
 func (ec *executionContext) childFields_PostgresBackupEdge(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
