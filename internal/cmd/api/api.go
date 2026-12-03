@@ -211,7 +211,7 @@ func run(ctx context.Context, cfg *Config, log logrus.FieldLogger) error {
 	}
 
 	var mgmtK8sClient k8s.Interface
-	v0sMgr, err := newV0sManager(cfg, watchers)
+	v0sMgr, err := newV0sManager(cfg, watchers, log)
 	if err != nil {
 		return err
 	}

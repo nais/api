@@ -89,8 +89,12 @@ activity remains readable without a v13s server.
 Set `V0S_ENDPOINT` to the plaintext gRPC endpoint allowed by v0s's NetworkPolicy.
 The Helm chart sets it from `v0s.endpoint`, defaulting to `v0s:50051`, and allows
 egress to pods labelled `app: v0s` in the same namespace on TCP port 50051.
-Non-fake deployments require `V0S_ENDPOINT`. Vulnerability fields return errors
-when v0s is unavailable rather than reporting zero findings.
+`V0S_ENDPOINT` is optional at startup. Outside fake mode, an unset endpoint
+logs a warning and skips `MISSING_SBOM` checks. The gRPC connection is lazy, so
+an unreachable v0s server does not block startup either. Operations that need
+v0s return errors rather than reporting zero findings; unrelated API operations
+and issue checks remain available. Fake mode uses the in-process backend when
+the endpoint is unset.
 Environment names are the same user-facing names used by `Workloads.ListImages`.
 
 Assessment writes require a configured v0s backend and team authorization, not

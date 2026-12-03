@@ -75,10 +75,6 @@ func New(config Config, pool *pgxpool.Pool, watchers *watchers.Watchers, log log
 	}
 	envs := Map(config.Clusters, func(c string) string { return environmentmapper.EnvironmentName(c) })
 
-	if config.V0sClient == nil {
-		return nil, fmt.Errorf("v0s MISSING_SBOM checks require V0S_ENDPOINT")
-	}
-
 	workloads := Workload{AppWatcher: *watchers.AppWatcher, IngressWatcher: *watchers.IngressWatcher, JobWatcher: *watchers.JobWatcher, PodWatcher: *watchers.PodWatcher, RunWatcher: *watchers.RunWatcher, DeploymentWatcher: watchers.DeploymentWatcher, log: log.WithField("check", "Workload")}
 	checker.sbom = sbomCheck{workloads: workloads, v0s: config.V0sClient}
 	checker.checks = []check{
@@ -128,13 +124,15 @@ func (c *Checker) runChecks(ctx context.Context) {
 		issues = append(issues, checkIssues...)
 
 	}
-	sbomTime := time.Now()
-	sbomIssues, err := c.sbom.issues(ctx)
-	if err != nil {
-		c.log.WithError(err).Error("collect MISSING_SBOM issues")
+	if c.sbom.v0s != nil {
+		sbomTime := time.Now()
+		sbomIssues, err := c.sbom.issues(ctx)
+		if err != nil {
+			c.log.WithError(err).Error("collect MISSING_SBOM issues")
+		}
+		issues = append(issues, sbomIssues...)
+		c.durationGauge.Record(ctx, time.Since(sbomTime).Seconds(), metric.WithAttributes(attribute.String("operation", "MISSING_SBOM")))
 	}
-	issues = append(issues, sbomIssues...)
-	c.durationGauge.Record(ctx, time.Since(sbomTime).Seconds(), metric.WithAttributes(attribute.String("operation", "MISSING_SBOM")))
 	c.durationGauge.Record(ctx, time.Since(totalTime).Seconds(), metric.WithAttributes(attribute.String("operation", "all_checks")))
 
 	batchIssues := make([]checkersql.BatchInsertIssuesParams, 0)
@@ -159,7 +157,7 @@ func (c *Checker) runChecks(ctx context.Context) {
 
 	dbTime := time.Now()
 
-	err = c.db.DeleteIssues(ctx)
+	err := c.db.DeleteIssues(ctx)
 	if err != nil {
 		c.log.WithError(err).Error("delete existing issues")
 	}

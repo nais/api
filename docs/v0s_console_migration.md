@@ -55,7 +55,8 @@ before the first checker snapshot removes them from storage.
 Their GraphQL types and fields, including `VulnerableImageIssue.riskScore`,
 remain unchanged for compatibility. No v0s risk score is fabricated.
 `MISSING_SBOM` uses v0s directly from deployment, without a source-selection
-flag or fallback to v13s. `V0S_ENDPOINT` must be configured.
+flag or fallback to v13s. Outside fake mode, `MISSING_SBOM` checks are skipped
+when `V0S_ENDPOINT` is unset.
 
 For local development, `WITH_FAKE_KUBERNETES=true` with no `V0S_ENDPOINT`
 uses an in-process fake v0s client populated from the local application/job
@@ -64,7 +65,8 @@ assessments without a running v0s service. An explicit endpoint always takes
 precedence. Workloads named `no-errors` or `priority-none` have no findings;
 names containing `no-sbom` have missing SBOM coverage. Fake assessments are
 lost on restart.
-Non-fake deployments still require `V0S_ENDPOINT`.
+Non-fake deployments can start without `V0S_ENDPOINT`; v0s operations then
+return configuration errors.
 
 Live-selection pagination is automatic for real v0s endpoints. The local fake
 retains strict selection binding because it uses positional cursors, not
@@ -182,7 +184,7 @@ that is not a top-level field filter.
 This replaces the previous shared top-level finding/suppression types and the
 separate `workloadFilter` argument. Move environments/labels (and global
 `teamScope`) into the field's single filter alongside finding criteria, and
-update typed variables. This is a v0s contract change; v13s fields are unchanged.
+update typed variables.
 Finding, assessment and coverage semantics are unchanged.
 
 ### Workload selection
@@ -274,7 +276,6 @@ Finding, vulnerability-group, affected-workload and suppression connections use
 As with existing API pagination, `last` requires `before`; `first` with `before`
 and `last` with `after` are rejected. When both sizes are supplied, `last` wins.
 Supplying both cursors is rejected. A `before` cursor without a size uses 20.
-Legacy v13s connections are unchanged.
 
 Omitting finding `orderBy` preserves environment, team, workload, identifier
 and package URL ascending. Set `orderBy: {field: SEVERITY, direction: DESC}`
@@ -1129,7 +1130,7 @@ removed or repurposed. Console must not rely on these retired Issues for KEV or
 Urgent indicators; a future indicator would need its own agreed consumer
 contract. KEV alone is not evidence of external exposure.
 
-The remaining SBOM producer always uses v0s and requires `V0S_ENDPOINT`.
+The remaining SBOM producer uses v0s and is skipped if no backend is configured.
 There is no source-selection flag and no fallback to v13s on an error.
 
 API snapshots its synchronized application/job inventory, selects

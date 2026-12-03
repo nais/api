@@ -32,6 +32,8 @@ import (
 	protoapi "github.com/nais/v0s/api/v0s/v1"
 	logrustest "github.com/sirupsen/logrus/hooks/test"
 	"google.golang.org/grpc"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/proto"
 )
 
@@ -336,6 +338,47 @@ spec:
 			t.Fatalf("GraphQL HTTP error: %s", recorder.Body.String())
 		}
 		return response
+	}
+}
+
+type unavailableVulnerabilityClient struct {
+	protoapi.VulnerabilityServiceClient
+}
+
+func (unavailableVulnerabilityClient) GetVulnerability(context.Context, *protoapi.GetVulnerabilityRequest, ...grpc.CallOption) (*protoapi.GetVulnerabilityResponse, error) {
+	return nil, status.Error(codes.Unavailable, "backend unavailable")
+}
+
+func TestUnavailableV0sDoesNotAffectWorkloadInventory(t *testing.T) {
+	client, query := newFindingSelectionQuery(t)
+	assertError := func(operation, message string) {
+		t.Helper()
+		result := query(operation, nil)
+		if len(result.Errors) != 1 {
+			t.Fatalf("want one GraphQL error (%q), got %s", message, result.Errors)
+		}
+		var got struct{ Message string }
+		if err := json.Unmarshal(result.Errors[0], &got); err != nil || got.Message != message {
+			t.Fatalf("want GraphQL error %q, got %s", message, result.Errors[0])
+		}
+	}
+
+	client.manager.Vulnerabilities = nil
+	assertError(`{ vulnerabilityFindings(filter: {teamScope: {teamSlugs: ["team"]}}) { summary { findingCount } } }`, "Vulnerability data is not configured.")
+	assertError(`{ team(slug: "team") { workloads { facets { vulnerabilityCoverage { scanned } } } } }`, "Vulnerability data is not configured.")
+	assertError(`mutation {
+		deleteVulnerabilitySuppressions(input: {team: "team", keys: [{
+			environment: "dev", workload: "app", imageName: "repo/app",
+			packageKey: "pkg:npm/example", vulnerabilityIdentifier: "CVE-A"
+		}]}) { deleted { workloadName } }
+	}`, "Assessment writes are not configured.")
+	client.manager.Vulnerabilities = unavailableVulnerabilityClient{}
+	assertError(`{ vulnerability(identifier: "CVE-A") { identifier } }`, "Vulnerability data is temporarily unavailable. Please try again later.")
+
+	client.manager.Vulnerabilities = nil
+	result := query(`{ team(slug: "team") { workloads { nodes { name } } } }`, nil)
+	if nodes := result.Data.Team.Workloads.Nodes; len(result.Errors) != 0 || len(nodes) != 1 || nodes[0].Name != "app" {
+		t.Fatalf("expected workload inventory without v0s, got nodes %v and errors %s", nodes, result.Errors)
 	}
 }
 
