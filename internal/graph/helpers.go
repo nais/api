@@ -2,7 +2,6 @@ package graph
 
 import (
 	"context"
-	"maps"
 	"strings"
 
 	"github.com/99designs/gqlgen/graphql"
@@ -45,21 +44,4 @@ func needsVulnerabilityFindingPage(ctx context.Context) bool {
 		}
 	}
 	return false
-}
-
-func onlyAsksForPageInfoTotalCount(ctx context.Context) bool {
-	preloads := make(map[string]struct{})
-	for _, preload := range getPreloads(ctx) {
-		switch preload {
-		case "__typename", "pageInfo.__typename":
-			continue
-		default:
-			preloads[preload] = struct{}{}
-		}
-	}
-
-	return len(preloads) == 2 && maps.Equal(preloads, map[string]struct{}{
-		"pageInfo":            {},
-		"pageInfo.totalCount": {},
-	})
 }
