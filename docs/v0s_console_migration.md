@@ -195,9 +195,9 @@ an explicit empty string requires an empty value. Environment values are ORed.
 Selection applies to finding rows, facets, summaries and nested vulnerability
 groups before pagination. The team finding filter exposes only environments
 and labels as workload criteria; the unique-count sorting path additionally accepts
-`vulnerabilityCoverageStatuses` from `TeamWorkloadsFilter`. Other workload predicates
-fail explicitly rather than silently invoking legacy SBOM semantics.
-Legacy workload filtering remains unchanged.
+`vulnerabilityCoverageStatuses` from `TeamWorkloadsFilter`. Other workload
+predicates are not supported with unique-count sorting. The legacy SBOM filter
+has been removed for all sort orders.
 Global `vulnerabilityFindings(filter:)` accepts the same environment/label
 selection and the existing `TeamScopeInput`. `{memberOfViewer: true}` selects
 the viewer's teams; explicit `teamSlugs` and membership-derived teams are a
