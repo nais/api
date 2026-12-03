@@ -228,6 +228,7 @@ func ConfigureGraph(
 	lokiClient loki.Client,
 	auditLogProjectID string,
 	auditLogLocation string,
+	googleServiceAccountEmail string,
 	webhookDispatcher *webhook.Dispatcher,
 	log logrus.FieldLogger,
 ) (func(http.Handler) http.Handler, error) {
@@ -356,8 +357,12 @@ func ConfigureGraph(
 			backupArchiveStore = postgres.NewFakeBackupArchiveStore()
 			return nil
 		}
+		if googleServiceAccountEmail == "" {
+			log.Warn("GOOGLE_SERVICE_ACCOUNT_EMAIL not set; Postgres backup download URLs disabled")
+			return nil
+		}
 		var err error
-		backupArchiveStore, err = postgres.NewGCSBackupArchiveStore(ctx)
+		backupArchiveStore, err = postgres.NewGCSBackupArchiveStore(ctx, googleServiceAccountEmail)
 		if err != nil {
 			return fmt.Errorf("create Postgres backup archive store: %w", err)
 		}

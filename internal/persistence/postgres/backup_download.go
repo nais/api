@@ -3,7 +3,6 @@ package postgres
 import (
 	"context"
 	"crypto/sha256"
-	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -13,19 +12,15 @@ import (
 	"net/url"
 	"path"
 	"strings"
-	"sync"
 	"time"
 
-	"cloud.google.com/go/compute/metadata"
 	"cloud.google.com/go/storage"
 	"github.com/nais/api/internal/auth/authz"
 	"github.com/nais/api/internal/graph/apierror"
 	"github.com/nais/api/internal/kubernetes"
 	"github.com/nais/api/internal/slug"
 	naisv1 "github.com/nais/pgrator/pkg/api/v1"
-	"golang.org/x/oauth2/google"
 	"golang.org/x/sync/errgroup"
-	"google.golang.org/api/iamcredentials/v1"
 	k8serrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 )
@@ -241,80 +236,23 @@ func normalizeSHA256Hex(raw string) (string, error) {
 }
 
 type gcsBackupArchiveStore struct {
-	storage *storage.Client
-	iam     *iamcredentials.Service
-
-	mu         sync.Mutex
-	accessID   string
-	privateKey []byte
+	storage             *storage.Client
+	serviceAccountEmail string
 }
 
-func NewGCSBackupArchiveStore(ctx context.Context) (BackupArchiveStore, error) {
+func NewGCSBackupArchiveStore(ctx context.Context, serviceAccountEmail string) (BackupArchiveStore, error) {
+	email := strings.TrimSpace(serviceAccountEmail)
+	if email == "" {
+		return nil, fmt.Errorf("google service account email is required for backup downloads")
+	}
 	storageClient, err := storage.NewClient(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("creating GCS client for backup downloads: %w", err)
 	}
-	iamService, err := iamcredentials.NewService(ctx)
-	if err != nil {
-		_ = storageClient.Close()
-		return nil, fmt.Errorf("creating IAM credentials client for backup downloads: %w", err)
-	}
-	store := &gcsBackupArchiveStore{
-		storage: storageClient,
-		iam:     iamService,
-	}
-	if creds, err := google.FindDefaultCredentials(ctx, storage.ScopeReadOnly); err == nil && len(creds.JSON) > 0 {
-		store.accessID, store.privateKey = parseCredentialsIdentity(creds.JSON)
-	}
-	return store, nil
-}
-
-func parseCredentialsIdentity(raw []byte) (string, []byte) {
-	var parsed struct {
-		ClientEmail        string `json:"client_email"`
-		PrivateKey         string `json:"private_key"`
-		SAImpersonationURL string `json:"service_account_impersonation_url"`
-		CredType           string `json:"type"`
-	}
-	if err := json.Unmarshal(raw, &parsed); err != nil {
-		return "", nil
-	}
-	switch parsed.CredType {
-	case "service_account":
-		var pk []byte
-		if parsed.PrivateKey != "" {
-			pk = []byte(parsed.PrivateKey)
-		}
-		return parsed.ClientEmail, pk
-	case "impersonated_service_account", "external_account":
-		start, end := strings.LastIndex(parsed.SAImpersonationURL, "/"), strings.LastIndex(parsed.SAImpersonationURL, ":")
-		if end > start && start >= 0 {
-			return parsed.SAImpersonationURL[start+1 : end], nil
-		}
-	}
-	return "", nil
-}
-
-func (s *gcsBackupArchiveStore) resolveSigningIdentity(ctx context.Context) (string, []byte, error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-
-	if s.accessID != "" {
-		return s.accessID, s.privateKey, nil
-	}
-	if !metadata.OnGCE() {
-		return "", nil, fmt.Errorf("unable to resolve signing service account identity outside GCE")
-	}
-	email, err := metadata.EmailWithContext(ctx, "default")
-	if err != nil {
-		return "", nil, fmt.Errorf("resolving default GCE service account email: %w", err)
-	}
-	email = strings.TrimSpace(email)
-	if email == "" {
-		return "", nil, fmt.Errorf("GCE metadata returned an empty service account email")
-	}
-	s.accessID = email
-	return s.accessID, s.privateKey, nil
+	return &gcsBackupArchiveStore{
+		storage:             storageClient,
+		serviceAccountEmail: email,
+	}, nil
 }
 
 func (s *gcsBackupArchiveStore) CreateDownloadFiles(ctx context.Context, bucket, prefix string, ttl time.Duration) (time.Time, []*PostgresBackupDownloadFile, error) {
@@ -341,34 +279,14 @@ func (s *gcsBackupArchiveStore) CreateDownloadFiles(ctx context.Context, bucket,
 		return time.Time{}, nil, fmt.Errorf("backup manifest exceeds maximum size (%d bytes)", maxBackupManifestBytes)
 	}
 
-	accessID, privateKey, err := s.resolveSigningIdentity(ctx)
-	if err != nil {
-		return time.Time{}, nil, err
-	}
-
 	expiresAt := time.Now().UTC().Add(ttl).Truncate(time.Second)
-	files, err := buildBackupDownloadFiles(ctx, bucket, cleanPrefix, manifestBytes, expiresAt, func(signCtx context.Context, bkt, objectKey string, exp time.Time) (string, error) {
-		opts := &storage.SignedURLOptions{
+	files, err := buildBackupDownloadFiles(ctx, bucket, cleanPrefix, manifestBytes, expiresAt, func(_ context.Context, bkt, objectKey string, exp time.Time) (string, error) {
+		return s.storage.Bucket(bkt).SignedURL(objectKey, &storage.SignedURLOptions{
 			Scheme:         storage.SigningSchemeV4,
 			Method:         http.MethodGet,
-			GoogleAccessID: accessID,
+			GoogleAccessID: s.serviceAccountEmail,
 			Expires:        exp,
-		}
-		if len(privateKey) > 0 {
-			opts.PrivateKey = privateKey
-		} else {
-			opts.SignBytes = func(in []byte) ([]byte, error) {
-				resp, err := s.iam.Projects.ServiceAccounts.SignBlob(
-					"projects/-/serviceAccounts/"+accessID,
-					&iamcredentials.SignBlobRequest{Payload: base64.StdEncoding.EncodeToString(in)},
-				).Context(signCtx).Do()
-				if err != nil {
-					return nil, fmt.Errorf("signing backup download URL: %w", err)
-				}
-				return base64.StdEncoding.DecodeString(resp.SignedBlob)
-			}
-		}
-		return storage.SignedURL(bkt, objectKey, opts)
+		})
 	})
 	if err != nil {
 		return time.Time{}, nil, err

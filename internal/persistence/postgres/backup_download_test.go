@@ -175,34 +175,8 @@ func TestBuildBackupDownloadFilesRejectsInvalidInput(t *testing.T) {
 	}
 }
 
-func TestParseCredentialsIdentity(t *testing.T) {
-	for _, tc := range []struct {
-		name     string
-		json     string
-		wantID   string
-		wantPriv string
-	}{
-		{
-			name:     "service account key",
-			json:     `{"type":"service_account","client_email":"nais-api@mgmt.iam.gserviceaccount.com","private_key":"PEM"}`,
-			wantID:   "nais-api@mgmt.iam.gserviceaccount.com",
-			wantPriv: "PEM",
-		},
-		{
-			name:   "workload identity external account",
-			json:   `{"type":"external_account","service_account_impersonation_url":"https://iamcredentials.googleapis.com/v1/projects/-/serviceAccounts/nais-api@mgmt.iam.gserviceaccount.com:generateAccessToken"}`,
-			wantID: "nais-api@mgmt.iam.gserviceaccount.com",
-		},
-		{
-			name: "authorized user unsupported",
-			json: `{"type":"authorized_user"}`,
-		},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			gotID, gotPriv := parseCredentialsIdentity([]byte(tc.json))
-			if gotID != tc.wantID || string(gotPriv) != tc.wantPriv {
-				t.Errorf("parseCredentialsIdentity() = (%q, %q), want (%q, %q)", gotID, string(gotPriv), tc.wantID, tc.wantPriv)
-			}
-		})
+func TestNewGCSBackupArchiveStoreRequiresServiceAccountEmail(t *testing.T) {
+	if _, err := NewGCSBackupArchiveStore(t.Context(), "   "); err == nil {
+		t.Fatal("expected error when serviceAccountEmail is empty, got nil")
 	}
 }
