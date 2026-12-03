@@ -70,7 +70,7 @@ func newV0sManager(config *Config) *v0s.Manager {
 	slices.SortFunc(c.findings, func(a, b *protoapi.Finding) int {
 		return strings.Compare(v0sFindingKey(a), v0sFindingKey(b))
 	})
-	return &v0s.Manager{Vulnerabilities: c, Suppressions: c, SuppressionsEnabled: true}
+	return &v0s.Manager{Vulnerabilities: c, Suppressions: c}
 }
 
 func (c *v0sClient) addWorkloadOverviewFixtures() {

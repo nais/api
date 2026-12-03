@@ -28,7 +28,7 @@ func (fakeInventory) ListImages(context.Context, *inventoryapi.ListWorkloadImage
 
 func TestFakeManagerServesVulnerabilityQueries(t *testing.T) {
 	inventory := fakeInventory{}
-	manager := v0s.NewFakeManager(inventory, false)
+	manager := v0s.NewFakeManager(inventory)
 	t.Cleanup(func() {
 		if err := manager.Close(); err != nil {
 			t.Error(err)

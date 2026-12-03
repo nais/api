@@ -81,29 +81,30 @@ See the [Console migration contract](docs/v0s_console_migration.md) for existing
 support, backend prerequisites, counting semantics and the proposed rollout.
 Proposed additions in that document are not yet implemented.
 
-The new vulnerability fields read v0s through the public
-[v0s gRPC client module](https://github.com/nais/v0s/tree/main/api). Existing
-v13s queries and mutations keep their existing source and behavior.
+Vulnerability findings and assessments use the public
+[v0s gRPC client module](https://github.com/nais/v0s/tree/main/api). The legacy
+v13s queries and mutations have been removed. Historical image and tenant
+activity remains readable without a v13s server.
 
 Set `V0S_ENDPOINT` to the plaintext gRPC endpoint allowed by v0s's NetworkPolicy.
 The Helm chart sets it from `v0s.endpoint`, defaulting to `v0s:50051`, and allows
 egress to pods labelled `app: v0s` in the same namespace on TCP port 50051.
-Override `v0s.endpoint` with an empty string to disable the new reads for a tenant.
-This does not change the separate v13s endpoint or enable assessment writes.
-The connection is lazy: an unset endpoint or unavailable v0s does not block API
-startup, workload inventory, or legacy vulnerability fields. New fields return
-errors rather than silently falling back to v13s or reporting zero findings.
+`V0S_ENDPOINT` is optional at startup. Outside fake mode, an unset endpoint
+logs a warning and skips `MISSING_SBOM` checks. The gRPC connection is lazy, so
+an unreachable v0s server does not block startup either. Operations that need
+v0s return errors rather than reporting zero findings; unrelated API operations
+and issue checks remain available. Fake mode uses the in-process backend when
+the endpoint is unset.
 Environment names are the same user-facing names used by `Workloads.ListImages`.
 
-`V0S_SUPPRESSIONS_ENABLED` defaults to false. Enable it as part of the Console
-rollout after verifying the set and delete flows. The assessment batch commits in
+Assessment writes require a configured v0s backend and team authorization, not
+a separate flag. The assessment batch commits in
 v0s before API attempts to write activity-log entries. Logging is best effort:
 entries can be missing, and API reports logging errors in its own logs without
 failing the successful assessment mutation. The mutations authorize the whole
 team's batch and derive the actor from the authenticated user. Deletions do not
 require an active finding.
-Existing v13s mutations remain available for legacy clients. Importing old
-assessments, and stopping any external importer before it can overwrite v0s
+Importing old assessments, and stopping any external importer before it can overwrite v0s
 assessments, are separate rollout responsibilities; no assessment sync is
 established by configuring this API.
 
@@ -235,7 +236,6 @@ workloads before pagination, orders by name/environment/team/type ascending,
 and keeps coverage over the full metadata selection. It uses filtered workload
 aggregates, not enumeration of findings; cost is O(selected workloads).
 See the [CVE navigation and assessment examples](docs/v0s_console_migration.md#global-cve-list).
-Legacy vulnerability sorting still uses v13s.
 Each v0s field has a context-specific top-level filter input. Workload interface
 fields use the same argument types on applications and jobs, as required by
 GraphQL. Migrate typed query variables along with the consolidated filter;

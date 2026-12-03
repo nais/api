@@ -13,6 +13,7 @@ import (
 	"github.com/nais/api/internal/kubernetes"
 	"github.com/nais/api/internal/kubernetes/fake"
 	"github.com/nais/api/internal/kubernetes/watcher"
+	"github.com/nais/api/internal/kubernetes/watchers"
 	"github.com/nais/api/internal/workload/application"
 	"github.com/nais/api/internal/workload/job"
 	protoapi "github.com/nais/v0s/api/v0s/v1"
@@ -22,6 +23,23 @@ import (
 )
 
 type sbomClient func(context.Context, *protoapi.ListWorkloadsRequest) (*protoapi.ListWorkloadsResponse, error)
+
+func TestCheckerCanStartWithoutV0s(t *testing.T) {
+	log, _ := logrustest.NewNullLogger()
+	c, err := New(Config{}, nil, &watchers.Watchers{
+		AppWatcher:     new(watchers.AppWatcher),
+		IngressWatcher: new(watchers.IngressWatcher),
+		JobWatcher:     new(watchers.JobWatcher),
+		PodWatcher:     new(watchers.PodWatcher),
+		RunWatcher:     new(watchers.RunWatcher),
+	}, log)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(c.checks) == 0 {
+		t.Error("unrelated issue checks were not configured")
+	}
+}
 
 func (f sbomClient) ListWorkloads(ctx context.Context, req *protoapi.ListWorkloadsRequest, _ ...grpc.CallOption) (*protoapi.ListWorkloadsResponse, error) {
 	return f(ctx, req)
@@ -244,13 +262,5 @@ func TestSBOMIssuesCurrentImageAndErrors(t *testing.T) {
 	rows, err = check.issues(ctx)
 	if err == nil || len(rows) != 0 {
 		t.Fatalf("failed collection must return an error and no issue rows: %v, %v", rows, err)
-	}
-}
-
-func TestSBOMRequiresEndpoint(t *testing.T) {
-	log, _ := logrustest.NewNullLogger()
-	_, err := New(Config{}, nil, nil, log)
-	if err == nil {
-		t.Fatal("missing v0s endpoint must fail")
 	}
 }

@@ -7,21 +7,17 @@ Only fields described as implemented are available; proposed additions must not
 be used to advertise readiness. An updated protobuf client alone does not
 establish that the running backend implements the requested behavior.
 
-v13s and v0s coexist in Nais API. Existing `cve`, `cves`,
-`vulnerabilitySummary`, `vulnerabilitySummaries`, image/history fields,
-assessment mutations, ordering and pagination retain their v13s behavior.
-Console must use one coherent vulnerability read/write flow, not combine v0s
-findings with v13s summaries or assessments. v0s reads never fall back to v13s.
+Nais API serves vulnerability reads and assessments from v0s. The v13s client
+and its GraphQL operations have been removed. Historical v13s activity remains
+readable from the API database.
 
-### Legacy GraphQL deprecation
+### Removed v13s GraphQL contract
 
-The v13s entry points are deprecated, not removed or redirected. Existing
-queries, mutations, node IDs, filters, ordering and pagination keep their
-behavior during migration, including TPT's `image.vulnerabilities` reads.
-There is no removal date yet. Deploy and verify consumer migrations before
-removing the legacy integration.
+The legacy fields below are removed, not redirected. Verify the deployed
+operations of Console, TPT (previously using `image.vulnerabilities`), and
+other known clients against the new schema before merging the removal.
 
-| Deprecated surface                                        | Migration                                                                                                                                       |
+| Removed surface                                           | Migration                                                                                                                                       |
 | --------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
 | `cve` / `cves`                                            | `vulnerability(identifier:)` for advisory details; `vulnerabilityFindings.vulnerabilities` for filtered groups                                  |
 | Tenant/team `vulnerabilitySummary`                        | The corresponding `vulnerabilityFindings.summary`                                                                                               |
@@ -31,7 +27,7 @@ removing the legacy integration.
 | `CVE.workloads`                                           | Filter `vulnerabilityFindings` by `vulnerabilityIdentifiers`; select `affectedWorkloads` for distinct workloads or `nodes` for package findings |
 | Image `sbom` / `hasSBOM`, legacy workload SBOM filter     | `Workload.vulnerabilityCoverage` and `TeamWorkloadsFilter.vulnerabilityCoverageStatuses`                                                        |
 | `ContainerImage.workloadReferences`                       | Current inventory through `Team.workloads` and workload image references                                                                        |
-| `updateImageVulnerability`                                | `setVulnerabilitySuppressions` / `deleteVulnerabilitySuppressions`, only after assessment migration and tenant write activation                 |
+| `updateImageVulnerability`                                | `setVulnerabilitySuppressions` / `deleteVulnerabilitySuppressions` after assessment migration                                                   |
 | Legacy workload severity ordering                         | The corresponding `VULNERABILITY_UNIQUE_*` ordering on `Team.workloads`; counts are not equivalent                                              |
 
 Summary and ordering replacements are not drop-in equivalents: v0s distinguishes
@@ -43,12 +39,14 @@ ordering, workload SBOM ordering, scan-time ordering and processing-start
 timestamps also have no replacement ordering or timestamp where stated in the
 schema.
 
-Only legacy entry points and the filter/order choices on shared surfaces are
-deprecated as a group; historical activity-log fields remain available.
-Legacy Node types are documented as such, but generic `node` lookup remains
-available for both old and new IDs. Do not mix v0s reads with legacy assessment
-writes. Deprecation does not enable writes or import v13s assessments, and direct
-v0s writes do not replicate back to v13s for rollback.
+Removed finding and summary Node types can no longer be fetched with `node`.
+Historical `VULNERABILITY_UPDATED` entries retain their payload, filter and Node
+IDs. They are available via `ContainerImage.activityLog` or tenant `activityLog`
+without a team filter. They were recorded without a team or environment and are
+not returned by team logs. v0s assessment events remain separate.
+
+Assessment writes no longer require a separate API flag. Removing v13s does not
+import assessments. Direct v0s writes do not replicate back to v13s for rollback.
 
 Of the vulnerability-derived Issues, only `MISSING_SBOM` remains produced.
 `VULNERABLE_IMAGE` and `EXTERNAL_INGRESS_URGENT_VULNERABILITY` are retired;
@@ -57,16 +55,18 @@ before the first checker snapshot removes them from storage.
 Their GraphQL types and fields, including `VulnerableImageIssue.riskScore`,
 remain unchanged for compatibility. No v0s risk score is fabricated.
 `MISSING_SBOM` uses v0s directly from deployment, without a source-selection
-flag or fallback to v13s. `V0S_ENDPOINT` must be configured.
+flag or fallback to v13s. Outside fake mode, `MISSING_SBOM` checks are skipped
+when `V0S_ENDPOINT` is unset.
 
 For local development, `WITH_FAKE_KUBERNETES=true` with no `V0S_ENDPOINT`
 uses an in-process fake v0s client populated from the local application/job
 inventory. It provides synthetic findings, summaries, coverage and in-memory
 assessments without a running v0s service. An explicit endpoint always takes
 precedence. Workloads named `no-errors` or `priority-none` have no findings;
-names containing `no-sbom` have missing SBOM coverage. Assessment writes still
-require `V0S_SUPPRESSIONS_ENABLED=true`; fake assessments are lost on restart.
-Non-fake deployments still require `V0S_ENDPOINT`.
+names containing `no-sbom` have missing SBOM coverage. Fake assessments are
+lost on restart.
+Non-fake deployments can start without `V0S_ENDPOINT`; v0s operations then
+return configuration errors.
 
 Live-selection pagination is automatic for real v0s endpoints. The local fake
 retains strict selection binding because it uses positional cursors, not
@@ -106,9 +106,8 @@ exclusive keyset boundaries.
   the gap table describes remaining API adapter work, not missing backend reads.
 - Identifier filtering always uses repeated `vulnerability_ids`, including for
   one ID. The old singular field is reserved. CVSS is absent from the v0s
-  contract; legacy v13s fields are unchanged.
+  contract.
 - Durable assessment-event delivery is not part of this pinned contract.
-  Keep new assessment writes gated.
 - [nais/v0s#21](https://github.com/nais/v0s/pull/21) adds independent traversal
   direction and both PageInfo existence flags for findings, vulnerability
   groups and suppressions. API uses this contract for `last`/`before` without
@@ -185,7 +184,7 @@ that is not a top-level field filter.
 This replaces the previous shared top-level finding/suppression types and the
 separate `workloadFilter` argument. Move environments/labels (and global
 `teamScope`) into the field's single filter alongside finding criteria, and
-update typed variables. This is a v0s contract change; v13s fields are unchanged.
+update typed variables.
 Finding, assessment and coverage semantics are unchanged.
 
 ### Workload selection
@@ -198,9 +197,9 @@ an explicit empty string requires an empty value. Environment values are ORed.
 Selection applies to finding rows, facets, summaries and nested vulnerability
 groups before pagination. The team finding filter exposes only environments
 and labels as workload criteria; the unique-count sorting path additionally accepts
-`vulnerabilityCoverageStatuses` from `TeamWorkloadsFilter`. Other workload predicates
-fail explicitly rather than silently invoking legacy SBOM semantics.
-Legacy workload filtering remains unchanged.
+`vulnerabilityCoverageStatuses` from `TeamWorkloadsFilter`. Other workload
+predicates are not supported with unique-count sorting. The legacy SBOM filter
+has been removed for all sort orders.
 Global `vulnerabilityFindings(filter:)` accepts the same environment/label
 selection and the existing `TeamScopeInput`. `{memberOfViewer: true}` selects
 the viewer's teams; explicit `teamSlugs` and membership-derived teams are a
@@ -259,8 +258,8 @@ fallbacks. A matching workload's coverage is independent of its finding filter.
 These sort on the corresponding unique-severity bucket, using the same
 `filter.vulnerabilityFilter` supplied to each row's `vulnerabilityOverview(filter:)`.
 This filter changes counts, not membership or coverage. Passing it with a
-legacy or omitted order field is an error. Existing `VULNERABILITY_SEVERITY_*`
-ordering continues to use v13s and must not be used in a v0s view.
+non-vulnerability or omitted order field is an error. Legacy
+`VULNERABILITY_SEVERITY_*` workload ordering is no longer available.
 `Team.vulnerabilityFindings` combines environments, labels and finding
 predicates in a single `TeamVulnerabilityFindingsFilter`.
 `vulnerabilityFindings.affectedWorkloads` is the affected-only list for both
@@ -277,7 +276,6 @@ Finding, vulnerability-group, affected-workload and suppression connections use
 As with existing API pagination, `last` requires `before`; `first` with `before`
 and `last` with `after` are rejected. When both sizes are supplied, `last` wins.
 Supplying both cursors is rejected. A `before` cursor without a size uses 20.
-Legacy v13s connections are unchanged.
 
 Omitting finding `orderBy` preserves environment, team, workload, identifier
 and package URL ascending. Set `orderBy: {field: SEVERITY, direction: DESC}`
@@ -351,8 +349,7 @@ this does **not** confirm that all tenant replicas have completed rollout.
 Real v0s clients always use live selection; there is no separate activation flag
 or tenant opt-in. The local fake remains in strict mode. Live selection affects
 only paginated findings and nested unique-vulnerability groups.
-There is no GraphQL change and no change to suppressions, `affectedWorkloads`,
-legacy v13s fields or assessment activation.
+There is no GraphQL change and no change to suppressions or `affectedWorkloads`.
 
 For real v0s clients, API derives a server-only `v1.` SHA-256/base64url selection key
 from explicit team/environment/workload scope, normalized environment/label
@@ -518,8 +515,7 @@ selection in either direction.
 Roll out the backend containing v0s v0.12.0 pagination support first, then this
 API version, then Console's shared pagination flow. Missing backend PageInfo is
 an explicit compatibility error, not a fallback to forward-only behavior.
-Reset incompatible cursors on rollout. This does not activate assessment writes
-or change legacy v13s reads/writes.
+Reset incompatible cursors on rollout. This does not activate assessment writes.
 
 ### Affected-workload pagination
 
@@ -1099,9 +1095,7 @@ After a successful set/delete, refetch the v0s selection and discard affected
 cursors if the selected filter changes. An `EXCLUDE` view may lose a row once
 all its matching packages are assessed; `ONLY` may gain it. Existing team
 authorization, atomic per-team batches and activity-log behavior remain
-unchanged. This API change neither enables `V0S_SUPPRESSIONS_ENABLED` nor
-changes its default. Disabled writes remain disabled; do not use
-`updateImageVulnerability` as a write fallback for a v0s view.
+unchanged. There is no legacy write fallback.
 
 ### Existing assessment guarantees and rollout constraints
 
@@ -1136,9 +1130,8 @@ removed or repurposed. Console must not rely on these retired Issues for KEV or
 Urgent indicators; a future indicator would need its own agreed consumer
 contract. KEV alone is not evidence of external exposure.
 
-The remaining SBOM producer always uses v0s and requires `V0S_ENDPOINT`.
+The remaining SBOM producer uses v0s and is skipped if no backend is configured.
 There is no source-selection flag and no fallback to v13s on an error.
-`V0S_SUPPRESSIONS_ENABLED` and assessment writes remain unchanged.
 
 API snapshots its synchronized application/job inventory, selects
 those identities explicitly in batched `ListWorkloads` requests, and follows all
@@ -1182,9 +1175,9 @@ available; Console must not present one as functional.
 1. Publish and deploy backend support for ordering, shared current-workload/image
    selection, package-type facets, paginated groups, distinct totals and correct
    multiple-ID filtering. Verify actual server behavior.
-2. Deploy additive API fields and explicit readiness information. Keep legacy
-   v13s APIs operational; no implicit fallback between models.
-3. Keep assessment writes disabled by default. Verify set and delete in a test
+2. Deploy additive API fields and explicit readiness information before removing
+   the legacy endpoints. There is no implicit fallback between models.
+3. Verify set and delete in a test
    environment, including that activity logging failures do not fail a
    successful assessment mutation.
 4. Handle any old assessment import externally, including unmatched records and
@@ -1195,12 +1188,15 @@ available; Console must not present one as functional.
 6. Switch Console to the coherent v0s read/write flow. Stop depending on retired
    KEV issue types and remove their obsolete riskScore fragments together with
    legacy vulnerability fragments. GraphQL type removal remains separate work.
-7. Leave legacy v13s queries and mutations available for legacy consumers.
-   Eventual removal is a separate change.
+7. Remove the v13s client and GraphQL contract only after consumer migrations
+   are deployed and verified. Confirm assessment migration and that legacy
+   writes and synchronization have stopped. Keep rollback compatible with v0s
+   assessment state; coordinate v13s service shutdown separately.
 
-Rolling Console back does not copy newer v0s assessments into v13s. Preserve
-assessment state; explicitly reconcile any data transfer instead of claiming
-consistency between independent models.
+After removal, rolling Console back to a version that calls v13s GraphQL fields
+also requires restoring a compatible API and v13s service. Rolling back does not
+copy newer v0s assessments into v13s; preserve and explicitly reconcile
+assessment state.
 
 ### Remaining cutover coordination
 
@@ -1212,9 +1208,9 @@ PageInfo probes. Retain the client-first rollout and rollback constraints above.
 UNKNOWN ordering is already documented as first in ASC and last in DESC.
 
 [nais/console-frontend#797](https://github.com/nais/console-frontend/pull/797)
-uses `V0S_VULNERABILITIES_ENABLED` for direct assessment writes. Coordinate it
-with API's `v0s.suppressionsEnabled` per tenant, verify create/edit/delete, and
-do not use legacy writes as fallback for a v0s view.
+uses `V0S_VULNERABILITIES_ENABLED` for direct assessment writes in Console.
+Verify create/edit/delete against the API, which no longer has a separate write
+flag. Do not use legacy writes as fallback for a v0s view.
 
 CLI already consumes v0s findings, summaries and workload overviews through this
 GraphQL contract. Keep those consumers compatible; source support does not by

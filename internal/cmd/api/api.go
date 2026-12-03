@@ -42,7 +42,6 @@ import (
 	"github.com/nais/api/internal/thirdparty/hookd"
 	fakehookd "github.com/nais/api/internal/thirdparty/hookd/fake"
 	"github.com/nais/api/internal/unleash"
-	"github.com/nais/api/internal/vulnerability"
 	"github.com/sethvargo/go-envconfig"
 	"github.com/sirupsen/logrus"
 	"golang.org/x/sync/errgroup"
@@ -211,21 +210,8 @@ func run(ctx context.Context, cfg *Config, log logrus.FieldLogger) error {
 		return err
 	}
 
-	// TODO: Once all tenants and consumers have moved to v0s, remove the legacy
-	// vulnerability GraphQL fields (including updateImageVulnerability), client,
-	// configuration. Keep Workloads.ListImages for v0s.
-	vulnMgr, err := vulnerability.NewManager(
-		ctx,
-		cfg.VulnerabilitiesAPI.Endpoint,
-		cfg.VulnerabilitiesAPI.ServiceAccount,
-		log.WithField("subsystem", "vulnerability"),
-	)
-	if err != nil {
-		return err
-	}
-
 	var mgmtK8sClient k8s.Interface
-	v0sMgr, err := newV0sManager(cfg, watchers)
+	v0sMgr, err := newV0sManager(cfg, watchers, log)
 	if err != nil {
 		return err
 	}
@@ -351,7 +337,6 @@ func run(ctx context.Context, cfg *Config, log logrus.FieldLogger) error {
 		aivenClient,
 		cfg.Aiven.Projects,
 		cfg.KafkaEnvironments,
-		vulnMgr,
 		v0sMgr,
 		cfg.Tenant,
 		cfg.K8s.AllClusterNames(),

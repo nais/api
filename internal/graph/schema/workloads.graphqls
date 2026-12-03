@@ -498,14 +498,6 @@ input TeamWorkloadsFilter {
 	"""
 	labels: [LabelFilter!]
 
-	"""
-	Only return workloads with the given SBOM pipeline status.
-	"""
-	sbomStatus: SBOMStatus
-		@deprecated(
-			reason: "Uses legacy v13s pipeline status. Use vulnerabilityCoverageStatuses for v0s scan coverage; statuses are not equivalent."
-		)
-
 	"Only return workloads with one of these vulnerability scan statuses."
 	vulnerabilityCoverageStatuses: [VulnerabilityCoverageStatus!]
 }

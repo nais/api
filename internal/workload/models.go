@@ -150,22 +150,6 @@ func ParseImageReference(image string) ParsedImageReference {
 	}
 }
 
-func FormatImageReferenceForLookup(image string) (name, tag string) {
-	parsed := ParseImageReference(image)
-	name = parsed.Name
-
-	switch {
-	case parsed.Digest != "" && parsed.HasExplicitTag && parsed.Tag != "":
-		return name, parsed.Tag + "@" + parsed.Digest
-	case parsed.Digest != "":
-		return name, parsed.Digest
-	case parsed.Tag == "":
-		return name, "latest"
-	default:
-		return name, parsed.Tag
-	}
-}
-
 type WorkloadResources interface {
 	IsWorkloadResources()
 }
@@ -422,7 +406,6 @@ type TeamWorkloadsFilter struct {
 	States                        []string                              `json:"states,omitempty"`
 	WorkloadStatusErrorTypes      []string                              `json:"workloadStatusErrorTypes,omitempty"`
 	Labels                        []*model.LabelFilter                  `json:"labels,omitempty"`
-	SbomStatus                    *string                               `json:"sbomStatus,omitempty"`
 	VulnerabilityCoverageStatuses []string                              `json:"vulnerabilityCoverageStatuses,omitempty"`
 }
 

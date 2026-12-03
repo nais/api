@@ -72,12 +72,6 @@ type costConfig struct {
 	BigQueryProjectID string `env:"BIGQUERY_PROJECTID,default=*detect-project-id*"`
 }
 
-// vulnerabilitiesConfig is the configuration for the vulnerability manager using the v13s api
-type vulnerabilitiesConfig struct {
-	Endpoint       string `env:"VULNERABILITIES_ENDPOINT,default=fake"`
-	ServiceAccount string `env:"VULNERABILITIES_SERVICE_ACCOUNT,default=service-account"`
-}
-
 // hookdConfig is the configuration for the hookd service
 type hookdConfig struct {
 	Endpoint string `env:"HOOKD_ENDPOINT,default=http://hookd"`
@@ -192,25 +186,22 @@ type Config struct {
 
 	PubSub pubSubConfig
 
-	K8s                k8sConfig
-	Usersync           usersyncConfig
-	Cost               costConfig
-	VulnerabilitiesAPI vulnerabilitiesConfig
-	V0s                v0sConfig
-	Hookd              hookdConfig
-	OAuth              oAuthConfig
-	Unleash            UnleashConfig
-	Logging            loggingConfig
-	Zitadel            zitadelConfig
-	Fakes              Fakes
-	JWT                JWTConfig
-	AuditLog           auditLogConfig
+	K8s      k8sConfig
+	Usersync usersyncConfig
+	Cost     costConfig
+	V0s      v0sConfig
+	Hookd    hookdConfig
+	OAuth    oAuthConfig
+	Unleash  UnleashConfig
+	Logging  loggingConfig
+	Zitadel  zitadelConfig
+	Fakes    Fakes
+	JWT      JWTConfig
+	AuditLog auditLogConfig
 }
 
 type v0sConfig struct {
 	Endpoint string `env:"V0S_ENDPOINT"`
-	// Enable only after v13s user writes and suppression synchronization are stopped.
-	SuppressionsEnabled bool `env:"V0S_SUPPRESSIONS_ENABLED"`
 }
 
 type Fakes struct {

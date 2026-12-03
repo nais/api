@@ -1,4 +1,4 @@
-// Package v0s adapts the v0s gRPC contract without changing the legacy v13s API.
+// Package v0s adapts the v0s gRPC contract for the Nais API.
 package v0s
 
 import (
@@ -17,23 +17,21 @@ import (
 type Manager struct {
 	Vulnerabilities      protoapi.VulnerabilityServiceClient
 	Suppressions         protoapi.SuppressionServiceClient
-	SuppressionsEnabled  bool
 	LiveSelectionEnabled bool
 	conn                 *grpc.ClientConn
 }
 
-func NewFakeManager(inventory inventoryapi.WorkloadsServer, suppressionsEnabled bool) *Manager {
+func NewFakeManager(inventory inventoryapi.WorkloadsServer) *Manager {
 	client := fake.NewClient(inventory)
 	return &Manager{
-		Vulnerabilities:     client,
-		Suppressions:        client,
-		SuppressionsEnabled: suppressionsEnabled,
+		Vulnerabilities: client,
+		Suppressions:    client,
 	}
 }
 
 // NewManager creates a lazy connection. An unset endpoint leaves the clients unconfigured.
-func NewManager(endpoint string, suppressionsEnabled bool) (*Manager, error) {
-	m := &Manager{SuppressionsEnabled: suppressionsEnabled}
+func NewManager(endpoint string) (*Manager, error) {
+	m := &Manager{}
 	if endpoint == "" {
 		return m, nil
 	}

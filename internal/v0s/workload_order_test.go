@@ -358,7 +358,6 @@ func TestUniqueWorkloadFilterStillRejectsUnsupportedPredicates(t *testing.T) {
 	for _, filter := range []*workload.TeamWorkloadsFilter{
 		{States: []string{"RUNNING"}},
 		{WorkloadStatusErrorTypes: []string{"ERROR"}},
-		{SbomStatus: new("FAILED")},
 	} {
 		filter.VulnerabilityCoverageStatuses = []string{"FAILED"}
 		if _, _, err := ParseWorkloadPage(Scope{Team: "team"}, filter, nil,

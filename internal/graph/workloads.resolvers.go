@@ -11,7 +11,6 @@ import (
 	"github.com/nais/api/internal/graph/pagination"
 	"github.com/nais/api/internal/team"
 	"github.com/nais/api/internal/v0s"
-	"github.com/nais/api/internal/vulnerability"
 	"github.com/nais/api/internal/workload"
 	"github.com/nais/api/internal/workload/application"
 	"github.com/nais/api/internal/workload/job"
@@ -86,10 +85,6 @@ func (r *teamResolver) Workloads(ctx context.Context, obj *team.Team, first *int
 	}
 
 	filtered := selectTeamWorkloads(ctx, obj.Slug, filter)
-	filtered, err = filterWorkloadsBySBOMStatus(ctx, filtered, filter)
-	if err != nil {
-		return nil, err
-	}
 	var coverage *workload.VulnerabilityCoverageCounts
 	if filter != nil && len(filter.VulnerabilityCoverageStatuses) > 0 {
 		statuses, err := v0s.WorkloadCoverageStatuses(ctx, scope, filtered)
@@ -114,15 +109,6 @@ func (r *teamResolver) Workloads(ctx context.Context, obj *team.Team, first *int
 
 func (r *teamEnvironmentResolver) Workload(ctx context.Context, obj *team.TeamEnvironment, name string) (workload.Workload, error) {
 	return tryWorkload(ctx, obj.TeamSlug, obj.EnvironmentName, name)
-}
-
-func (r *teamWorkloadsFilterResolver) SbomStatus(ctx context.Context, obj *workload.TeamWorkloadsFilter, data *vulnerability.SBOMStatus) error {
-	if data != nil {
-		status := data.String()
-		obj.SbomStatus = &status
-	}
-
-	return nil
 }
 
 func (r *teamWorkloadsFilterResolver) VulnerabilityCoverageStatuses(ctx context.Context, obj *workload.TeamWorkloadsFilter, data []v0s.VulnerabilityCoverageStatus) error {

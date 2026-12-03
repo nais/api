@@ -65,11 +65,10 @@ Test.gql("Tenant and team summaries include full inventory independently of find
 	} }
 end)
 
-Test.gql("Current findings use workload inventory and coexist with legacy advisories", function(t)
+Test.gql("Current findings use workload inventory", function(t)
 	t.addHeader("x-user-email", user:email())
 	t.query [[{
 		vulnerability(identifier: "CVE-1") { id identifier references }
-		cve(identifier: "CVE-2024-12345") { identifier }
 		team(slug: "v0s-team") {
 			vulnerabilityFindings(first: 1) {
 				nodes { id vulnerabilityIdentifier severity fixedVersion workload { name } }
@@ -95,7 +94,6 @@ Test.gql("Current findings use workload inventory and coexist with legacy adviso
 	}]]
 	t.check { data = {
 		vulnerability = { id = Save("advisory_id"), identifier = "CVE-1", references = { "https://example.com/advisories/CVE-1" } },
-		cve = { identifier = "CVE-2024-12345" },
 		team = {
 			vulnerabilityFindings = {
 				nodes = { { id = Save("finding_id"), vulnerabilityIdentifier = "CVE-1", severity = "HIGH", fixedVersion = Null, workload = { name = "app" } } },

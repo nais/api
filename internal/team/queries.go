@@ -170,9 +170,6 @@ func listAndSortByExternalSort(ctx context.Context, page *pagination.Pagination,
 	if err != nil {
 		return nil, err
 	}
-	if filter != nil && filter.VulnerabilityPriorityGroup != nil && orderBy == nil {
-		return pagination.NewConnection(pagination.Slice(filteredTeams, page), page, len(filteredTeams)), nil
-	}
 	if orderBy == nil {
 		orderBy = &TeamOrder{Field: "_SLUG", Direction: model.OrderDirectionAsc}
 	} else if orderBy.Field == TeamOrderFieldSlug {
@@ -209,12 +206,6 @@ func listFiltered(ctx context.Context, orderBy *TeamOrder, filter *TeamFilter) (
 
 	filteredTeams := SortFilter.Filter(ctx, teams, filter)
 
-	if filter != nil && filter.VulnerabilityPriorityGroup != nil {
-		filteredTeams, err = groupByVulnerabilityPriority(ctx, filteredTeams, *filter.VulnerabilityPriorityGroup)
-		if err != nil {
-			return nil, err
-		}
-	}
 	return filteredTeams, nil
 }
 

@@ -16,8 +16,7 @@ import (
 )
 
 func ValidateWorkloadFilter(filter *workload.TeamWorkloadsFilter) error {
-	if filter != nil && (len(filter.States) > 0 || len(filter.WorkloadStatusErrorTypes) > 0 ||
-		filter.SbomStatus != nil) {
+	if filter != nil && (len(filter.States) > 0 || len(filter.WorkloadStatusErrorTypes) > 0) {
 		return apierror.Errorf("Only environments, labels and vulnerability coverage statuses are supported for vulnerability workload selection")
 	}
 	return nil
