@@ -11,7 +11,10 @@ import (
 	"github.com/sirupsen/logrus"
 )
 
-const activityLogResourceType activitylog.ActivityLogEntryResourceType = "VULNERABILITY_SUPPRESSION"
+const (
+	activityLogResourceType                   activitylog.ActivityLogEntryResourceType = "VULNERABILITY_SUPPRESSION"
+	activityLogEntryResourceTypeVulnerability activitylog.ActivityLogEntryResourceType = "VULNERABILITY"
+)
 
 func init() {
 	activitylog.RegisterTransformer(activityLogResourceType, func(entry activitylog.GenericActivityLogEntry) (activitylog.ActivityLogEntry, error) {
@@ -36,6 +39,15 @@ func init() {
 		activityLogResourceType, "A workload vulnerability assessment was set.", activitylog.IgnoreWebhook())
 	activitylog.RegisterActivityType("VULNERABILITY_SUPPRESSION_DELETED", activitylog.ActivityLogEntryActionDeleted,
 		activityLogResourceType, "A workload vulnerability assessment was deleted.", activitylog.IgnoreWebhook())
+
+	activitylog.RegisterTransformer(activityLogEntryResourceTypeVulnerability, transformImageVulnerabilityActivityLogEntry)
+	activitylog.RegisterActivityType(
+		"VULNERABILITY_UPDATED",
+		activitylog.ActivityLogEntryActionUpdated,
+		activityLogEntryResourceTypeVulnerability,
+		"Triggered when a vulnerability finding is updated by a user.",
+		activitylog.IgnoreWebhook(),
+	)
 }
 
 type VulnerabilitySuppressionActivityLogEntry struct {
@@ -82,4 +94,33 @@ func assessmentSnapshot(assessment *VulnerabilitySuppression) *VulnerabilitySupp
 		ImageName: assessment.ImageName, PackageKey: assessment.PackageKey, VulnerabilityIdentifier: assessment.VulnerabilityIdentifier,
 		State: assessment.State, Reason: assessment.Reason, UpdatedBy: assessment.UpdatedBy, UpdatedAt: assessment.UpdatedAt,
 	}
+}
+
+func transformImageVulnerabilityActivityLogEntry(entry activitylog.GenericActivityLogEntry) (activitylog.ActivityLogEntry, error) {
+	switch entry.Action {
+	case activitylog.ActivityLogEntryActionUpdated:
+		data, err := activitylog.UnmarshalData[VulnerabilityActivityLogEntryData](entry)
+		if err != nil {
+			return nil, fmt.Errorf("failed to unmarshal vulnerability updated activity log entry data: %w", err)
+		}
+		return VulnerabilityUpdatedActivityLogEntry{
+			GenericActivityLogEntry: entry.WithMessage("Updated vulnerability"),
+			Data:                    data,
+		}, nil
+	default:
+		return nil, fmt.Errorf("unsupported vulnerability activity log entry action: %q", entry.Action)
+	}
+}
+
+type VulnerabilityUpdatedActivityLogEntry struct {
+	activitylog.GenericActivityLogEntry
+	Data *VulnerabilityActivityLogEntryData `json:"data"`
+}
+
+type VulnerabilityActivityLogEntryData struct {
+	Identifier          string                         `json:"identifier"`
+	Severity            ImageVulnerabilitySeverity     `json:"severity"`
+	Package             string                         `json:"package"`
+	PreviousSuppression *ImageVulnerabilitySuppression `json:"previousSuppression,omitempty"`
+	NewSuppression      *ImageVulnerabilitySuppression `json:"newSuppression,omitempty"`
 }

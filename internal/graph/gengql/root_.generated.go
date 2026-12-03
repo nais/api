@@ -37105,6 +37105,113 @@ extend enum ActivityLogActivityType {
 	"A workload vulnerability assessment was deleted."
 	VULNERABILITY_SUPPRESSION_DELETED
 }
+
+extend enum ActivityLogEntryResourceType {
+	"All activity log entries related to vulnerabilities will use this resource type."
+	VULNERABILITY
+}
+
+"Severity recorded in a historical image vulnerability activity entry."
+enum ImageVulnerabilitySeverity {
+	"Low severity."
+	LOW
+	"Medium severity."
+	MEDIUM
+	"High severity."
+	HIGH
+	"Critical severity."
+	CRITICAL
+	"No severity was assigned."
+	UNASSIGNED
+}
+
+"Suppression state recorded in a historical image vulnerability activity entry."
+enum ImageVulnerabilitySuppressionState {
+	"Vulnerability is in triage."
+	IN_TRIAGE
+	"Vulnerability is resolved."
+	RESOLVED
+	"Vulnerability is marked as false positive."
+	FALSE_POSITIVE
+	"Vulnerability is marked as not affected."
+	NOT_AFFECTED
+}
+
+"Suppression details recorded in historical image vulnerability activity."
+type ImageVulnerabilitySuppression {
+	"Suppression state of the vulnerability."
+	state: ImageVulnerabilitySuppressionState!
+	"The reason for the suppression of the vulnerability."
+	reason: String!
+}
+
+"Details recorded when an image vulnerability assessment changed."
+type VulnerabilityActivityLogEntryData {
+	"The unique identifier of the vulnerability. E.g. CVE-****-****."
+	identifier: String!
+	"The severity of the vulnerability."
+	severity: ImageVulnerabilitySeverity!
+	"The package affected by the vulnerability."
+	package: String!
+	"The previous suppression state of the vulnerability."
+	previousSuppression: ImageVulnerabilitySuppression
+	"The new suppression state of the vulnerability."
+	newSuppression: ImageVulnerabilitySuppression
+}
+
+"A historical update to an image vulnerability assessment."
+type VulnerabilityUpdatedActivityLogEntry implements ActivityLogEntry & Node {
+	"""
+	ID of the entry.
+	"""
+	id: ID!
+
+	"""
+	The identity of the actor who performed the action. The value is either the name of a service account, or the email address of a user.
+	"""
+	actor: String!
+
+	"GitHub Actions OIDC claims when authenticated by a GitHub repository."
+	gitHubActorClaims: GitHubActorClaims
+
+	"""
+	Creation time of the entry.
+	"""
+	createdAt: Time!
+
+	"""
+	Message that summarizes the entry.
+	"""
+	message: String!
+
+	"""
+	Type of the resource that was affected by the action.
+	"""
+	resourceType: ActivityLogEntryResourceType!
+
+	"""
+	Name of the resource that was affected by the action.
+	"""
+	resourceName: String!
+
+	"""
+	The team slug that the entry belongs to.
+	"""
+	teamSlug: Slug
+
+	"""
+	The environment name that the entry belongs to.
+	"""
+	environmentName: String
+
+	"Data associated with the update."
+	data: VulnerabilityActivityLogEntryData!
+}
+
+extend enum ActivityLogActivityType {
+	"Activity log entry for when a vulnerability is updated."
+	VULNERABILITY_UPDATED
+}
 `, BuiltIn: false},
 	{Name: "../schema/valkey.graphqls", Input: `extend type Team {
 	"Valkey instances owned by the team."
@@ -37685,113 +37792,6 @@ type ValkeyCredentialsCreatedActivityLogEntryData {
 extend enum ActivityLogActivityType {
 	"Filter for credential creation events."
 	VALKEY_CREDENTIALS_CREATED
-}
-`, BuiltIn: false},
-	{Name: "../schema/vulnerability.graphqls", Input: `extend enum ActivityLogEntryResourceType {
-	"All activity log entries related to vulnerabilities will use this resource type."
-	VULNERABILITY
-}
-
-"Severity recorded in a historical image vulnerability activity entry."
-enum ImageVulnerabilitySeverity {
-	"Low severity."
-	LOW
-	"Medium severity."
-	MEDIUM
-	"High severity."
-	HIGH
-	"Critical severity."
-	CRITICAL
-	"No severity was assigned."
-	UNASSIGNED
-}
-
-"Suppression state recorded in a historical image vulnerability activity entry."
-enum ImageVulnerabilitySuppressionState {
-	"Vulnerability is in triage."
-	IN_TRIAGE
-	"Vulnerability is resolved."
-	RESOLVED
-	"Vulnerability is marked as false positive."
-	FALSE_POSITIVE
-	"Vulnerability is marked as not affected."
-	NOT_AFFECTED
-}
-
-"Suppression details recorded in historical image vulnerability activity."
-type ImageVulnerabilitySuppression {
-	"Suppression state of the vulnerability."
-	state: ImageVulnerabilitySuppressionState!
-	"The reason for the suppression of the vulnerability."
-	reason: String!
-}
-
-"Details recorded when an image vulnerability assessment changed."
-type VulnerabilityActivityLogEntryData {
-	"The unique identifier of the vulnerability. E.g. CVE-****-****."
-	identifier: String!
-	"The severity of the vulnerability."
-	severity: ImageVulnerabilitySeverity!
-	"The package affected by the vulnerability."
-	package: String!
-	"The previous suppression state of the vulnerability."
-	previousSuppression: ImageVulnerabilitySuppression
-	"The new suppression state of the vulnerability."
-	newSuppression: ImageVulnerabilitySuppression
-}
-
-"A historical update to an image vulnerability assessment."
-type VulnerabilityUpdatedActivityLogEntry implements ActivityLogEntry & Node {
-	"""
-	ID of the entry.
-	"""
-	id: ID!
-
-	"""
-	The identity of the actor who performed the action. The value is either the name of a service account, or the email address of a user.
-	"""
-	actor: String!
-
-	"GitHub Actions OIDC claims when authenticated by a GitHub repository."
-	gitHubActorClaims: GitHubActorClaims
-
-	"""
-	Creation time of the entry.
-	"""
-	createdAt: Time!
-
-	"""
-	Message that summarizes the entry.
-	"""
-	message: String!
-
-	"""
-	Type of the resource that was affected by the action.
-	"""
-	resourceType: ActivityLogEntryResourceType!
-
-	"""
-	Name of the resource that was affected by the action.
-	"""
-	resourceName: String!
-
-	"""
-	The team slug that the entry belongs to.
-	"""
-	teamSlug: Slug
-
-	"""
-	The environment name that the entry belongs to.
-	"""
-	environmentName: String
-
-	"Data associated with the update."
-	data: VulnerabilityActivityLogEntryData!
-}
-
-extend enum ActivityLogActivityType {
-	"Activity log entry for when a vulnerability is updated."
-	VULNERABILITY_UPDATED
 }
 `, BuiltIn: false},
 	{Name: "../schema/webhooks.graphqls", Input: `"""
