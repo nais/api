@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"net/http/httptest"
 	"strings"
 	"sync/atomic"
@@ -286,9 +287,7 @@ metadata:
 spec:
   image: repo/app:2
 `)}}
-	for path, fixture := range extraFixtures {
-		fixtures[path] = fixture
-	}
+	maps.Copy(fixtures, extraFixtures)
 	clusters := kubernetes.ClusterConfigMap{"dev": nil}
 	for path := range extraFixtures {
 		cluster, _, _ := strings.Cut(path, "/")

@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"math"
+	"slices"
 
 	"github.com/nais/api/internal/graph/apierror"
 	"github.com/nais/api/internal/graph/pagination"
@@ -253,10 +254,8 @@ func fetchPage[T any](ctx context.Context,
 	if len(values) > int(size) {
 		return nil, nil, nil, fmt.Errorf("v0s returned more items than requested")
 	}
-	for _, cursor := range cursors {
-		if cursor == "" {
-			return nil, nil, nil, fmt.Errorf("v0s returned an empty item cursor")
-		}
+	if slices.Contains(cursors, "") {
+		return nil, nil, nil, fmt.Errorf("v0s returned an empty item cursor")
 	}
 	return values, cursors, info, nil
 }
