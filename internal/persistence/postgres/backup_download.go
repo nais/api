@@ -30,6 +30,10 @@ const (
 	backupDownloadURLTTL   = time.Hour
 	maxBackupManifestBytes = 16 << 20 // 16 MiB
 	maxConcurrentURLSigns  = 8
+	// Far above any realistic base backup plus its WAL range, but bounds the
+	// number of signBlob calls a corrupted or tampered manifest can trigger.
+	maxBackupManifestObjects = 10_000
+	backupManifestSchemaV1   = 1
 )
 
 type CreatePostgresBackupDownloadInput struct {
@@ -51,14 +55,27 @@ type CreatePostgresBackupDownloadPayload struct {
 	Files     []*PostgresBackupDownloadFile `json:"files"`
 }
 
+// BackupArchiveIdentity is the PostgresBackup metadata the archive manifest
+// must match before any download URLs are signed.
+type BackupArchiveIdentity struct {
+	BackupName string
+	SourceUID  string
+	ServerName string
+	BackupID   string
+}
+
 // BackupArchiveStore reads a backup manifest and produces short-lived signed
 // download URLs for all verified archive objects.
 type BackupArchiveStore interface {
-	CreateDownloadFiles(ctx context.Context, bucket, prefix string, ttl time.Duration) (time.Time, []*PostgresBackupDownloadFile, error)
+	CreateDownloadFiles(ctx context.Context, bucket, prefix string, identity BackupArchiveIdentity, ttl time.Duration) (time.Time, []*PostgresBackupDownloadFile, error)
 }
 
 type backupManifest struct {
 	SchemaVersion int                  `json:"schemaVersion"`
+	BackupName    string               `json:"backupName"`
+	SourceUID     string               `json:"sourceUID,omitempty"`
+	ServerName    string               `json:"serverName"`
+	BackupID      string               `json:"backupID"`
 	Objects       []backupManifestItem `json:"objects"`
 }
 
@@ -104,12 +121,23 @@ func CreatePostgresBackupDownload(ctx context.Context, input CreatePostgresBacku
 	if backup.Status.Location == nil || backup.Status.Location.BucketName == "" || backup.Status.Location.Prefix == "" {
 		return nil, apierror.Errorf("Standalone backup %q has incomplete archive metadata.", input.Name)
 	}
+	// pgrator always stores a backup under a prefix named after the backup.
+	if strings.Trim(backup.Status.Location.Prefix, "/") != backup.Name {
+		return nil, apierror.Errorf("Standalone backup %q has an unexpected archive location.", input.Name)
+	}
 
-	expiresAt, files, err := store.CreateDownloadFiles(ctx, backup.Status.Location.BucketName, backup.Status.Location.Prefix, backupDownloadURLTTL)
+	identity := BackupArchiveIdentity{
+		BackupName: backup.Name,
+		SourceUID:  backup.Status.SourceUID,
+		ServerName: backup.Status.ServerName,
+		BackupID:   backup.Status.BackupID,
+	}
+	expiresAt, files, err := store.CreateDownloadFiles(ctx, backup.Status.Location.BucketName, backup.Status.Location.Prefix, identity, backupDownloadURLTTL)
 	if err != nil {
 		return nil, err
 	}
-	if err := logPostgresBackupChange(ctx, activityLogEntryActionDownloadCreated, input.TeamSlug, input.EnvironmentName, input.Name); err != nil {
+	logData := &PostgresBackupDownloadCreatedActivityLogEntryData{FileCount: len(files), ExpiresAt: expiresAt}
+	if err := logPostgresBackupChange(ctx, activityLogEntryActionDownloadCreated, input.TeamSlug, input.EnvironmentName, input.Name, logData); err != nil {
 		return nil, err
 	}
 	model, err := toPostgresBackup(raw, input.EnvironmentName)
@@ -129,6 +157,7 @@ func buildBackupDownloadFiles(
 	ctx context.Context,
 	bucket, prefix string,
 	manifestBytes []byte,
+	identity BackupArchiveIdentity,
 	expiresAt time.Time,
 	signURL objectURLSignerFunc,
 ) ([]*PostgresBackupDownloadFile, error) {
@@ -145,8 +174,18 @@ func buildBackupDownloadFiles(
 	if err := json.Unmarshal(manifestBytes, &manifest); err != nil {
 		return nil, fmt.Errorf("parsing backup manifest: %w", err)
 	}
+	if manifest.SchemaVersion != backupManifestSchemaV1 {
+		return nil, fmt.Errorf("unsupported backup manifest schema version %d", manifest.SchemaVersion)
+	}
+	if manifest.BackupName != identity.BackupName || manifest.SourceUID != identity.SourceUID ||
+		manifest.ServerName != identity.ServerName || manifest.BackupID != identity.BackupID {
+		return nil, fmt.Errorf("backup manifest does not belong to backup %q", identity.BackupName)
+	}
 	if len(manifest.Objects) == 0 {
 		return nil, fmt.Errorf("backup manifest contains no archive objects")
+	}
+	if len(manifest.Objects) > maxBackupManifestObjects {
+		return nil, fmt.Errorf("backup manifest lists %d objects, maximum is %d", len(manifest.Objects), maxBackupManifestObjects)
 	}
 
 	seen := make(map[string]struct{}, len(manifest.Objects)+1)
@@ -189,6 +228,11 @@ func buildBackupDownloadFiles(
 	g.SetLimit(maxConcurrentURLSigns)
 	for i, item := range items {
 		g.Go(func() error {
+			// Stop scheduling IAM signing calls once the request is canceled or
+			// another signature has failed.
+			if err := signCtx.Err(); err != nil {
+				return err
+			}
 			signed, err := signURL(signCtx, cleanBucket, cleanPrefix+"/"+item.Key, expiresAt)
 			if err != nil {
 				return err
@@ -255,7 +299,7 @@ func NewGCSBackupArchiveStore(ctx context.Context, serviceAccountEmail string) (
 	}, nil
 }
 
-func (s *gcsBackupArchiveStore) CreateDownloadFiles(ctx context.Context, bucket, prefix string, ttl time.Duration) (time.Time, []*PostgresBackupDownloadFile, error) {
+func (s *gcsBackupArchiveStore) CreateDownloadFiles(ctx context.Context, bucket, prefix string, identity BackupArchiveIdentity, ttl time.Duration) (time.Time, []*PostgresBackupDownloadFile, error) {
 	cleanPrefix, err := validateRelativeObjectPath(strings.Trim(prefix, "/"))
 	if err != nil {
 		return time.Time{}, nil, fmt.Errorf("invalid backup archive prefix: %w", err)
@@ -280,7 +324,10 @@ func (s *gcsBackupArchiveStore) CreateDownloadFiles(ctx context.Context, bucket,
 	}
 
 	expiresAt := time.Now().UTC().Add(ttl).Truncate(time.Second)
-	files, err := buildBackupDownloadFiles(ctx, bucket, cleanPrefix, manifestBytes, expiresAt, func(_ context.Context, bkt, objectKey string, exp time.Time) (string, error) {
+	files, err := buildBackupDownloadFiles(ctx, bucket, cleanPrefix, manifestBytes, identity, expiresAt, func(_ context.Context, bkt, objectKey string, exp time.Time) (string, error) {
+		// BucketHandle.SignedURL signs through IAM signBlob without a context,
+		// so cancellation is not propagated. A backup has at most a few hundred
+		// files, which keeps uncancellable signing short.
 		return s.storage.Bucket(bkt).SignedURL(objectKey, &storage.SignedURLOptions{
 			Scheme:         storage.SigningSchemeV4,
 			Method:         http.MethodGet,
@@ -300,9 +347,13 @@ func NewFakeBackupArchiveStore() BackupArchiveStore {
 	return &fakeBackupArchiveStore{}
 }
 
-func (f *fakeBackupArchiveStore) CreateDownloadFiles(ctx context.Context, bucket, prefix string, ttl time.Duration) (time.Time, []*PostgresBackupDownloadFile, error) {
+func (f *fakeBackupArchiveStore) CreateDownloadFiles(ctx context.Context, bucket, prefix string, identity BackupArchiveIdentity, ttl time.Duration) (time.Time, []*PostgresBackupDownloadFile, error) {
 	manifest, err := json.Marshal(backupManifest{
-		SchemaVersion: 1,
+		SchemaVersion: backupManifestSchemaV1,
+		BackupName:    identity.BackupName,
+		SourceUID:     identity.SourceUID,
+		ServerName:    identity.ServerName,
+		BackupID:      identity.BackupID,
 		Objects: []backupManifestItem{
 			{
 				Key:    "server/base/20261125T100000/backup.info",
@@ -325,7 +376,7 @@ func (f *fakeBackupArchiveStore) CreateDownloadFiles(ctx context.Context, bucket
 		return time.Time{}, nil, err
 	}
 	expiresAt := time.Now().UTC().Add(ttl).Truncate(time.Second)
-	files, err := buildBackupDownloadFiles(ctx, bucket, prefix, manifest, expiresAt, func(_ context.Context, bkt, objectKey string, exp time.Time) (string, error) {
+	files, err := buildBackupDownloadFiles(ctx, bucket, prefix, manifest, identity, expiresAt, func(_ context.Context, bkt, objectKey string, exp time.Time) (string, error) {
 		escaped := strings.Split(objectKey, "/")
 		for i, part := range escaped {
 			escaped[i] = url.PathEscape(part)

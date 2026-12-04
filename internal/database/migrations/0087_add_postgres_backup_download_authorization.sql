@@ -14,14 +14,3 @@ VALUES
 	('Team member', 'postgres:backups:download'),
 	('Team owner', 'postgres:backups:download')
 ;
-
--- +goose Down
-DELETE FROM role_authorizations
-WHERE
-	authorization_name = 'postgres:backups:download'
-;
-
-DELETE FROM authorizations
-WHERE
-	name = 'postgres:backups:download'
-;

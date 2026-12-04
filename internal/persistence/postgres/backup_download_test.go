@@ -7,15 +7,27 @@ import (
 	"encoding/json"
 	"fmt"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/google/go-cmp/cmp"
 )
 
+var testBackupIdentity = BackupArchiveIdentity{
+	BackupName: "orders-backup",
+	SourceUID:  "source-uid",
+	ServerName: "pg-orders-main",
+	BackupID:   "20261125T100000",
+}
+
 func TestBuildBackupDownloadFiles(t *testing.T) {
 	manifestBytes, err := json.Marshal(backupManifest{
 		SchemaVersion: 1,
+		BackupName:    testBackupIdentity.BackupName,
+		SourceUID:     testBackupIdentity.SourceUID,
+		ServerName:    testBackupIdentity.ServerName,
+		BackupID:      testBackupIdentity.BackupID,
 		Objects: []backupManifestItem{
 			{
 				Key:    "pg-orders-main/base/20261125T100000/backup.info",
@@ -45,6 +57,7 @@ func TestBuildBackupDownloadFiles(t *testing.T) {
 		"nais-dr-bucket",
 		"/orders-backup/",
 		manifestBytes,
+		testBackupIdentity,
 		expires,
 		func(_ context.Context, bucket, objectKey string, exp time.Time) (string, error) {
 			return fmt.Sprintf("https://storage.googleapis.com/%s/%s?exp=%d", bucket, objectKey, exp.Unix()), nil
@@ -93,12 +106,70 @@ func TestBuildBackupDownloadFilesRejectsInvalidInput(t *testing.T) {
 		return "https://storage.googleapis.com/" + bucket + "/" + objectKey, nil
 	}
 
+	validManifest := func(objects []backupManifestItem) backupManifest {
+		return backupManifest{
+			SchemaVersion: 1,
+			BackupName:    testBackupIdentity.BackupName,
+			SourceUID:     testBackupIdentity.SourceUID,
+			ServerName:    testBackupIdentity.ServerName,
+			BackupID:      testBackupIdentity.BackupID,
+			Objects:       objects,
+		}
+	}
+	validObjects := []backupManifestItem{{Key: "base/file", Size: 1, SHA256: validDigest}}
+	tooManyObjects := make([]backupManifestItem, maxBackupManifestObjects+1)
+	for i := range tooManyObjects {
+		tooManyObjects[i] = backupManifestItem{Key: fmt.Sprintf("wals/%08d", i), Size: 1, SHA256: validDigest}
+	}
+
 	for _, tc := range []struct {
-		name    string
-		bucket  string
-		prefix  string
-		objects []backupManifestItem
+		name     string
+		bucket   string
+		prefix   string
+		objects  []backupManifestItem
+		manifest func(m *backupManifest)
 	}{
+		{
+			name:     "unsupported schema version",
+			bucket:   "bucket",
+			prefix:   "backup",
+			objects:  validObjects,
+			manifest: func(m *backupManifest) { m.SchemaVersion = 2 },
+		},
+		{
+			name:     "manifest for another backup",
+			bucket:   "bucket",
+			prefix:   "backup",
+			objects:  validObjects,
+			manifest: func(m *backupManifest) { m.BackupName = "other-backup" },
+		},
+		{
+			name:     "manifest from another source database",
+			bucket:   "bucket",
+			prefix:   "backup",
+			objects:  validObjects,
+			manifest: func(m *backupManifest) { m.SourceUID = "other-uid" },
+		},
+		{
+			name:     "manifest with another server name",
+			bucket:   "bucket",
+			prefix:   "backup",
+			objects:  validObjects,
+			manifest: func(m *backupManifest) { m.ServerName = "pg-other-main" },
+		},
+		{
+			name:     "manifest with another backup ID",
+			bucket:   "bucket",
+			prefix:   "backup",
+			objects:  validObjects,
+			manifest: func(m *backupManifest) { m.BackupID = "20261126T100000" },
+		},
+		{
+			name:    "too many objects",
+			bucket:  "bucket",
+			prefix:  "backup",
+			objects: tooManyObjects,
+		},
 		{
 			name:    "invalid bucket",
 			bucket:  "bad/bucket",
@@ -164,14 +235,48 @@ func TestBuildBackupDownloadFilesRejectsInvalidInput(t *testing.T) {
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			raw, err := json.Marshal(backupManifest{SchemaVersion: 1, Objects: tc.objects})
+			manifest := validManifest(tc.objects)
+			if tc.manifest != nil {
+				tc.manifest(&manifest)
+			}
+			raw, err := json.Marshal(manifest)
 			if err != nil {
 				t.Fatal(err)
 			}
-			if _, err := buildBackupDownloadFiles(t.Context(), tc.bucket, tc.prefix, raw, expires, nopSign); err == nil {
+			if _, err := buildBackupDownloadFiles(t.Context(), tc.bucket, tc.prefix, raw, testBackupIdentity, expires, nopSign); err == nil {
 				t.Fatal("expected validation error, got nil")
 			}
 		})
+	}
+}
+
+func TestBuildBackupDownloadFilesStopsSigningAfterFailure(t *testing.T) {
+	objects := make([]backupManifestItem, 100)
+	for i := range objects {
+		objects[i] = backupManifestItem{Key: fmt.Sprintf("wals/%08d", i), Size: 1, SHA256: strings.Repeat("a", 64)}
+	}
+	raw, err := json.Marshal(backupManifest{
+		SchemaVersion: 1,
+		BackupName:    testBackupIdentity.BackupName,
+		SourceUID:     testBackupIdentity.SourceUID,
+		ServerName:    testBackupIdentity.ServerName,
+		BackupID:      testBackupIdentity.BackupID,
+		Objects:       objects,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	var calls atomic.Int32
+	_, err = buildBackupDownloadFiles(t.Context(), "bucket", "backup", raw, testBackupIdentity, time.Now(), func(context.Context, string, string, time.Time) (string, error) {
+		calls.Add(1)
+		return "", fmt.Errorf("signBlob denied")
+	})
+	if err == nil {
+		t.Fatal("expected signing error, got nil")
+	}
+	if got := calls.Load(); got > maxConcurrentURLSigns {
+		t.Errorf("signer called %d times after the first failure, want at most %d", got, maxConcurrentURLSigns)
 	}
 }
 

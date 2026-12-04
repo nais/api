@@ -146,7 +146,7 @@ type CreatePostgresBackupDownloadPayload {
 
 "A temporary signed download URL and integrity metadata for one file in a standalone Postgres backup."
 type PostgresBackupDownloadFile {
-	"Relative path of the file within the backup archive."
+	"Path of the file relative to the backup archive root, e.g. `<serverName>/base/<backupID>/data.tar.gz`. Preserve this layout when restoring."
 	key: String!
 	"Temporary HTTPS GET URL for downloading the file directly from object storage."
 	url: String!
