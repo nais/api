@@ -52,6 +52,7 @@ var (
 	RoleIDValkeyWriter         = uuid.MustParse("00000000-0000-4000-8000-00000000000e")
 	RoleIDOpenSearchWriter     = uuid.MustParse("00000000-0000-4000-8000-00000000000f")
 	RoleIDVulnerabilityManager = uuid.MustParse("00000000-0000-4000-8000-000000000010")
+	RoleIDSecretValueViewer    = uuid.MustParse("00000000-0000-4000-8000-000000000011")
 )
 
 type RoleDefinition struct {
@@ -82,13 +83,13 @@ var predefinedRoleMetadata = []predefinedRoleMeta{
 	{
 		id:          RoleIDTeamOwner,
 		name:        "Owner",
-		description: "Grants full team resource, membership, and grant administration permissions.",
+		description: "Manages team resources, membership, and access grants. Viewing secret values requires a separate grant.",
 		category:    RoleCategoryTeamAccess,
 	},
 	{
 		id:          RoleIDTeamMember,
 		name:        "Editor",
-		description: "Manage team resources and settings, but not team membership, access grants, or team deletion.",
+		description: "Manages team resources and settings, but not membership, access grants, team deletion, or viewing secret values.",
 		category:    RoleCategoryTeamAccess,
 	},
 	{
@@ -169,6 +170,12 @@ var predefinedRoleMetadata = []predefinedRoleMeta{
 		description: "Manages ordinary IAM bindings at tenant or team scope without granting resource access.",
 		category:    RoleCategoryAdministration,
 	},
+	{
+		id:          RoleIDSecretValueViewer,
+		name:        "Secret value viewer",
+		description: "Grants permission to view cleartext secret values with temporary elevation and an audit reason.",
+		category:    RoleCategoryResourceAccess,
+	},
 }
 
 func PredefinedRoles() []RoleDefinition {
@@ -176,10 +183,10 @@ func PredefinedRoles() []RoleDefinition {
 
 	byRole := make(map[uuid.UUID][]Permission, len(predefinedRoleMetadata))
 	for _, spec := range specs {
-		if spec.SupportsScope(ScopeTenant) {
+		if !spec.ExplicitRolesOnly && spec.SupportsScope(ScopeTenant) {
 			byRole[RoleIDTenantAdmin] = append(byRole[RoleIDTenantAdmin], spec.Permission)
 		}
-		if spec.SupportsScope(ScopeTeam) {
+		if !spec.ExplicitRolesOnly && spec.SupportsScope(ScopeTeam) {
 			byRole[RoleIDTeamOwner] = append(byRole[RoleIDTeamOwner], spec.Permission)
 		}
 		for _, rid := range spec.PredefinedRoleIDs {
@@ -212,7 +219,7 @@ func (r *RoleDefinition) grantScopes() []ScopeType {
 	switch r.ID {
 	case RoleIDTenantAdmin:
 		return []ScopeType{ScopeTenant}
-	case RoleIDGitHubRepository:
+	case RoleIDGitHubRepository, RoleIDSecretValueViewer:
 		return []ScopeType{ScopeTeam}
 	}
 

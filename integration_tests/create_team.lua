@@ -108,20 +108,20 @@ Test.gql("Create team", function(t)
 					id = Save("teamID"),
 					slug = "newteam",
 					viewerIsOwner = true,
-					member = { role = "OWNER", user = { id = Save("creatorID") } },
+					member = { role = "OWNER", user = { id = NotNull() } },
 				},
 			},
 		},
 	}
 end)
 
-Test.gql("Team creator has an active IAM Owner grant", function(t)
+Test.gql("Team creator inherits the roster Owner grant", function(t)
 	t.addHeader("x-user-email", user:email())
 	t.query [[
 		query {
 			team(slug: "newteam") { viewerIsOwner viewerIsMember }
-			accessGrants(first: 5, filter: { teamSlug: "newteam" }) {
-				nodes { recipientID roleID scope teamSlug managed condition expiresAt }
+			accessGrants(first: 5, filter: { teamSlug: "newteam", audience: TEAM_OWNERS }) {
+				nodes { recipientID audience roleID scope teamSlug managed condition expiresAt }
 			}
 			viewerAccess(checks: [{ permission: "iam.bindings.manage", teamSlug: "newteam" }]) {
 				allowed
@@ -135,11 +135,22 @@ Test.gql("Team creator has an active IAM Owner grant", function(t)
 			accessGrants = {
 				nodes = {
 					{
-						recipientID = State.creatorID,
-						roleID = Save("ownerRoleID"),
+						recipientID = Null,
+						audience = "TEAM_OWNERS",
+						roleID = Save("secretRoleID"),
 						scope = "TEAM",
 						teamSlug = "newteam",
 						managed = false,
+						condition = Null,
+						expiresAt = Null,
+					},
+					{
+						recipientID = Null,
+						audience = "TEAM_OWNERS",
+						roleID = Save("ownerRoleID"),
+						scope = "TEAM",
+						teamSlug = "newteam",
+						managed = true,
 						condition = Null,
 						expiresAt = Null,
 					},
@@ -150,9 +161,12 @@ Test.gql("Team creator has an active IAM Owner grant", function(t)
 	}
 
 	t.query(string.format([[
-		query { node(id: "%s") { ... on AccessRole { name } } }
-	]], State.ownerRoleID))
-	t.check { data = { node = { name = "Owner" } } }
+		query {
+			owner: node(id: "%s") { ... on AccessRole { name } }
+			secretViewer: node(id: "%s") { ... on AccessRole { name } }
+		}
+	]], State.ownerRoleID, State.secretRoleID))
+	t.check { data = { owner = { name = "Owner" }, secretViewer = { name = "Secret value viewer" } } }
 end)
 
 Test.gql("Another user does not own the new team", function(t)

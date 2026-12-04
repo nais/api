@@ -34,6 +34,8 @@ type PolicySnapshot struct {
 	Now      time.Time
 	Bindings []*Binding
 	Roles    map[uuid.UUID]*RoleDefinition
+	// TeamMemberships contains the evaluated user's roster audience per team.
+	TeamMemberships map[slug.Slug]AccessGrantAudience
 }
 
 type loadedPolicySnapshot struct {
@@ -64,9 +66,16 @@ func EvaluateSnapshot(ctx context.Context, principal Principal, reqs []CheckRequ
 	maps.Copy(roles, snapshot.Roles)
 
 	snap := &loadedPolicySnapshot{
-		now:      snapshot.Now.UTC(),
-		bindings: snapshot.Bindings,
-		roles:    roles,
+		now: snapshot.Now.UTC(),
+		bindings: slices.DeleteFunc(slices.Clone(snapshot.Bindings), func(b *Binding) bool {
+			audience := AccessGrantAudience(b.PrincipalKind)
+			if !audience.valid() {
+				return false
+			}
+			return principal.Kind != PrincipalUser || (audience != AudienceAllUsers &&
+				(b.ScopeTeamSlug == nil || snapshot.TeamMemberships[*b.ScopeTeamSlug] != audience))
+		}),
+		roles: roles,
 	}
 
 	out := make([]Decision, len(reqs))

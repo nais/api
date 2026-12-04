@@ -48,11 +48,20 @@ import (
 	"github.com/pressly/goose/v3"
 	"github.com/sirupsen/logrus"
 	"github.com/testcontainers/testcontainers-go/modules/postgres"
+	"google.golang.org/protobuf/reflect/protoreflect"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/client-go/dynamic"
 )
+
+type preflightTestTopic struct{}
+
+func (preflightTestTopic) String() string { return "test-topic" }
+
+func (preflightTestTopic) Publish(context.Context, protoreflect.ProtoMessage, map[string]string) (string, error) {
+	return "test-message", nil
+}
 
 func setupPreflightTestDB(t *testing.T) (context.Context, *pgxpool.Pool) {
 	t.Helper()
@@ -245,7 +254,7 @@ func TestViewerAccessPreflightBatchHiddenTargetsAndExpiryRace(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	gqlSrv, err := graph.NewHandler(gengql.Config{Resolvers: &graph.Resolver{}}, log)
+	gqlSrv, err := graph.NewHandler(gengql.Config{Resolvers: graph.NewResolver("test", preflightTestTopic{}, graph.WithLogger(log))}, log)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -607,7 +616,9 @@ func TestViewerAccessPreflightBatchHiddenTargetsAndExpiryRace(t *testing.T) {
 		if got := execGQL(devActor, history, nil); got["errors"] == nil {
 			t.Errorf("default team read should not list grant history: %v", got)
 		}
-		if got := run(tadminActor, history, nil)["accessGrants"].(map[string]any)["nodes"].([]any); len(got) != 1 {
+		if got := run(tadminActor, history, nil)["accessGrants"].(map[string]any)["nodes"].([]any); !slices.ContainsFunc(got, func(node any) bool {
+			return node.(map[string]any)["id"] == binding["id"]
+		}) {
 			t.Errorf("an explicit reader should still see the revoked grant: %v", got)
 		}
 		activity := run(tadminActor, `query {
@@ -704,9 +715,9 @@ func TestViewerAccessPreflightBatchHiddenTargetsAndExpiryRace(t *testing.T) {
 			return dynamicClients[env].Resource(gvr), nil
 		}
 		ctx := secret.NewLoaderContext(makeReqCtx(devActor), secretWatcher, client, dynamicClients, []string{"dev", "prod"}, log)
-		input := secret.ViewSecretValuesInput{Team: payments, Environment: "dev", Name: "relabelled", Reason: "Validate inherited secret access"}
-		if payload, err := secret.ViewSecretValues(ctx, input); err != nil || payload == nil {
-			t.Errorf("expected inherited secret access, payload returned=%v, error=%v", payload != nil, err)
+		input := secret.ViewSecretValuesInput{Team: payments, Environment: "dev", Name: "relabelled", Reason: "Verify secret access stays separate"}
+		if payload, err := secret.ViewSecretValues(ctx, input); payload != nil || !errors.Is(err, iam.ErrPermissionDenied) {
+			t.Errorf("tenant Editor must not confer secret access, payload returned=%v, error=%v", payload != nil, err)
 		}
 		save(nil, tenantSaved["revision"], keep, "test complete")
 
@@ -742,7 +753,7 @@ func TestViewerAccessPreflightBatchHiddenTargetsAndExpiryRace(t *testing.T) {
 		}
 	})
 
-	t.Run("changing legacy membership reconciles only its backfilled grant", func(t *testing.T) {
+	t.Run("changing membership immediately changes inherited access", func(t *testing.T) {
 		const email = "legacy-member@example.com"
 		var id uuid.UUID
 		if err := pool.QueryRow(baseCtx, `
@@ -771,7 +782,7 @@ func TestViewerAccessPreflightBatchHiddenTargetsAndExpiryRace(t *testing.T) {
 			t.Fatal(err)
 		}
 		if err := iam.AuthorizePrincipal(setupCtx, member, adminCheck); err != nil {
-			t.Fatalf("backfilled Owner did not confer grant administration: %v", err)
+			t.Fatalf("roster Owner did not confer grant administration: %v", err)
 		}
 		legacyActor := authz.ActorFromContext(setupCtx)
 		if err := team.SetMemberRole(setupCtx, team.SetTeamMemberRoleInput{
@@ -785,12 +796,12 @@ func TestViewerAccessPreflightBatchHiddenTargetsAndExpiryRace(t *testing.T) {
 		if report, err := iam.BackfillFromLegacy(setupCtx, pool); err != nil || report.UserBindingsCreated != 0 || report.UserBindingsRevoked != 0 {
 			t.Fatalf("legacy role change left changes for backfill to reconcile: report=%+v, err=%v", report, err)
 		}
-		check, err := iam.ExistingResourceCheck(secret.PermissionReadValues, payments, "dev", secret.TargetKindSecret, "example", nil, "")
+		check, err := iam.TeamTargetCheck(team.PermissionUpdate, payments, team.TargetKindTeam, payments.String())
 		if err != nil {
 			t.Fatal(err)
 		}
 		if err := iam.AuthorizePrincipal(setupCtx, member, check); err != nil {
-			t.Fatalf("backfilled Editor grant did not confer team access: %v", err)
+			t.Fatalf("roster Editor did not confer team access: %v", err)
 		}
 		if err := team.RemoveMember(setupCtx, team.RemoveTeamMemberInput{UserID: id, UserEmail: email, TeamSlug: payments},
 			legacyActor); err != nil {
@@ -811,13 +822,102 @@ func TestViewerAccessPreflightBatchHiddenTargetsAndExpiryRace(t *testing.T) {
 				t.Errorf("expected only the manual grant at %s scope: %v", scope.Scope, grants.Bindings)
 			}
 		}
-		for _, event := range []struct{ action, role string }{{"REMOVED", "Owner"}, {"ADDED", "Editor"}, {"REMOVED", "Editor"}} {
-			var actor string
-			err := pool.QueryRow(baseCtx, `SELECT actor FROM activity_log_entries
-				WHERE resource_type = 'ACCESS_GRANT' AND action = $2 AND team_slug = $1 AND resource_name = $3`, payments, event.action, event.role).Scan(&actor)
-			if err != nil || actor != tadminActor.Email {
-				t.Errorf("missing legacy grant activity %+v: actor=%q, err=%v", event, actor, err)
+		var count int
+		if err := pool.QueryRow(baseCtx, `SELECT COUNT(*) FROM activity_log_entries
+			WHERE resource_type = 'ACCESS_GRANT' AND team_slug = $1`, payments).Scan(&count); err != nil || count != 0 {
+			t.Errorf("roster changes should not log personal grant mutations: count=%d, err=%v", count, err)
+		}
+	})
+
+	t.Run("audience grant editing and Viewer roster membership", func(t *testing.T) {
+		if _, err := pool.Exec(baseCtx, `
+			INSERT INTO user_roles (user_id, role_name, target_team_slug)
+			VALUES ($1, 'Team owner', 'vault-team'), ($2, 'Team member', 'vault-team')
+		`, tadminID, devUserID); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() {
+			if _, err := pool.Exec(baseCtx, `DELETE FROM user_roles WHERE target_team_slug = 'vault-team'`); err != nil {
+				t.Error(err)
 			}
+		})
+		run := func(actor authz.AuthenticatedUser, query string, vars map[string]any) map[string]any {
+			t.Helper()
+			got := execGQL(actor, query, vars)
+			if got["errors"] != nil {
+				t.Fatalf("GraphQL: %v", got["errors"])
+			}
+			return got["data"].(map[string]any)
+		}
+		gvr := schema.GroupVersionResource{Version: "v1", Resource: "secrets"}
+		_, err := dynamicClients["dev"].Resource(gvr).Namespace("vault-team").Create(baseCtx, &unstructured.Unstructured{
+			Object: map[string]any{
+				"apiVersion": "v1", "kind": "Secret",
+				"metadata": map[string]any{"name": "audience-test", "namespace": "vault-team"},
+				"data":     map[string]any{"value": "dGVzdA=="},
+			},
+		}, metav1.CreateOptions{})
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		const list = `{ accessGrants(filter:{teamSlug:"vault-team", audience:TEAM_MEMBERS}) {
+			revision nodes { id audience managed recipientID }
+		} }`
+		read := func() map[string]any {
+			return run(devActor, list, nil)["accessGrants"].(map[string]any)
+		}
+		initial := read()
+		if nodes := initial["nodes"].([]any); len(nodes) != 1 || nodes[0].(map[string]any)["managed"] != true {
+			t.Fatalf("expected managed Editor grant: %v", initial)
+		}
+		roles := run(tadminActor, `{ accessRoles(filter:{grantScope:TEAM}) { nodes { id name } } }`, nil)["accessRoles"].(map[string]any)["nodes"].([]any)
+		idx := slices.IndexFunc(roles, func(node any) bool { return node.(map[string]any)["name"] == "Secret value viewer" })
+		if idx < 0 {
+			t.Fatal("Secret value viewer role is missing")
+		}
+		secretRoleID := roles[idx].(map[string]any)["id"]
+		const mutation = `mutation($input:SetAccessGrantsInput!) { setAccessGrants(input:$input) {
+			audience recipient { ... on User { id } } grants { revision nodes { audience managed recipientID } }
+		} }`
+		input := map[string]any{
+			"teamSlug": "vault-team", "audience": "TEAM_MEMBERS", "expectedRevision": initial["revision"],
+			"grants": []any{map[string]any{"roleID": secretRoleID}},
+		}
+		saved := run(tadminActor, mutation, map[string]any{"input": input})["setAccessGrants"].(map[string]any)
+		if saved["audience"] != "TEAM_MEMBERS" || saved["recipient"] != nil {
+			t.Errorf("unexpected recipient for audience grant: %v", saved)
+		}
+		checkSecret := func(want bool) {
+			t.Helper()
+			got := run(devActor, `{ viewerAccess(checks:[{permission:"secrets.read_values", teamSlug:"vault-team",
+				environmentName:"dev", resourceName:"audience-test"}]) { allowed } }`, nil)["viewerAccess"].([]any)
+			if len(got) != 1 || got[0].(map[string]any)["allowed"] != want {
+				t.Errorf("expected member cleartext access=%v, got %v", want, got)
+			}
+			input := secret.ViewSecretValuesInput{
+				Team: "vault-team", Environment: "dev", Name: "audience-test", Reason: "Verify audience secret access",
+			}
+			payload, err := secret.ViewSecretValues(makeReqCtx(devActor), input)
+			if (want && (err != nil || payload == nil)) || (!want && (payload != nil || !errors.Is(err, iam.ErrPermissionDenied))) {
+				t.Errorf("viewing secret values allowed=%v: payload returned=%v, error=%v", want, payload != nil, err)
+			}
+		}
+		checkSecret(true)
+		input["expectedRevision"] = saved["grants"].(map[string]any)["revision"]
+		input["grants"] = []any{}
+		input["revokeReason"] = "Disable member secret viewing"
+		run(tadminActor, mutation, map[string]any{"input": input})
+		checkSecret(false)
+		const setViewer = `mutation { setTeamMemberRole(input:{teamSlug:"vault-team", userEmail:"dev@example.com", role:VIEWER}) {
+			member { role }
+		} }`
+		if result := run(tadminActor, setViewer, nil)["setTeamMemberRole"].(map[string]any); result["member"].(map[string]any)["role"] != "VIEWER" {
+			t.Errorf("unexpected roster role: %v", result)
+		}
+		const membership = `{ team(slug:"vault-team") { viewerIsMember member(email:"dev@example.com") { role } } }`
+		if result := run(devActor, membership, nil)["team"].(map[string]any); result["viewerIsMember"] != true || result["member"].(map[string]any)["role"] != "VIEWER" {
+			t.Errorf("Viewer should still be on the roster: %v", result)
 		}
 	})
 

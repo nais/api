@@ -6,7 +6,6 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/nais/api/internal/auth/authz"
-	"github.com/nais/api/internal/auth/iam"
 	"github.com/nais/api/internal/graph/apierror"
 	"github.com/nais/api/internal/graph/gengql"
 	"github.com/nais/api/internal/graph/pagination"
@@ -290,18 +289,19 @@ func (r *teamResolver) Members(ctx context.Context, obj *team.Team, first *int, 
 }
 
 func (r *teamResolver) ViewerIsOwner(ctx context.Context, obj *team.Team) (bool, error) {
-	return team.UserIsOwner(ctx, obj.Slug, authz.ActorFromContext(ctx).User.GetID())
+	actor := authz.ActorFromContext(ctx)
+	if actor.User.IsServiceAccount() {
+		return false, nil
+	}
+	return team.UserIsOwner(ctx, obj.Slug, actor.User.GetID())
 }
 
 func (r *teamResolver) ViewerIsMember(ctx context.Context, obj *team.Team) (bool, error) {
-	if iam.IsEnforcing(ctx) {
-		p, err := iam.PrincipalFromContext(ctx)
-		if err != nil {
-			return false, err
-		}
-		return iam.IsDirectTeamMember(ctx, p, obj.Slug)
+	actor := authz.ActorFromContext(ctx)
+	if actor.User.IsServiceAccount() {
+		return false, nil
 	}
-	return team.UserIsMember(ctx, obj.Slug, authz.ActorFromContext(ctx).User.GetID())
+	return team.UserIsMember(ctx, obj.Slug, actor.User.GetID())
 }
 
 func (r *teamResolver) Environments(ctx context.Context, obj *team.Team) ([]*team.TeamEnvironment, error) {

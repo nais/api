@@ -17,29 +17,45 @@ import (
 
 type RecipientGrantScope struct {
 	Principal Principal
+	Audience  AccessGrantAudience
 	Scope     ScopeType
 	Team      *slug.Slug
 }
 
 func (s RecipientGrantScope) params() (iamsql.ListBindingsInScopeParams, string, error) {
 	params := iamsql.ListBindingsInScopeParams{ScopeType: string(s.Scope), ScopeTeamSlug: s.Team}
-	var id uuid.UUID
-	switch s.Principal.Kind {
-	case PrincipalUser:
-		id = s.Principal.UserID
-		params.UserID = &id
-	case PrincipalServiceAccount:
-		id = s.Principal.ServiceAccount
-		params.ServiceAccountID = &id
+	kind, recipientKey := string(s.Principal.Kind), ""
+	if s.Audience != "" {
+		if s.Principal != (Principal{}) {
+			return params, "", fmt.Errorf("%w: choose either an individual recipient or an audience", ErrInvalidTarget)
+		}
+		if err := s.Audience.validateScope(s.Scope); err != nil {
+			return params, "", err
+		}
+		kind = string(s.Audience)
+	} else {
+		switch s.Principal.Kind {
+		case PrincipalUser:
+			if s.Principal.UserID != uuid.Nil {
+				params.UserID = &s.Principal.UserID
+				recipientKey = s.Principal.UserID.String()
+			}
+		case PrincipalServiceAccount:
+			if s.Principal.ServiceAccount != uuid.Nil {
+				params.ServiceAccountID = &s.Principal.ServiceAccount
+				recipientKey = s.Principal.ServiceAccount.String()
+			}
+		}
+		if recipientKey == "" {
+			return params, "", fmt.Errorf("%w: choose a user, service account, or audience", ErrInvalidTarget)
+		}
 	}
-	if id == uuid.Nil {
-		return params, "", fmt.Errorf("%w: choose a user or service account", ErrInvalidTarget)
-	}
+	params.PrincipalKind = &kind
 	var team slug.Slug
 	if s.Team != nil {
 		team = *s.Team
 	}
-	return params, fmt.Sprintf("iam-grants:%s:%s:%s:%s", s.Principal.Kind, id, s.Scope, team), nil
+	return params, fmt.Sprintf("iam-grants:%s:%s:%s:%s", kind, recipientKey, s.Scope, team), nil
 }
 
 type RecipientGrants struct {
@@ -48,7 +64,7 @@ type RecipientGrants struct {
 }
 
 func (b *Binding) editable() bool {
-	return b.Source == BindingSourceManual || b.fromLegacyTeamMembership()
+	return b.Source == BindingSourceManual
 }
 
 func readRecipientGrants(ctx context.Context, params iamsql.ListBindingsInScopeParams, key string) (*RecipientGrants, error) {
@@ -142,7 +158,7 @@ func SetRecipientGrants(ctx context.Context, actor Principal, scope RecipientGra
 		for _, grant := range desired {
 			if grant.BindingID == nil {
 				if _, err := grantBinding(ctx, actor, GrantBindingInput{
-					Principal: scope.Principal, RoleID: grant.RoleID, ScopeType: scope.Scope, TeamSlug: scope.Team,
+					Principal: scope.Principal, Audience: scope.Audience, RoleID: grant.RoleID, ScopeType: scope.Scope, TeamSlug: scope.Team,
 					ConditionCEL: grant.Condition, ExpiresAt: grant.ExpiresAt,
 				}, policy); err != nil {
 					return err

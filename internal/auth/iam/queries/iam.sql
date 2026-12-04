@@ -277,44 +277,6 @@ ORDER BY
 	id ASC
 ;
 
--- name: DeleteLegacyUserTeamRole :exec
-DELETE FROM user_roles
-WHERE
-	user_id = @user_id
-	AND target_team_slug = @team_slug::slug
-	AND role_name = @role_name
-;
-
--- name: RevokeLegacyTeamMemberGrants :many
-WITH
-	revoked AS (
-		UPDATE iam_bindings
-		SET
-			revoked_at = @revoked_at,
-			revoked_by_kind = @revoked_by_kind,
-			revoked_by_identity = @revoked_by_identity,
-			revoke_reason = @revoke_reason::TEXT,
-			revision = revision + 1
-		WHERE
-			revoked_at IS NULL
-			AND source = 'MIGRATION_BACKFILL'
-			AND source_key = 'legacy_user_roles'
-			AND principal_kind = 'USER'
-			AND scope_type = 'TEAM'
-			AND scope_team_slug = @team_slug::slug
-			AND user_id = @user_id::UUID
-			AND role_id IS DISTINCT FROM sqlc.narg('keep_role_id')::UUID
-		RETURNING
-			*
-	)
-SELECT
-	*
-FROM
-	revoked
-ORDER BY
-	id ASC
-;
-
 -- name: PinRepositoryIDOnBindings :exec
 UPDATE iam_bindings
 SET
@@ -351,23 +313,46 @@ SELECT
 FROM
 	iam_bindings
 WHERE
-	principal_kind = @principal_kind::TEXT
-	AND revoked_at IS NULL
+	revoked_at IS NULL
 	AND (
 		expires_at IS NULL
 		OR @eval_time::TIMESTAMPTZ < expires_at
 	)
 	AND (
 		(
-			principal_kind = 'USER'
-			AND user_id = sqlc.narg('user_id')
+			@principal_kind::TEXT = 'USER'
+			AND (
+				(
+					iam_bindings.principal_kind = 'USER'
+					AND iam_bindings.user_id = sqlc.narg('user_id')
+				)
+				OR principal_kind = 'ALL_USERS'
+				OR (
+					principal_kind IN ('TEAM_OWNERS', 'TEAM_MEMBERS')
+					AND EXISTS (
+						SELECT
+							1
+						FROM
+							user_roles
+						WHERE
+							user_roles.user_id = sqlc.narg('user_id')
+							AND user_roles.target_team_slug = iam_bindings.scope_team_slug
+							AND user_roles.role_name = CASE iam_bindings.principal_kind
+								WHEN 'TEAM_OWNERS' THEN 'Team owner'
+								WHEN 'TEAM_MEMBERS' THEN 'Team member'
+							END
+					)
+				)
+			)
 		)
 		OR (
-			principal_kind = 'SERVICE_ACCOUNT'
+			@principal_kind::TEXT = 'SERVICE_ACCOUNT'
+			AND principal_kind = 'SERVICE_ACCOUNT'
 			AND service_account_id = sqlc.narg('service_account_id')
 		)
 		OR (
-			principal_kind = 'GITHUB_REPOSITORY'
+			@principal_kind::TEXT = 'GITHUB_REPOSITORY'
+			AND principal_kind = 'GITHUB_REPOSITORY'
 			AND (
 				(
 					@github_repository_id::TEXT <> ''
@@ -507,6 +492,10 @@ FROM
 WHERE
 	scope_type = @scope_type
 	AND COALESCE(scope_team_slug::TEXT, '') = COALESCE((sqlc.narg('scope_team_slug')::slug)::TEXT, '')
+	AND (
+		sqlc.narg('principal_kind')::TEXT IS NULL
+		OR principal_kind = sqlc.narg('principal_kind')::TEXT
+	)
 	AND (
 		sqlc.narg('user_id')::UUID IS NULL
 		OR user_id = sqlc.narg('user_id')

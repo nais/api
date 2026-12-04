@@ -274,6 +274,16 @@ enum AccessGrantScope {
 	TEAM
 }
 
+"A group of signed-in users that can receive an access grant."
+enum AccessGrantAudience {
+	"All signed-in users. Does not include service accounts or repository identities."
+	ALL_USERS
+	"Users listed as owners of the selected team. Only available at team scope."
+	TEAM_OWNERS
+	"Users listed as regular members of the selected team. Does not include owners or Viewers. Only available at team scope."
+	TEAM_MEMBERS
+}
+
 "Selects which access roles to list."
 input AccessRoleFilter {
 	"Include this team's custom roles. Omit to list only built-in and tenant-defined roles."
@@ -302,7 +312,7 @@ type AccessRoleEdge {
 	cursor: Cursor!
 }
 
-"An assignment of an access role to a user, service account, or repository."
+"An assignment of an access role to an individual identity or a group of users."
 type AccessGrant implements Node {
 	"The global identifier of the grant."
 	id: ID!
@@ -310,6 +320,8 @@ type AccessGrant implements Node {
 	roleID: ID!
 	"The identifier of the user or service account receiving the grant, if applicable."
 	recipientID: ID
+	"The group receiving the grant, if it was issued to a group."
+	audience: AccessGrantAudience
 	"The repository name if the grant was issued to a repository."
 	repositoryName: String
 	"The team the grant applies to. Only set for single-team grants."
@@ -332,6 +344,8 @@ type AccessGrant implements Node {
 
 "Selects which access grants to list."
 input AccessGrantFilter {
+	"List grants issued to this group. Omit to list grants for all recipients in the selected scope."
+	audience: AccessGrantAudience
 	"List grants issued to this team. Only accepted at TEAM scope."
 	teamSlug: Slug
 	"The scope to list. Defaults to TEAM with a team slug, or TENANT otherwise."
@@ -348,7 +362,7 @@ type AccessGrantConnection {
 	edges: [AccessGrantEdge!]!
 	"Pagination information."
 	pageInfo: PageInfo!
-	"The revision to send when saving grants for this recipient and scope. Null on lists for multiple recipients."
+	"The revision to send when saving grants for this recipient and scope. Null on lists for multiple recipients or when including history."
 	revision: String
 }
 
@@ -410,8 +424,10 @@ type DeleteAccessRolePayload {
 
 "The desired active editable grants for one recipient at one scope."
 input SetAccessGrantsInput {
-	"The user or service account receiving the grants."
-	recipientID: ID!
+	"The user or service account receiving the grants. Supply either this or audience."
+	recipientID: ID
+	"The group receiving the grants. Supply either this or recipientID."
+	audience: AccessGrantAudience
 	"The team whose grants to replace. Omit to replace grants issued at tenant level."
 	teamSlug: Slug
 	"The revision from the recipient's grants at this scope. Read all pages before replacing the grants."
@@ -439,8 +455,10 @@ union AccessGrantRecipient = User | ServiceAccount
 
 "The recipient and active grants after replacing the editable grants at the selected scope."
 type SetAccessGrantsPayload {
-	"The recipient of the grants."
-	recipient: AccessGrantRecipient!
+	"The user or service account receiving the grants, if applicable."
+	recipient: AccessGrantRecipient
+	"The group receiving the grants, if applicable."
+	audience: AccessGrantAudience
 	"The recipient's active grants issued at the selected scope, including managed grants."
 	grants(
 		"Return the first grants in the list."

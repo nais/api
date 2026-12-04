@@ -173,6 +173,7 @@ type DirectiveRoot struct {
 
 type ComplexityRoot struct {
 	AccessGrant struct {
+		Audience       func(childComplexity int) int
 		Condition      func(childComplexity int) int
 		CreatedAt      func(childComplexity int) int
 		ExpiresAt      func(childComplexity int) int
@@ -2940,6 +2941,7 @@ type ComplexityRoot struct {
 	}
 
 	SetAccessGrantsPayload struct {
+		Audience  func(childComplexity int) int
 		Grants    func(childComplexity int, first *int, after *pagination.Cursor, last *int, before *pagination.Cursor) int
 		Recipient func(childComplexity int) int
 	}
@@ -4513,6 +4515,13 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 	ec := newExecutionContext(nil, e, nil)
 	_ = ec
 	switch typeName + "." + field {
+
+	case "AccessGrant.audience":
+		if e.ComplexityRoot.AccessGrant.Audience == nil {
+			break
+		}
+
+		return e.ComplexityRoot.AccessGrant.Audience(childComplexity), true
 
 	case "AccessGrant.condition":
 		if e.ComplexityRoot.AccessGrant.Condition == nil {
@@ -17016,6 +17025,13 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 
 		return e.ComplexityRoot.ServiceMaintenanceActivityLogEntry.TeamSlug(childComplexity), true
 
+	case "SetAccessGrantsPayload.audience":
+		if e.ComplexityRoot.SetAccessGrantsPayload.Audience == nil {
+			break
+		}
+
+		return e.ComplexityRoot.SetAccessGrantsPayload.Audience(childComplexity), true
+
 	case "SetAccessGrantsPayload.grants":
 		if e.ComplexityRoot.SetAccessGrantsPayload.Grants == nil {
 			break
@@ -28252,6 +28268,16 @@ enum AccessGrantScope {
 	TEAM
 }
 
+"A group of signed-in users that can receive an access grant."
+enum AccessGrantAudience {
+	"All signed-in users. Does not include service accounts or repository identities."
+	ALL_USERS
+	"Users listed as owners of the selected team. Only available at team scope."
+	TEAM_OWNERS
+	"Users listed as regular members of the selected team. Does not include owners or Viewers. Only available at team scope."
+	TEAM_MEMBERS
+}
+
 "Selects which access roles to list."
 input AccessRoleFilter {
 	"Include this team's custom roles. Omit to list only built-in and tenant-defined roles."
@@ -28280,7 +28306,7 @@ type AccessRoleEdge {
 	cursor: Cursor!
 }
 
-"An assignment of an access role to a user, service account, or repository."
+"An assignment of an access role to an individual identity or a group of users."
 type AccessGrant implements Node {
 	"The global identifier of the grant."
 	id: ID!
@@ -28288,6 +28314,8 @@ type AccessGrant implements Node {
 	roleID: ID!
 	"The identifier of the user or service account receiving the grant, if applicable."
 	recipientID: ID
+	"The group receiving the grant, if it was issued to a group."
+	audience: AccessGrantAudience
 	"The repository name if the grant was issued to a repository."
 	repositoryName: String
 	"The team the grant applies to. Only set for single-team grants."
@@ -28310,6 +28338,8 @@ type AccessGrant implements Node {
 
 "Selects which access grants to list."
 input AccessGrantFilter {
+	"List grants issued to this group. Omit to list grants for all recipients in the selected scope."
+	audience: AccessGrantAudience
 	"List grants issued to this team. Only accepted at TEAM scope."
 	teamSlug: Slug
 	"The scope to list. Defaults to TEAM with a team slug, or TENANT otherwise."
@@ -28326,7 +28356,7 @@ type AccessGrantConnection {
 	edges: [AccessGrantEdge!]!
 	"Pagination information."
 	pageInfo: PageInfo!
-	"The revision to send when saving grants for this recipient and scope. Null on lists for multiple recipients."
+	"The revision to send when saving grants for this recipient and scope. Null on lists for multiple recipients or when including history."
 	revision: String
 }
 
@@ -28388,8 +28418,10 @@ type DeleteAccessRolePayload {
 
 "The desired active editable grants for one recipient at one scope."
 input SetAccessGrantsInput {
-	"The user or service account receiving the grants."
-	recipientID: ID!
+	"The user or service account receiving the grants. Supply either this or audience."
+	recipientID: ID
+	"The group receiving the grants. Supply either this or recipientID."
+	audience: AccessGrantAudience
 	"The team whose grants to replace. Omit to replace grants issued at tenant level."
 	teamSlug: Slug
 	"The revision from the recipient's grants at this scope. Read all pages before replacing the grants."
@@ -28417,8 +28449,10 @@ union AccessGrantRecipient = User | ServiceAccount
 
 "The recipient and active grants after replacing the editable grants at the selected scope."
 type SetAccessGrantsPayload {
-	"The recipient of the grants."
-	recipient: AccessGrantRecipient!
+	"The user or service account receiving the grants, if applicable."
+	recipient: AccessGrantRecipient
+	"The group receiving the grants, if applicable."
+	audience: AccessGrantAudience
 	"The recipient's active grants issued at the selected scope, including managed grants."
 	grants(
 		"Return the first grants in the list."
@@ -35702,7 +35736,7 @@ type Team implements Node {
 			reason: "Use ` + "`" + `viewerAccess` + "`" + ` to check specific team permissions for the current caller instead of relying on role names."
 		)
 
-	"Whether or not the viewer is a member of the team."
+	"Whether the signed-in user is on the team roster, including as a Viewer."
 	viewerIsMember: Boolean!
 
 	"Environments for the team."
@@ -35985,11 +36019,14 @@ enum TeamMemberOrderField {
 
 "Team member roles."
 enum TeamMemberRole {
-	"Member, full access including elevation."
+	"Regular team member. Receives the team’s member grants and syncs to external groups."
 	MEMBER
 
-	"Team owner, full access to the team including member management."
+	"Team owner. Receives the team’s owner grants and syncs to external groups."
 	OWNER
+
+	"Read-only membership. Viewers do not receive team owner or member grants and do not sync to external groups."
+	VIEWER
 }
 
 extend enum ActivityLogEntryResourceType {
@@ -40326,6 +40363,8 @@ func (ec *executionContext) childFields_AccessGrant(ctx context.Context, field g
 		return ec.fieldContext_AccessGrant_roleID(ctx, field)
 	case "recipientID":
 		return ec.fieldContext_AccessGrant_recipientID(ctx, field)
+	case "audience":
+		return ec.fieldContext_AccessGrant_audience(ctx, field)
 	case "repositoryName":
 		return ec.fieldContext_AccessGrant_repositoryName(ctx, field)
 	case "teamSlug":
@@ -43922,6 +43961,8 @@ func (ec *executionContext) childFields_SetAccessGrantsPayload(ctx context.Conte
 	switch field.Name {
 	case "recipient":
 		return ec.fieldContext_SetAccessGrantsPayload_recipient(ctx, field)
+	case "audience":
+		return ec.fieldContext_SetAccessGrantsPayload_audience(ctx, field)
 	case "grants":
 		return ec.fieldContext_SetAccessGrantsPayload_grants(ctx, field)
 	}

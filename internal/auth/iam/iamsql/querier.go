@@ -15,7 +15,6 @@ type Querier interface {
 	CreateCustomRole(ctx context.Context, arg CreateCustomRoleParams) (*IamCustomRole, error)
 	DeleteCustomRole(ctx context.Context, id uuid.UUID) (int64, error)
 	DeleteCustomRolePermissionsExcept(ctx context.Context, arg DeleteCustomRolePermissionsExceptParams) error
-	DeleteLegacyUserTeamRole(ctx context.Context, arg DeleteLegacyUserTeamRoleParams) error
 	FindActiveAutomatedBinding(ctx context.Context, arg FindActiveAutomatedBindingParams) (*IamBinding, error)
 	GetBindingByID(ctx context.Context, id uuid.UUID) (*IamBinding, error)
 	GetCustomRoleByID(ctx context.Context, id uuid.UUID) (*IamCustomRole, error)
@@ -37,7 +36,6 @@ type Querier interface {
 	PinRepositoryIDOnBindings(ctx context.Context, arg PinRepositoryIDOnBindingsParams) error
 	RevokeAutomatedUserBindingsNotInSet(ctx context.Context, arg RevokeAutomatedUserBindingsNotInSetParams) ([]*RevokeAutomatedUserBindingsNotInSetRow, error)
 	RevokeBinding(ctx context.Context, arg RevokeBindingParams) (*IamBinding, error)
-	RevokeLegacyTeamMemberGrants(ctx context.Context, arg RevokeLegacyTeamMemberGrantsParams) ([]*RevokeLegacyTeamMemberGrantsRow, error)
 	UpdateCustomRole(ctx context.Context, arg UpdateCustomRoleParams) (*IamCustomRole, error)
 	UpdateEditableBinding(ctx context.Context, arg UpdateEditableBindingParams) (*IamBinding, error)
 }

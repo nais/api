@@ -35,7 +35,8 @@ func init() {
 			iam.HumanOnly(),
 			iam.OnEnv(),
 			iam.OnLabels(),
-			iam.GrantTo(iam.RoleIDTeamMember),
+			iam.ExplicitRolesOnly(),
+			iam.GrantTo(iam.RoleIDSecretValueViewer),
 			iam.LegacyAuthz("teams:secrets:read-values"),
 			iam.WithOpenPolicy(iam.OpenPolicySensitiveAdminAccess)),
 	)

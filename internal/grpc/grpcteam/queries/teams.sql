@@ -53,6 +53,7 @@ FROM
 	JOIN users ON users.id = user_roles.user_id
 WHERE
 	users.email = LOWER(@email)
+	AND user_roles.role_name IN ('Team member', 'Team owner')
 ORDER BY
 	slug ASC
 LIMIT
@@ -77,6 +78,7 @@ FROM
 	JOIN users ON users.id = user_roles.user_id
 WHERE
 	user_roles.target_team_slug = @team_slug::slug
+	AND user_roles.role_name IN ('Team member', 'Team owner')
 ORDER BY
 	users.name ASC
 LIMIT
@@ -93,6 +95,7 @@ FROM
 	JOIN teams ON teams.slug = user_roles.target_team_slug
 WHERE
 	user_roles.target_team_slug = @team_slug::slug
+	AND user_roles.role_name IN ('Team member', 'Team owner')
 ;
 
 -- name: UpdateExternalReferences :exec

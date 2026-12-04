@@ -90,7 +90,7 @@ func TestBackfillIdempotencyReconciliationAndShadowComparison(t *testing.T) {
 	adminActor := &user.User{UUID: adminID, Email: "admin@example.com", Admin: true}
 	scopedActor := &user.User{UUID: scopedOnlyID, Email: "scopedonly@example.com"}
 
-	// Before backfill runs, legacy allows memberActor while IAM is empty -> records OLD_ALLOW_NEW_DENY, executing legacyFn once!
+	// Roster grants are already active before backfill runs.
 	appUpdCheck, _ := iam.UpdateResourceCheck(application.PermissionUpdate, payments, "dev", application.TargetKindApplication, "checkout", nil, nil, "1")
 	legacyCalls := 0
 	_, err := iam.CheckOrLegacy(makeShadowCtx(memberActor), appUpdCheck, func(ctx context.Context) error {
@@ -103,8 +103,8 @@ func TestBackfillIdempotencyReconciliationAndShadowComparison(t *testing.T) {
 	if legacyCalls != 1 {
 		t.Errorf("expected legacyFn called once, got %d", legacyCalls)
 	}
-	if len(observed) != 1 || observed[0].Divergence != iam.DivergenceOldAllowNewDeny {
-		t.Fatalf("expected OLD_ALLOW_NEW_DENY before backfill, got %+v", observed)
+	if len(observed) != 1 || observed[0].Divergence != iam.DivergenceNone {
+		t.Fatalf("expected matching authorization before backfill, got %+v", observed)
 	}
 
 	// Run initial backfill!
@@ -112,7 +112,7 @@ func TestBackfillIdempotencyReconciliationAndShadowComparison(t *testing.T) {
 	if err != nil {
 		t.Fatalf("BackfillFromLegacy #1: %v", err)
 	}
-	if report1.AdminsSynced != 1 || report1.UserBindingsCreated != 2 || report1.SABindingsCreated != 2 || report1.RepoBindingsCreated != 2 {
+	if report1.AdminsSynced != 1 || report1.UserBindingsCreated != 0 || report1.SABindingsCreated != 2 || report1.RepoBindingsCreated != 2 {
 		t.Errorf("unexpected initial backfill counts: %+v", report1)
 	}
 	if len(report1.UnmappedIdentities) != 1 {
@@ -232,7 +232,7 @@ func TestBackfillIdempotencyReconciliationAndShadowComparison(t *testing.T) {
 	if err != nil {
 		t.Fatalf("BackfillFromLegacy #3: %v", err)
 	}
-	if report3.AdminsRevoked != 1 || report3.UserBindingsRevoked != 1 || report3.RepoBindingsRevoked != 1 || report3.RepoBindingsUpdated != 1 {
+	if report3.AdminsRevoked != 1 || report3.UserBindingsRevoked != 0 || report3.RepoBindingsRevoked != 1 || report3.RepoBindingsUpdated != 1 {
 		t.Errorf("unexpected reconciliation counts on rerun #3: %+v", report3)
 	}
 
@@ -241,7 +241,7 @@ func TestBackfillIdempotencyReconciliationAndShadowComparison(t *testing.T) {
 	if err := iam.AuthorizePrincipal(enforceCtx, scopedPrincipal, appUpdCheck); err != nil {
 		t.Errorf("expected MANUAL scoped binding to survive backfill reconciliation: %v", err)
 	}
-	// Verify removed member lost access in ModeEnforce!
+	// Removing the roster membership removed its grants without a personal binding to reconcile.
 	if err := iam.AuthorizePrincipal(enforceCtx, iam.UserPrincipal(memberID, "member@example.com"), appUpdCheck); err == nil {
 		t.Error("expected removed legacy member to lose IAM access after reconciliation")
 	}

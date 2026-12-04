@@ -185,6 +185,7 @@ FROM
 	JOIN user_roles ON user_roles.target_team_slug = teams.slug
 WHERE
 	user_roles.user_id = $1
+	AND user_roles.role_name IN ('Team member', 'Team owner')
 	AND teams.google_group_email IS NOT NULL
 `
 

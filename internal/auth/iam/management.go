@@ -34,6 +34,7 @@ type UpdateRoleInput struct {
 
 type GrantBindingInput struct {
 	Principal    Principal
+	Audience     AccessGrantAudience
 	RoleID       uuid.UUID
 	ScopeType    ScopeType
 	TeamSlug     *slug.Slug
@@ -336,8 +337,20 @@ func GrantBinding(ctx context.Context, actor Principal, input GrantBindingInput)
 }
 
 func grantBinding(ctx context.Context, actor Principal, input GrantBindingInput, policy *loadedPolicySnapshot) (*Binding, error) {
-	if !actor.Valid() || !input.Principal.Valid() || input.Principal.Kind == PrincipalSystem {
-		return nil, fmt.Errorf("%w: valid grantor and recipient principals are required", ErrInvalidTarget)
+	if !actor.Valid() {
+		return nil, fmt.Errorf("%w: a valid grantor is required", ErrInvalidTarget)
+	}
+	recipientKind, recipientIdentity := input.Principal.Kind, input.Principal.Identity
+	if input.Audience != "" {
+		if input.Principal != (Principal{}) {
+			return nil, fmt.Errorf("%w: choose either an individual recipient or an audience", ErrInvalidTarget)
+		}
+		if err := input.Audience.validateScope(input.ScopeType); err != nil {
+			return nil, err
+		}
+		recipientKind, recipientIdentity = PrincipalKind(input.Audience), input.Audience.label()
+	} else if !input.Principal.Valid() || input.Principal.Kind == PrincipalSystem {
+		return nil, fmt.Errorf("%w: a valid recipient is required", ErrInvalidTarget)
 	}
 
 	now := nowUTC(ctx)
@@ -384,7 +397,7 @@ func grantBinding(ctx context.Context, actor Principal, input GrantBindingInput,
 		return nil, err
 	}
 
-	if err := validateAdministrativeBinding(role.ID, input.Principal.Kind, condPtr, input.SyncExternal); err != nil {
+	if err := validateAdministrativeBinding(role.ID, recipientKind, condPtr, input.SyncExternal); err != nil {
 		return nil, err
 	}
 	if err := authorizeBindingManagementWithPolicy(ctx, actor, bindingManagementCheck{
@@ -401,7 +414,7 @@ func grantBinding(ctx context.Context, actor Principal, input GrantBindingInput,
 	}
 
 	var createParams iamsql.CreateBindingParams
-	createParams.PrincipalKind = string(input.Principal.Kind)
+	createParams.PrincipalKind = string(recipientKind)
 	switch input.Principal.Kind {
 	case PrincipalUser:
 		u := input.Principal.UserID
@@ -443,8 +456,8 @@ func grantBinding(ctx context.Context, actor Principal, input GrantBindingInput,
 		}
 
 		if err := recordAudit(ctx, q, actor, "BINDING_GRANTED", input.ScopeType, input.TeamSlug, &role.ID, &created.ID, map[string]any{
-			"recipientKind":     input.Principal.Kind,
-			"recipientIdentity": input.Principal.Identity,
+			"recipientKind":     recipientKind,
+			"recipientIdentity": recipientIdentity,
 			"conditionCEL":      condPtr,
 			"expiresAt":         input.ExpiresAt,
 			"syncExternal":      input.SyncExternal,
@@ -509,11 +522,6 @@ func updateBinding(ctx context.Context, actor Principal, binding *Binding, input
 	q, err := db(ctx)
 	if err != nil {
 		return err
-	}
-	if binding.fromLegacyTeamMembership() {
-		if err := removeLegacyRoleForGrant(ctx, q, binding); err != nil {
-			return err
-		}
 	}
 	updated, err := q.UpdateEditableBinding(ctx, iamsql.UpdateEditableBindingParams{
 		ID:                 binding.ID,
@@ -593,12 +601,6 @@ func revokeBinding(ctx context.Context, actor Principal, input RevokeBindingInpu
 		if err != nil {
 			return err
 		}
-		if existing.fromLegacyTeamMembership() {
-			if err := removeLegacyRoleForGrant(ctx, q, existing); err != nil {
-				return err
-			}
-		}
-
 		revoked, err := q.RevokeBinding(ctx, iamsql.RevokeBindingParams{
 			ID:                input.BindingID,
 			ExpectedRevision:  &existingRow.Revision,

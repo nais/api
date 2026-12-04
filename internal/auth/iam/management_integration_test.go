@@ -79,41 +79,25 @@ func TestSetRecipientGrants(t *testing.T) {
 	if _, err := iam.BackfillFromLegacy(ctx, pool); err != nil {
 		t.Fatal(err)
 	}
-	withLegacy := read()
-	if withLegacy.Revision == saved.Revision || len(withLegacy.Bindings) != 3 {
-		t.Fatalf("the backfilled Editor did not become part of the editable grant set: %+v", withLegacy)
+	if after := read(); after.Revision != saved.Revision || len(after.Bindings) != 2 {
+		t.Fatalf("roster membership must not create personal grants: %+v", after)
 	}
-	if _, err := iam.SetRecipientGrants(ctx, admin, scope, saved.Revision, "stale", nil); !errors.Is(err, iam.ErrBindingChanged) {
-		t.Fatalf("expected the new backfilled grant to invalidate an older save: %v", err)
-	}
-	saved = withLegacy
-	var appGrant, editorGrant *iam.Binding
+	var appGrant, secretGrant *iam.Binding
 	for _, binding := range saved.Bindings {
 		switch binding.RoleID {
 		case iam.RoleIDApplicationWriter:
 			appGrant = binding
-		case iam.RoleIDTeamMember:
-			editorGrant = binding
+		case iam.RoleIDSecretWriter:
+			secretGrant = binding
 		}
 	}
-	if appGrant == nil || editorGrant == nil || (&iam.AccessGrant{Binding: editorGrant}).Managed() {
-		t.Fatalf("expected the application and backfilled Editor grants to be editable: %+v", saved)
+	if appGrant == nil || secretGrant == nil {
+		t.Fatalf("expected the two manual grants: %+v", saved)
 	}
 	if _, err := iam.GrantBinding(ctx, owner, iam.GrantBindingInput{
 		Principal: manager, ScopeType: iam.ScopeTeam, TeamSlug: &payments, RoleID: iam.RoleIDGrantAdmin,
 	}); err != nil {
 		t.Fatal(err)
-	}
-	ownerScope := iam.RecipientGrantScope{Principal: owner, Scope: iam.ScopeTeam, Team: &payments}
-	ownerGrants, err := iam.ListRecipientGrants(ctx, manager, ownerScope)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(ownerGrants.Bindings) != 1 || (&iam.AccessGrant{Binding: ownerGrants.Bindings[0]}).Managed() {
-		t.Fatalf("expected a backfilled Owner grant that is not source-managed: %+v", ownerGrants)
-	}
-	if _, err := iam.SetRecipientGrants(ctx, manager, ownerScope, ownerGrants.Revision, "remove owner", nil); !errors.Is(err, iam.ErrGrantManagementDenied) {
-		t.Fatalf("an ordinary grant administrator should not revoke Owners: %v", err)
 	}
 	managedScope := iam.RecipientGrantScope{Principal: admin, Scope: iam.ScopeTenant}
 	managed, err := iam.ListRecipientGrants(ctx, admin, managedScope)
@@ -156,7 +140,7 @@ func TestSetRecipientGrants(t *testing.T) {
 	condition := `resource.environment == "dev"`
 	updated, err := iam.SetRecipientGrants(ctx, manager, scope, saved.Revision, "no longer needed", []iam.DesiredGrant{
 		{BindingID: &appGrant.ID, RoleID: appGrant.RoleID},
-		{BindingID: &editorGrant.ID, RoleID: editorGrant.RoleID, Condition: &condition},
+		{BindingID: &secretGrant.ID, RoleID: secretGrant.RoleID, Condition: &condition},
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -164,17 +148,14 @@ func TestSetRecipientGrants(t *testing.T) {
 	if len(updated.Bindings) != 2 || !slices.ContainsFunc(updated.Bindings, func(b *iam.Binding) bool {
 		return b.ID == appGrant.ID && b.Revision == appGrant.Revision
 	}) || !slices.ContainsFunc(updated.Bindings, func(b *iam.Binding) bool {
-		return b.ID == editorGrant.ID && b.Source == iam.BindingSourceManual && b.ConditionCEL != nil && *b.ConditionCEL == condition
+		return b.ID == secretGrant.ID && b.Source == iam.BindingSourceManual && b.ConditionCEL != nil && *b.ConditionCEL == condition
 	}) {
-		t.Errorf("expected the unchanged application grant and the restricted Editor grant: %+v", updated)
+		t.Errorf("expected the unchanged application grant and the restricted Secret editor grant: %+v", updated)
 	}
-	if got, err := iam.SetRecipientGrants(ctx, admin, ownerScope, ownerGrants.Revision, "owner rotated", nil); err != nil || len(got.Bindings) != 0 {
-		t.Fatalf("an authorized administrator should be able to revoke a backfilled Owner: %+v, %v", got, err)
-	}
-	var legacyRoles int
+	var rosterSize int
 	if err := pool.QueryRow(ctx, `SELECT COUNT(*) FROM user_roles WHERE target_team_slug = $1 AND user_id IN ($2, $3)`,
-		payments, recipientID, ownerID).Scan(&legacyRoles); err != nil || legacyRoles != 0 {
-		t.Fatalf("edited and revoked grants must not confer legacy access: count=%d, err=%v", legacyRoles, err)
+		payments, recipientID, ownerID).Scan(&rosterSize); err != nil || rosterSize != 2 {
+		t.Fatalf("editing grants must leave the roster intact: count=%d, err=%v", rosterSize, err)
 	}
 	if report, err := iam.BackfillFromLegacy(ctx, pool); err != nil || report.UserBindingsCreated != 0 || report.UserBindingsRevoked != 0 {
 		t.Fatalf("backfill reimported or revoked an IAM-controlled grant: %+v, %v", report, err)
@@ -261,8 +242,8 @@ func TestTenantGrantsApplyToTeams(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if !decisions[0].Allowed || decisions[1].Allowed {
-				t.Errorf("%s: expected secret access to %s but no tenant grant access, got %v", principal.Identity, target, decisions)
+			if decisions[0].Allowed || decisions[1].Allowed {
+				t.Errorf("%s: inherited Owner and Editor must not grant secret access or tenant IAM read for %s: %v", principal.Identity, target, decisions)
 			}
 			if direct, err := iam.IsDirectTeamMember(ctx, principal, target); err != nil || direct {
 				t.Errorf("%s: tenant grant changed direct membership in %s, direct=%v, err=%v", principal.Identity, target, direct, err)
@@ -297,11 +278,11 @@ func TestTenantGrantsApplyToTeams(t *testing.T) {
 	if _, err := iam.RevokeBinding(ctx, admin, iam.RevokeBindingInput{BindingID: editorBinding.ID, Reason: "test complete"}); err != nil {
 		t.Fatal(err)
 	}
-	read, err := iam.ExistingResourceCheck(secret.PermissionReadValues, billing, "dev", secret.TargetKindSecret, "example", nil, "1")
+	check, err := iam.TeamTargetCheck(team.PermissionUpdate, billing, team.TargetKindTeam, billing.String())
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := iam.AuthorizePrincipal(ctx, editor, read); !errors.Is(err, iam.ErrPermissionDenied) {
+	if err := iam.AuthorizePrincipal(ctx, editor, check); !errors.Is(err, iam.ErrPermissionDenied) {
 		t.Errorf("Editor retained inherited access after revocation: %v", err)
 	}
 }

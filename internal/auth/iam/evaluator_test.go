@@ -348,3 +348,38 @@ func TestEvaluatorCurrentRolePermissionsAndErrorHandling(t *testing.T) {
 		t.Errorf("expected ErrEvaluationFailed on cancelled context, got %v", err)
 	}
 }
+
+func TestSnapshotMatchesGrantAudiences(t *testing.T) {
+	payments := slug.Slug("payments")
+	user := iam.UserPrincipal(uuid.New(), "user@example.com")
+	req, err := iam.CreateResourceCheck(application.PermissionCreate, payments, "dev", application.TargetKindApplication, "example", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		name       string
+		principal  iam.Principal
+		audience   iam.AccessGrantAudience
+		membership iam.AccessGrantAudience
+		want       bool
+	}{
+		{"signed-in user", user, iam.AudienceAllUsers, "", true},
+		{"automation", iam.ServiceAccountPrincipal(uuid.New(), "automation"), iam.AudienceAllUsers, "", false},
+		{"team member", user, iam.AudienceTeamMembers, iam.AudienceTeamMembers, true},
+		{"owner is not a regular member", user, iam.AudienceTeamMembers, iam.AudienceTeamOwners, false},
+		{"no matching membership", user, iam.AudienceTeamOwners, "", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			decisions, err := iam.EvaluateSnapshot(t.Context(), tc.principal, []iam.CheckRequest{req}, iam.PolicySnapshot{
+				Now: time.Now(), TeamMemberships: map[slug.Slug]iam.AccessGrantAudience{payments: tc.membership},
+				Bindings: []*iam.Binding{{
+					ID: uuid.New(), PrincipalKind: iam.PrincipalKind(tc.audience), RoleID: iam.RoleIDApplicationWriter,
+					ScopeType: iam.ScopeTeam, ScopeTeamSlug: &payments,
+				}},
+			})
+			if err != nil || len(decisions) != 1 || decisions[0].Allowed != tc.want {
+				t.Errorf("wanted allowed=%v, got %v, error=%v", tc.want, decisions, err)
+			}
+		})
+	}
+}

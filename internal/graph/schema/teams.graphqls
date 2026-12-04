@@ -154,7 +154,7 @@ type Team implements Node {
 			reason: "Use `viewerAccess` to check specific team permissions for the current caller instead of relying on role names."
 		)
 
-	"Whether or not the viewer is a member of the team."
+	"Whether the signed-in user is on the team roster, including as a Viewer."
 	viewerIsMember: Boolean!
 
 	"Environments for the team."
@@ -437,11 +437,14 @@ enum TeamMemberOrderField {
 
 "Team member roles."
 enum TeamMemberRole {
-	"Member, full access including elevation."
+	"Regular team member. Receives the team’s member grants and syncs to external groups."
 	MEMBER
 
-	"Team owner, full access to the team including member management."
+	"Team owner. Receives the team’s owner grants and syncs to external groups."
 	OWNER
+
+	"Read-only membership. Viewers do not receive team owner or member grants and do not sync to external groups."
+	VIEWER
 }
 
 extend enum ActivityLogEntryResourceType {

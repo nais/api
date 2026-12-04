@@ -58,12 +58,16 @@ func recordGrantActivity(ctx context.Context, actor Principal, action activitylo
 	if err != nil {
 		return err
 	}
+	recipient := scope.Principal.Identity
+	if scope.Audience != "" {
+		recipient = scope.Audience.label()
+	}
 	return activitylog.Create(ctx, activitylog.CreateInput{
 		Action:       action,
 		Actor:        grantActivityActor(actor.Identity),
 		ResourceType: accessGrantResourceType,
 		ResourceName: role.Name,
 		TeamSlug:     scope.Team,
-		Data:         &AccessGrantActivityLogEntryData{RecipientIdentity: scope.Principal.Identity},
+		Data:         &AccessGrantActivityLogEntryData{RecipientIdentity: recipient},
 	})
 }

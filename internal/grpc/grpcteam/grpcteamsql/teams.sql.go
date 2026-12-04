@@ -49,6 +49,7 @@ FROM
 	JOIN teams ON teams.slug = user_roles.target_team_slug
 WHERE
 	user_roles.target_team_slug = $1::slug
+	AND user_roles.role_name IN ('Team member', 'Team owner')
 `
 
 func (q *Queries) CountMembers(ctx context.Context, teamSlug slug.Slug) (int64, error) {
@@ -237,6 +238,7 @@ FROM
 	JOIN users ON users.id = user_roles.user_id
 WHERE
 	users.email = LOWER($1)
+	AND user_roles.role_name IN ('Team member', 'Team owner')
 ORDER BY
 	slug ASC
 LIMIT
@@ -291,6 +293,7 @@ FROM
 	JOIN users ON users.id = user_roles.user_id
 WHERE
 	user_roles.target_team_slug = $1::slug
+	AND user_roles.role_name IN ('Team member', 'Team owner')
 ORDER BY
 	users.name ASC
 LIMIT

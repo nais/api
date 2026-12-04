@@ -59,6 +59,7 @@ type AccessRoleFilter struct {
 }
 
 type AccessGrantFilter struct {
+	Audience          *AccessGrantAudience
 	TeamSlug          *slug.Slug
 	Scope             *ScopeType
 	IncludeHistorical *bool
@@ -95,7 +96,8 @@ type DeleteAccessRolePayload struct {
 }
 
 type SetAccessGrantsInput struct {
-	RecipientID      ident.Ident
+	RecipientID      *ident.Ident
+	Audience         *AccessGrantAudience
 	TeamSlug         *slug.Slug
 	ExpectedRevision string
 	Grants           []*AccessGrantSelectionInput
@@ -131,6 +133,7 @@ type AccessGrantRecipient interface {
 
 type SetAccessGrantsPayload struct {
 	Recipient AccessGrantRecipient
+	Audience  *AccessGrantAudience
 	Result    *RecipientGrants
 }
 
@@ -294,6 +297,14 @@ func (g *AccessGrant) RoleID() ident.Ident {
 	return ident.NewIdent(accessRoleIdent, g.Binding.RoleID.String())
 }
 
+func (g *AccessGrant) Audience() *AccessGrantAudience {
+	a := AccessGrantAudience(g.PrincipalKind)
+	if a.valid() {
+		return &a
+	}
+	return nil
+}
+
 func (g *AccessGrant) RepositoryName() *string { return g.GitHubRepositoryName }
 func (g *AccessGrant) TeamSlug() *slug.Slug    { return g.ScopeTeamSlug }
 func (g *AccessGrant) Scope() ScopeType        { return g.Binding.ScopeType }
@@ -334,7 +345,31 @@ func ListAccessGrants(ctx context.Context, actor Principal, filter *AccessGrantF
 	}
 	team := filter.TeamSlug
 	historical := filter.IncludeHistorical != nil && *filter.IncludeHistorical
-	grants, err := ListBindings(ctx, actor, AccessScope(filter.Scope, team), team, historical)
+	scope := AccessScope(filter.Scope, team)
+	if filter.Audience != nil {
+		recipient := RecipientGrantScope{Audience: *filter.Audience, Team: team, Scope: scope}
+		if !historical {
+			grants, err := ListRecipientGrants(ctx, actor, recipient)
+			if err != nil {
+				return nil, err
+			}
+			return grants.Connection(page), nil
+		}
+		if err := authorizeBindingRead(ctx, actor, scope, team, true); err != nil {
+			return nil, err
+		}
+		params, _, err := recipient.params()
+		if err != nil {
+			return nil, err
+		}
+		params.IncludeHistorical = true
+		grants, err := listBindings(ctx, params)
+		if err != nil {
+			return nil, err
+		}
+		return accessGrantConnection(grants, page, nil), nil
+	}
+	grants, err := ListBindings(ctx, actor, scope, team, historical)
 	if err != nil {
 		return nil, err
 	}

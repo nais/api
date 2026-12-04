@@ -90,9 +90,18 @@ func (r *mutationResolver) SetAccessGrants(ctx context.Context, input iam.SetAcc
 	if err := iam.AuthorizeBindingRead(ctx, actor, scope, input.TeamSlug); err != nil {
 		return nil, accessManagementError(err)
 	}
-	recipient, principal, err := resolveAccessRecipient(ctx, input.RecipientID, input.TeamSlug)
-	if err != nil {
-		return nil, err
+	if (input.RecipientID == nil) == (input.Audience == nil) {
+		return nil, apierror.Errorf("Choose exactly one of recipientID or audience.")
+	}
+	grantScope := iam.RecipientGrantScope{Scope: scope, Team: input.TeamSlug}
+	var recipient iam.AccessGrantRecipient
+	if input.Audience != nil {
+		grantScope.Audience = *input.Audience
+	} else {
+		recipient, grantScope.Principal, err = resolveAccessRecipient(ctx, *input.RecipientID, input.TeamSlug)
+		if err != nil {
+			return nil, err
+		}
 	}
 	grants := make([]iam.DesiredGrant, 0, len(input.Grants))
 	for _, selection := range input.Grants {
@@ -109,13 +118,11 @@ func (r *mutationResolver) SetAccessGrants(ctx context.Context, input iam.SetAcc
 	if input.RevokeReason != nil {
 		reason = *input.RevokeReason
 	}
-	result, err := iam.SetRecipientGrants(ctx, actor, iam.RecipientGrantScope{
-		Principal: principal, Scope: scope, Team: input.TeamSlug,
-	}, input.ExpectedRevision, reason, grants)
+	result, err := iam.SetRecipientGrants(ctx, actor, grantScope, input.ExpectedRevision, reason, grants)
 	if err != nil {
 		return nil, accessManagementError(err)
 	}
-	return &iam.SetAccessGrantsPayload{Recipient: recipient, Result: result}, nil
+	return &iam.SetAccessGrantsPayload{Recipient: recipient, Audience: input.Audience, Result: result}, nil
 }
 
 func (r *queryResolver) ViewerAccess(ctx context.Context, checks []*iam.ViewerAccessCheckInput) ([]*iam.ViewerAccessStatus, error) {

@@ -57,6 +57,7 @@ type PermissionSpec struct {
 	IndirectPower      string
 	OpenPolicy         OpenPolicyDecision
 	PredefinedRoleIDs  []uuid.UUID
+	ExplicitRolesOnly  bool
 	LegacyAuthzNames   []string
 }
 
@@ -141,6 +142,11 @@ func GrantTo(roleIDs ...uuid.UUID) ActionOption {
 	return func(s *PermissionSpec) {
 		s.PredefinedRoleIDs = append(s.PredefinedRoleIDs, roleIDs...)
 	}
+}
+
+// ExplicitRolesOnly omits the permission from implicit umbrella roles.
+func ExplicitRolesOnly() ActionOption {
+	return func(s *PermissionSpec) { s.ExplicitRolesOnly = true }
 }
 
 func LegacyAuthz(names ...string) ActionOption {

@@ -170,11 +170,12 @@ type TeamMemberRole string
 const (
 	TeamMemberRoleMember TeamMemberRole = "MEMBER"
 	TeamMemberRoleOwner  TeamMemberRole = "OWNER"
+	TeamMemberRoleViewer TeamMemberRole = "VIEWER"
 )
 
 func (e TeamMemberRole) IsValid() bool {
 	switch e {
-	case TeamMemberRoleMember, TeamMemberRoleOwner:
+	case TeamMemberRoleMember, TeamMemberRoleOwner, TeamMemberRoleViewer:
 		return true
 	}
 	return false
@@ -184,8 +185,12 @@ func teamMemberRoleToSqlRole(role TeamMemberRole) string {
 	switch role {
 	case TeamMemberRoleMember:
 		return "Team member"
-	default:
+	case TeamMemberRoleOwner:
 		return "Team owner"
+	case TeamMemberRoleViewer:
+		return "Team viewer"
+	default:
+		return ""
 	}
 }
 
@@ -193,6 +198,8 @@ func teamMemberRoleFromSqlTeamRole(t string) TeamMemberRole {
 	switch t {
 	case "Team owner":
 		return TeamMemberRoleOwner
+	case "Team viewer":
+		return TeamMemberRoleViewer
 	default:
 		return TeamMemberRoleMember
 	}

@@ -9,7 +9,6 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/nais/api/internal/activitylog"
 	"github.com/nais/api/internal/auth/authz"
-	"github.com/nais/api/internal/auth/iam"
 	"github.com/nais/api/internal/database"
 	"github.com/nais/api/internal/graph/apierror"
 	"github.com/nais/api/internal/graph/ident"
@@ -37,14 +36,7 @@ func Create(ctx context.Context, input *CreateTeamInput, actor *authz.Actor) (*T
 		}
 
 		if !actor.User.IsServiceAccount() {
-			creator, err := iam.PrincipalFromAuthenticatedUser(actor.User)
-			if err != nil {
-				return err
-			}
-			if err := authz.MakeUserTeamOwner(ctx, creator.UserID, team.Slug); err != nil {
-				return err
-			}
-			if err := iam.GrantTeamCreatorOwnership(ctx, creator, team.Slug); err != nil {
+			if err := authz.MakeUserTeamOwner(ctx, actor.User.GetID(), team.Slug); err != nil {
 				return err
 			}
 		}
@@ -413,13 +405,6 @@ func RemoveMember(ctx context.Context, input RemoveTeamMemberInput, actor *authz
 		if err := db(ctx).RemoveMember(ctx, params); err != nil {
 			return err
 		}
-		principal, err := iam.PrincipalFromAuthenticatedUser(actor.User)
-		if err != nil {
-			return err
-		}
-		if err := iam.RevokeLegacyTeamMemberGrants(ctx, principal, iam.UserPrincipal(input.UserID, input.UserEmail), input.TeamSlug); err != nil {
-			return err
-		}
 
 		return activitylog.Create(ctx, activitylog.CreateInput{
 			Action:       activitylog.ActivityLogEntryActionRemoved,
@@ -463,13 +448,6 @@ func SetMemberRole(ctx context.Context, input SetTeamMemberRoleInput, actor *aut
 		}
 		if updated == 0 {
 			return apierror.Errorf("Team membership changed. Reload and try again.")
-		}
-		principal, err := iam.PrincipalFromAuthenticatedUser(actor.User)
-		if err != nil {
-			return err
-		}
-		if err := iam.ChangeLegacyTeamMemberGrantRole(ctx, principal, iam.UserPrincipal(input.UserID, input.UserEmail), input.TeamSlug, roleName); err != nil {
-			return err
 		}
 
 		return activitylog.Create(ctx, activitylog.CreateInput{
