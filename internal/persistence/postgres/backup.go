@@ -278,7 +278,7 @@ func CreatePostgresBackup(ctx context.Context, input CreatePostgresBackupInput) 
 	if err != nil {
 		return nil, err
 	}
-	if err := logPostgresBackupChange(ctx, activitylog.ActivityLogEntryActionCreated, input.TeamSlug, input.EnvironmentName, input.Name); err != nil {
+	if err := logPostgresBackupChange(ctx, activitylog.ActivityLogEntryActionCreated, input.TeamSlug, input.EnvironmentName, input.Name, nil); err != nil {
 		return nil, err
 	}
 	result, err := toPostgresBackup(created, input.EnvironmentName)
@@ -310,7 +310,7 @@ func DeletePostgresBackup(ctx context.Context, input DeletePostgresBackupInput) 
 	if err := c.Delete(ctx, input.Name, metav1.DeleteOptions{Preconditions: &metav1.Preconditions{UID: &uid}}); err != nil {
 		return nil, err
 	}
-	if err := logPostgresBackupChange(ctx, activityLogEntryActionDeletionRequested, input.TeamSlug, input.EnvironmentName, input.Name); err != nil {
+	if err := logPostgresBackupChange(ctx, activityLogEntryActionDeletionRequested, input.TeamSlug, input.EnvironmentName, input.Name, nil); err != nil {
 		return nil, err
 	}
 	return &DeletePostgresBackupPayload{DeletionRequested: true}, nil

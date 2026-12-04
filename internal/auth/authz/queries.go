@@ -348,6 +348,10 @@ func CanDeletePostgresBackup(ctx context.Context, teamSlug slug.Slug) error {
 	return requireStrictTeamAuthorization(ctx, teamSlug, "postgres:backups:delete")
 }
 
+func CanDownloadPostgresBackup(ctx context.Context, teamSlug slug.Slug) error {
+	return requireStrictTeamAuthorization(ctx, teamSlug, "postgres:backups:download")
+}
+
 func CanCreateKafkaCredentials(ctx context.Context, teamSlug slug.Slug) error {
 	return requireTeamAuthorization(ctx, teamSlug, "kafka:credentials:create")
 }

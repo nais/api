@@ -13,6 +13,10 @@ func (r *mutationResolver) CreatePostgresBackup(ctx context.Context, input postg
 	return postgres.CreatePostgresBackup(ctx, input)
 }
 
+func (r *mutationResolver) CreatePostgresBackupDownload(ctx context.Context, input postgres.CreatePostgresBackupDownloadInput) (*postgres.CreatePostgresBackupDownloadPayload, error) {
+	return postgres.CreatePostgresBackupDownload(ctx, input)
+}
+
 func (r *mutationResolver) DeletePostgresBackup(ctx context.Context, input postgres.DeletePostgresBackupInput) (*postgres.DeletePostgresBackupPayload, error) {
 	return postgres.DeletePostgresBackup(ctx, input)
 }

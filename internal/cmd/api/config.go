@@ -154,6 +154,9 @@ type Config struct {
 	// GoogleManagementProjectID The ID of the Nais management project in the tenant organization in GCP.
 	GoogleManagementProjectID string `env:"GOOGLE_MANAGEMENT_PROJECT_ID"`
 
+	// GoogleServiceAccountEmail is the GCP service account email for nais-api, used when signing GCS download URLs.
+	GoogleServiceAccountEmail string `env:"GOOGLE_SERVICE_ACCOUNT_EMAIL"`
+
 	// DatabaseConnectionString is the database DSN
 	DatabaseConnectionString string `env:"DATABASE_URL,default=postgres://api:api@127.0.0.1:3002/api?sslmode=disable"`
 
