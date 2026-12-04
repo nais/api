@@ -15,6 +15,8 @@ import (
 	"github.com/google/uuid"
 	"github.com/nais/api/internal/activitylog"
 	"github.com/nais/api/internal/auth/authz"
+	"github.com/nais/api/internal/auth/iam"
+	_ "github.com/nais/api/internal/auth/iamcatalog"
 	"github.com/nais/api/internal/database"
 	"github.com/nais/api/internal/environment"
 	"github.com/nais/api/internal/graph/model"
@@ -168,6 +170,7 @@ func run(ctx context.Context, cfg *seedConfig, log logrus.FieldLogger) error {
 	ctx = user.NewLoaderContext(ctx, pool)
 	ctx = team.NewLoaderContext(ctx, pool, nil)
 	ctx = authz.NewLoaderContext(ctx, pool)
+	ctx = iam.NewContext(ctx, pool)
 	ctx = environment.NewLoaderContext(ctx, pool)
 
 	emails := map[string]struct{}{}

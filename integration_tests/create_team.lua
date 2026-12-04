@@ -79,7 +79,7 @@ end)
 Test.gql("Create team", function(t)
 	t.addHeader("x-user-email", user:email())
 
-	t.query [[
+	t.query(string.format([[
 		mutation {
 			createTeam(
 				input: {
@@ -91,10 +91,15 @@ Test.gql("Create team", function(t)
 				team {
 					id
 					slug
+					viewerIsOwner
+					member(email: "%s") {
+						role
+						user { id }
+					}
 				}
 			}
 		}
-	]]
+	]], user:email()))
 
 	t.check {
 		data = {
@@ -102,8 +107,69 @@ Test.gql("Create team", function(t)
 				team = {
 					id = Save("teamID"),
 					slug = "newteam",
+					viewerIsOwner = true,
+					member = { role = "OWNER", user = { id = Save("creatorID") } },
 				},
 			},
+		},
+	}
+end)
+
+Test.gql("Team creator has an active IAM Owner grant", function(t)
+	t.addHeader("x-user-email", user:email())
+	t.query [[
+		query {
+			team(slug: "newteam") { viewerIsOwner viewerIsMember }
+			accessGrants(first: 5, filter: { teamSlug: "newteam" }) {
+				nodes { recipientID roleID scope teamSlug managed condition expiresAt }
+			}
+			viewerAccess(checks: [{ permission: "iam.bindings.manage", teamSlug: "newteam" }]) {
+				allowed
+				decision
+			}
+		}
+	]]
+	t.check {
+		data = {
+			team = { viewerIsOwner = true, viewerIsMember = true },
+			accessGrants = {
+				nodes = {
+					{
+						recipientID = State.creatorID,
+						roleID = Save("ownerRoleID"),
+						scope = "TEAM",
+						teamSlug = "newteam",
+						managed = false,
+						condition = Null,
+						expiresAt = Null,
+					},
+				},
+			},
+			viewerAccess = { { allowed = true, decision = "ALLOWED" } },
+		},
+	}
+
+	t.query(string.format([[
+		query { node(id: "%s") { ... on AccessRole { name } } }
+	]], State.ownerRoleID))
+	t.check { data = { node = { name = "Owner" } } }
+end)
+
+Test.gql("Another user does not own the new team", function(t)
+	t.addHeader("x-user-email", unauthorized:email())
+	t.query [[
+		query {
+			team(slug: "newteam") { viewerIsOwner viewerIsMember }
+			viewerAccess(checks: [{ permission: "iam.bindings.manage", teamSlug: "newteam" }]) {
+				allowed
+				decision
+			}
+		}
+	]]
+	t.check {
+		data = {
+			team = { viewerIsOwner = false, viewerIsMember = false },
+			viewerAccess = { { allowed = false, decision = "DENIED" } },
 		},
 	}
 end)

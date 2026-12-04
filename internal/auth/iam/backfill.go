@@ -74,6 +74,16 @@ func RevokeLegacyTeamMemberGrants(ctx context.Context, actor, recipient Principa
 	return err
 }
 
+// GrantTeamCreatorOwnership records the Owner grant alongside the legacy membership
+// in the transaction creating a new team. It does not authorize changes to existing teams.
+func GrantTeamCreatorOwnership(ctx context.Context, creator Principal, team slug.Slug) error {
+	if creator.Kind != PrincipalUser || !creator.Valid() {
+		return fmt.Errorf("%w: team creator must be a user", ErrInvalidTarget)
+	}
+	_, err := ensureLegacyTeamMemberGrant(ctx, creator, creator, team, RoleIDTeamOwner)
+	return err
+}
+
 // ChangeLegacyTeamMemberGrantRole replaces a copied grant in the transaction changing the legacy role.
 func ChangeLegacyTeamMemberGrantRole(ctx context.Context, actor, recipient Principal, team slug.Slug, roleName string) error {
 	roleID, ok := PredefinedRoleIDForLegacyName(roleName)
@@ -84,14 +94,24 @@ func ChangeLegacyTeamMemberGrantRole(ctx context.Context, actor, recipient Princ
 	if err != nil || revoked == 0 {
 		return err
 	}
+	created, err := ensureLegacyTeamMemberGrant(ctx, actor, recipient, team, roleID)
+	if err != nil || !created {
+		return err
+	}
+	return recordGrantActivity(ctx, actor, activitylog.ActivityLogEntryActionAdded, RecipientGrantScope{
+		Principal: recipient, Scope: ScopeTeam, Team: &team,
+	}, roleID)
+}
+
+func ensureLegacyTeamMemberGrant(ctx context.Context, actor, recipient Principal, team slug.Slug, roleID uuid.UUID) (bool, error) {
 	role, _ := LookupPredefinedRole(roleID)
 	permissions, err := permissionsForLegacyBinding(role, ScopeTeam, &team)
 	if err != nil {
-		return err
+		return false, err
 	}
 	q, err := db(ctx)
 	if err != nil {
-		return err
+		return false, err
 	}
 	issuer := actor
 	if issuer.Kind == PrincipalGitHubRepository {
@@ -99,17 +119,12 @@ func ChangeLegacyTeamMemberGrantRole(ctx context.Context, actor, recipient Princ
 	}
 	binding, created, err := ensureLegacyUserBinding(ctx, q, issuer, recipient.UserID, roleID, ScopeTeam, &team, permissions)
 	if err != nil || !created {
-		return err
+		return false, err
 	}
-	if err := recordAudit(ctx, q, actor, "BINDING_GRANTED", ScopeTeam, &team, &roleID, &binding.ID, map[string]any{
+	return true, recordAudit(ctx, q, actor, "BINDING_GRANTED", ScopeTeam, &team, &roleID, &binding.ID, map[string]any{
 		"recipientIdentity": recipient.Identity,
 		"source":            BindingSourceMigrationBackfill,
-	}); err != nil {
-		return err
-	}
-	return recordGrantActivity(ctx, actor, activitylog.ActivityLogEntryActionAdded, RecipientGrantScope{
-		Principal: recipient, Scope: ScopeTeam, Team: &team,
-	}, roleID)
+	})
 }
 
 func revokeLegacyTeamMemberGrants(ctx context.Context, actor, recipient Principal, team slug.Slug, keepRoleID *uuid.UUID, reason string) (int, error) {

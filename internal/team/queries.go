@@ -37,10 +37,16 @@ func Create(ctx context.Context, input *CreateTeamInput, actor *authz.Actor) (*T
 		}
 
 		if !actor.User.IsServiceAccount() {
-			err = authz.MakeUserTeamOwner(ctx, actor.User.GetID(), input.Slug)
-		}
-		if err != nil {
-			return err
+			creator, err := iam.PrincipalFromAuthenticatedUser(actor.User)
+			if err != nil {
+				return err
+			}
+			if err := authz.MakeUserTeamOwner(ctx, creator.UserID, team.Slug); err != nil {
+				return err
+			}
+			if err := iam.GrantTeamCreatorOwnership(ctx, creator, team.Slug); err != nil {
+				return err
+			}
 		}
 
 		return activitylog.Create(ctx, activitylog.CreateInput{
