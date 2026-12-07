@@ -52,6 +52,17 @@ func ListAllForTeam(ctx context.Context, teamSlug slug.Slug, orderBy *Applicatio
 	return ret
 }
 
+func ListForVulnerabilitySummary(ctx context.Context, teamSlug slug.Slug) []*Application {
+	objects := fromContext(ctx).appWatcher.GetByNamespaceWithFields(teamSlug.String(),
+		[]string{"metadata", "labels"}, []string{"spec", "image"}, []string{"status", "effectiveImage"},
+	)
+	ret := make([]*Application, len(objects))
+	for i, obj := range objects {
+		ret[i] = toGraphApplication(obj.Obj, obj.Cluster)
+	}
+	return ret
+}
+
 func ListAllInEnvironment(ctx context.Context, environment string) []*Application {
 	apps := fromContext(ctx).appWatcher.GetByCluster(environment)
 	ret := make([]*Application, len(apps))

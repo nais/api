@@ -45,3 +45,17 @@ func needsVulnerabilityFindingPage(ctx context.Context) bool {
 	}
 	return false
 }
+
+func vulnerabilitySummaryOnly(ctx context.Context) bool {
+	summary := false
+	for _, field := range graphql.CollectFieldsCtx(ctx, nil) {
+		switch field.Name {
+		case "summary":
+			summary = true
+		case "__typename":
+		default:
+			return false
+		}
+	}
+	return summary
+}
