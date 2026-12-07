@@ -6,7 +6,6 @@ import (
 	"math"
 
 	"github.com/nais/api/internal/activitylog"
-	"github.com/nais/api/internal/auth/authz"
 	"github.com/nais/api/internal/auth/iam"
 	"github.com/nais/api/internal/graph/gengql"
 	"github.com/nais/api/internal/graph/model"
@@ -116,7 +115,7 @@ func (r *jobRunResolver) Instances(ctx context.Context, obj *job.JobRun, first *
 }
 
 func (r *mutationResolver) DeleteJob(ctx context.Context, input job.DeleteJobInput) (*job.DeleteJobPayload, error) {
-	ctx, err := iam.CheckExistingResourceOrLegacy(
+	ctx, err := iam.CheckExistingResource(
 		ctx,
 		job.PermissionDelete,
 		input.TeamSlug,
@@ -134,7 +133,6 @@ func (r *mutationResolver) DeleteJob(ctx context.Context, input job.DeleteJobInp
 			}
 			return iam.LabelsMap(j.Labels), "", true, nil
 		},
-		func(ctx context.Context) error { return authz.CanDeleteJobs(ctx, input.TeamSlug) },
 	)
 	if err != nil {
 		return nil, err
@@ -144,7 +142,7 @@ func (r *mutationResolver) DeleteJob(ctx context.Context, input job.DeleteJobInp
 }
 
 func (r *mutationResolver) DeleteJobRun(ctx context.Context, input job.DeleteJobRunInput) (*job.DeleteJobRunPayload, error) {
-	ctx, err := iam.CheckExistingResourceOrLegacy(
+	ctx, err := iam.CheckExistingResource(
 		ctx,
 		job.PermissionDelete,
 		input.TeamSlug,
@@ -162,7 +160,6 @@ func (r *mutationResolver) DeleteJobRun(ctx context.Context, input job.DeleteJob
 			}
 			return jr.RawLabels(), "", true, nil
 		},
-		func(ctx context.Context) error { return authz.CanDeleteJobs(ctx, input.TeamSlug) },
 	)
 	if err != nil {
 		return nil, err
@@ -172,7 +169,7 @@ func (r *mutationResolver) DeleteJobRun(ctx context.Context, input job.DeleteJob
 }
 
 func (r *mutationResolver) TriggerJob(ctx context.Context, input job.TriggerJobInput) (*job.TriggerJobPayload, error) {
-	ctx, err := iam.CheckExistingResourceOrLegacy(
+	ctx, err := iam.CheckExistingResource(
 		ctx,
 		job.PermissionTrigger,
 		input.TeamSlug,
@@ -190,7 +187,6 @@ func (r *mutationResolver) TriggerJob(ctx context.Context, input job.TriggerJobI
 			}
 			return iam.LabelsMap(j.Labels), "", true, nil
 		},
-		func(ctx context.Context) error { return authz.CanUpdateJobs(ctx, input.TeamSlug) },
 	)
 	if err != nil {
 		return nil, err
@@ -210,7 +206,7 @@ func (r *mutationResolver) TriggerJob(ctx context.Context, input job.TriggerJobI
 }
 
 func (r *mutationResolver) UpdateJob(ctx context.Context, input job.UpdateJobInput) (*job.UpdateJobPayload, error) {
-	ctx, err := iam.CheckExistingResourceOrLegacy(
+	ctx, err := iam.CheckExistingResource(
 		ctx,
 		job.PermissionUpdate,
 		input.TeamSlug,
@@ -228,7 +224,6 @@ func (r *mutationResolver) UpdateJob(ctx context.Context, input job.UpdateJobInp
 			}
 			return iam.LabelsMap(j.Labels), "", true, nil
 		},
-		func(ctx context.Context) error { return authz.CanUpdateJobs(ctx, input.TeamSlug) },
 	)
 	if err != nil {
 		return nil, err

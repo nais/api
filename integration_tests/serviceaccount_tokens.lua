@@ -143,7 +143,7 @@ Test.gql("Create service account token without permission", function(t)
 		errors = {
 			{
 				locations = NotNull(),
-				message = Contains("Specifically, you need the \"service_accounts:update\" authorization."),
+				message = Contains('"service_accounts.tokens.manage" permission'),
 				path = {
 					"createServiceAccountToken",
 				},

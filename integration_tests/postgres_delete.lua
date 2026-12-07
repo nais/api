@@ -13,7 +13,7 @@ end
 Test.gql("Non-members cannot delete Postgres", function(t)
 	t.addHeader("x-user-email", outsider:email())
 	t.query(request("removable"))
-	t.check { errors = { { locations = NotNull(), path = { "deletePostgres" }, message = Contains("You are authenticated") } }, data = Null }
+	t.check { errors = { { locations = NotNull(), path = { "deletePostgres" }, message = Contains('"postgres.delete" permission') } }, data = Null }
 end)
 
 for _, case in ipairs({

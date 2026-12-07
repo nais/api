@@ -313,7 +313,7 @@ func Update(ctx context.Context, input UpdateApplicationInput) (*UpdateApplicati
 		if err != nil {
 			return nil, err
 		}
-		if _, err := iam.CheckOrLegacy(ctx, imgReq, func(context.Context) error { return nil }); err != nil {
+		if _, err := iam.Check(ctx, imgReq); err != nil {
 			return nil, err
 		}
 	}

@@ -17,6 +17,7 @@ import (
 	"github.com/nais/api/internal/activitylog/webhook"
 	"github.com/nais/api/internal/apply"
 	"github.com/nais/api/internal/auth/authn"
+	"github.com/nais/api/internal/auth/iam"
 	"github.com/nais/api/internal/auth/middleware"
 	"github.com/nais/api/internal/database"
 	"github.com/nais/api/internal/database/notify"
@@ -123,6 +124,13 @@ func run(ctx context.Context, cfg *Config, log logrus.FieldLogger) error {
 	}
 	defer pool.Close()
 
+	report, err := iam.BackfillFromLegacy(ctx, pool)
+	if err != nil {
+		return fmt.Errorf("backfilling IAM grants: %w", err)
+	}
+	if len(report.UnmappedIdentities) > 0 {
+		log.WithField("unmapped_bindings", len(report.UnmappedIdentities)).Warn("Some legacy grants could not be mapped to IAM")
+	}
 	environmentmapper.SetMapping(cfg.ReplaceEnvironmentNames)
 
 	if err := syncEnvironments(ctx, pool, cfg.K8s.ClusterList(), cfg.K8s.OIDCIssuers); err != nil {

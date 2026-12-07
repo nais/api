@@ -80,7 +80,7 @@ Test.gql("as non-team member", function(t)
 		errors = {
 			{
 				locations = NotNull(),
-				message = Contains("you need the \"applications:delete\""),
+				message = Contains('"applications.delete" permission'),
 				path = { "deleteApplication" },
 			},
 		},

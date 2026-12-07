@@ -224,7 +224,7 @@ Test.gql("Other team CANNOT see secret values via viewSecretValues", function(t)
 		errors = {
 			{
 				locations = NotNull(),
-				message = Contains("You are authenticated"),
+				message = Contains('"secrets.read_values" permission'),
 				path = { "viewSecretValues" },
 			},
 		},
@@ -257,7 +257,7 @@ Test.gql("Other team CANNOT create secret in alpha", function(t)
 		errors = {
 			{
 				locations = NotNull(),
-				message = Contains("You are authenticated"),
+				message = Contains('"secrets.create" permission'),
 				path = { "createSecret" },
 			},
 		},
@@ -290,7 +290,7 @@ Test.gql("Other team CANNOT add value to alpha secret", function(t)
 		errors = {
 			{
 				locations = NotNull(),
-				message = Contains("You are authenticated"),
+				message = Contains('"secrets.update" permission'),
 				path = { "addSecretValue" },
 			},
 		},
@@ -323,7 +323,7 @@ Test.gql("Other team CANNOT update value in alpha secret", function(t)
 		errors = {
 			{
 				locations = NotNull(),
-				message = Contains("You are authenticated"),
+				message = Contains('"secrets.update" permission'),
 				path = { "updateSecretValue" },
 			},
 		},
@@ -353,7 +353,7 @@ Test.gql("Other team CANNOT remove value from alpha secret", function(t)
 		errors = {
 			{
 				locations = NotNull(),
-				message = Contains("You are authenticated"),
+				message = Contains('"secrets.update" permission'),
 				path = { "removeSecretValue" },
 			},
 		},
@@ -380,7 +380,7 @@ Test.gql("Other team CANNOT delete alpha secret", function(t)
 		errors = {
 			{
 				locations = NotNull(),
-				message = Contains("You are authenticated"),
+				message = Contains('"secrets.delete" permission'),
 				path = { "deleteSecret" },
 			},
 		},

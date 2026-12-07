@@ -5,7 +5,6 @@ import (
 
 	"github.com/nais/api/internal/activitylog"
 	"github.com/nais/api/internal/activitylog/webhook"
-	"github.com/nais/api/internal/auth/authz"
 	"github.com/nais/api/internal/graph/gengql"
 	"github.com/nais/api/internal/graph/pagination"
 	"github.com/nais/api/internal/team"
@@ -28,10 +27,6 @@ func (r *mutationResolver) TestWebhook(ctx context.Context, input webhook.TestWe
 }
 
 func (r *queryResolver) GlobalWebhooks(ctx context.Context, first *int, after *pagination.Cursor, last *int, before *pagination.Cursor) (*pagination.Connection[*webhook.WebhookSubscription], error) {
-	if err := authz.RequireGlobalAdmin(ctx); err != nil {
-		return nil, err
-	}
-
 	page, err := pagination.ParsePage(first, after, last, before)
 	if err != nil {
 		return nil, err

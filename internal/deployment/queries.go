@@ -147,7 +147,7 @@ func KeyForTeam(ctx context.Context, teamSlug slug.Slug) (*DeploymentKey, error)
 	if err != nil {
 		return nil, err
 	}
-	ctx, err = iam.CheckOrLegacy(ctx, req, func(ctx context.Context) error { return authz.CanReadDeployKey(ctx, teamSlug) })
+	ctx, err = iam.Check(ctx, req)
 	if err != nil {
 		return nil, err
 	}
@@ -168,7 +168,7 @@ func ChangeDeploymentKey(ctx context.Context, teamSlug slug.Slug) (*DeploymentKe
 	if err != nil {
 		return nil, err
 	}
-	ctx, err = iam.CheckOrLegacy(ctx, req, func(ctx context.Context) error { return authz.CanUpdateDeployKey(ctx, teamSlug) })
+	ctx, err = iam.Check(ctx, req)
 	if err != nil {
 		return nil, err
 	}

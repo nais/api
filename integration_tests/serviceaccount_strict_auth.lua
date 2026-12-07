@@ -77,10 +77,7 @@ Test.gql("Owner creates secret with value", function(t)
 	}
 end)
 
--- Service account should be able to read secret values.
--- This uses requireStrictTeamAuthorization (CanReadSecretValues),
--- which was broken before the ServiceAccountHasTeamMembership fix.
-Test.gql("Service account CAN read secret values (strict auth)", function(t)
+Test.gql("A team-scoped service account cannot read secret values", function(t)
 	t.addHeader("Authorization", "Bearer " .. sa:token())
 
 	t.query [[
@@ -100,14 +97,12 @@ Test.gql("Service account CAN read secret values (strict auth)", function(t)
 	]]
 
 	t.check {
-		data = {
-			viewSecretValues = {
-				values = {
-					{
-						name = "MY_KEY",
-						value = "my-secret-value",
-					},
-				},
+		data = Null,
+		errors = {
+			{
+				locations = NotNull(),
+				message = Contains('"secrets.read_values" permission'),
+				path = { "viewSecretValues" },
 			},
 		},
 	}
@@ -140,7 +135,7 @@ Test.gql("Cross-team SA CANNOT read secret values (strict auth)", function(t)
 		errors = {
 			{
 				locations = NotNull(),
-				message = Contains("You are authenticated"),
+				message = Contains('"secrets.read_values" permission'),
 				path = { "viewSecretValues" },
 			},
 		},
@@ -172,7 +167,7 @@ Test.gql("Global SA CANNOT read secret values (strict auth rejects global)", fun
 		errors = {
 			{
 				locations = NotNull(),
-				message = Contains("You are authenticated"),
+				message = Contains('"secrets.read_values" permission'),
 				path = { "viewSecretValues" },
 			},
 		},

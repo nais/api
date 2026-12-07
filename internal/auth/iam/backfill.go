@@ -13,6 +13,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/nais/api/internal/auth/iam/iamsql"
 	"github.com/nais/api/internal/database"
+	"github.com/nais/api/internal/graph/apierror"
 	"github.com/nais/api/internal/slug"
 )
 
@@ -49,7 +50,23 @@ type legacyRepoRow struct {
 	repoID   *string
 }
 
-const legacyUserRolesSourceKey = "legacy_user_roles"
+const (
+	legacyGrantLock          = "nais.api.iam.backfill"
+	legacyUserRolesSourceKey = "legacy_user_roles"
+	legacySARolesSourceKey   = "legacy_sa_roles"
+	legacyAdminSourceKey     = "legacy_users_admin"
+	linkedRepoSourceKey      = "team_repository"
+)
+
+// LockLegacyGrantSources prevents startup reconciliation from racing a write to its source data.
+func LockLegacyGrantSources(ctx context.Context) error {
+	tx := database.TransactionFromContext(ctx)
+	if tx == nil {
+		return fmt.Errorf("locking legacy grant sources requires a transaction")
+	}
+	_, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock_shared(hashtext($1))`, legacyGrantLock)
+	return err
+}
 
 func ensureLegacyUserBinding(ctx context.Context, q *iamsql.Queries, issuer Principal, userID, roleID uuid.UUID, scope ScopeType, team *slug.Slug, permissions []string) (*iamsql.IamBinding, bool, error) {
 	existing, err := q.FindActiveAutomatedBinding(ctx, iamsql.FindActiveAutomatedBindingParams{
@@ -98,6 +115,146 @@ func permissionsForLegacyBinding(role RoleDefinition, scope ScopeType, team *slu
 	return permissionsForBinding(&role, scope, team)
 }
 
+func EnsureDefaultUserGrant(ctx context.Context, userID uuid.UUID) error {
+	role, _ := LookupPredefinedRole(RoleIDTeamCreator)
+	q, err := db(ctx)
+	if err != nil {
+		return err
+	}
+	_, _, err = ensureLegacyUserBinding(ctx, q, SystemPrincipal("usersync"), userID, role.ID, ScopeTenant, nil, grantablePermissions(&role, ScopeTenant))
+	return err
+}
+
+func SetLegacyServiceAccountRole(ctx context.Context, account uuid.UUID, team *slug.Slug, name string, assign bool) error {
+	roleID, ok := PredefinedRoleIDForLegacyName(name)
+	if !ok {
+		return apierror.Errorf("The %q role cannot be assigned through this mutation.", name)
+	}
+	if roleID == RoleIDGitHubRepository {
+		return apierror.Errorf("The GitHub repository role is assigned through repository links.")
+	}
+	role, _ := LookupPredefinedRole(roleID)
+	scope := AccessScope(nil, team)
+	if assign {
+		if err := validateAdministrativeBinding(roleID, PrincipalServiceAccount, nil, false); err != nil {
+			return apierror.Errorf("Administration roles can only be assigned to users.")
+		}
+	}
+	permissions, err := permissionsForLegacyBinding(role, scope, team)
+	if err != nil {
+		if errors.Is(err, ErrRoleVisibility) {
+			return apierror.Errorf("The %q role cannot be used at this scope.", name)
+		}
+		return err
+	}
+	actor, err := PrincipalFromContext(ctx)
+	if err != nil {
+		return err
+	}
+	if err := authorizeBindingManagement(ctx, actor, bindingManagementCheck{
+		scope: scope, team: team, roleID: roleID, permissions: permissions, issuing: assign,
+	}); err != nil {
+		if errors.Is(err, ErrGrantManagementDenied) {
+			verb := "revoke"
+			if assign {
+				verb = "assign"
+			}
+			return apierror.Errorf("User does not have permission to %s the %q role.", verb, name)
+		}
+		return err
+	}
+	q, err := db(ctx)
+	if err != nil {
+		return err
+	}
+	existing, err := q.FindActiveAutomatedBinding(ctx, iamsql.FindActiveAutomatedBindingParams{
+		Source: string(BindingSourceMigrationBackfill), SourceKey: legacySARolesSourceKey,
+		PrincipalKind: string(PrincipalServiceAccount), ServiceAccountID: &account,
+		RoleID: roleID, ScopeType: string(scope), ScopeTeamSlug: team,
+	})
+	if errors.Is(err, pgx.ErrNoRows) {
+		existing = nil
+	} else if err != nil {
+		return err
+	}
+	if assign && existing == nil {
+		var userID *uuid.UUID
+		if actor.Kind == PrincipalUser {
+			userID = &actor.UserID
+		}
+		_, err = q.CreateBinding(ctx, iamsql.CreateBindingParams{
+			PrincipalKind: string(PrincipalServiceAccount), ServiceAccountID: &account,
+			RoleID: roleID, GrantedPermissions: permissions, ScopeType: string(scope), ScopeTeamSlug: team,
+			Source: string(BindingSourceMigrationBackfill), SourceKey: legacySARolesSourceKey,
+			IssuedByKind: string(actor.Kind), IssuedByIdentity: actor.Identity, IssuedByUserID: userID,
+		})
+		return err
+	}
+	if !assign && existing != nil {
+		_, err = q.RevokeBinding(ctx, iamsql.RevokeBindingParams{
+			ID: existing.ID, ExpectedRevision: &existing.Revision, RevokedAt: toTimestamptz(new(nowUTC(ctx))),
+			RevokedByKind: new(string(actor.Kind)), RevokedByIdentity: &actor.Identity,
+			RevokeReason: new("revoked through service account role management"),
+		})
+		return err
+	}
+	return nil
+}
+
+func SyncRepositoryLink(ctx context.Context, team slug.Slug, name string, id *string, linked bool) error {
+	q, err := db(ctx)
+	if err != nil {
+		return err
+	}
+	existing, err := q.FindActiveAutomatedBinding(ctx, iamsql.FindActiveAutomatedBindingParams{
+		Source: string(BindingSourceLinkedRepository), SourceKey: linkedRepoSourceKey,
+		PrincipalKind: string(PrincipalGitHubRepository), GithubRepositoryName: &name,
+		RoleID: RoleIDGitHubRepository, ScopeType: string(ScopeTeam), ScopeTeamSlug: &team,
+	})
+	if errors.Is(err, pgx.ErrNoRows) {
+		existing = nil
+	} else if err != nil {
+		return err
+	}
+	issuer := SystemPrincipal("repository-link")
+	if linked && existing == nil {
+		role, _ := LookupPredefinedRole(RoleIDGitHubRepository)
+		_, err = q.CreateBinding(ctx, iamsql.CreateBindingParams{
+			PrincipalKind: string(PrincipalGitHubRepository), GithubRepositoryName: &name, GithubRepositoryID: id,
+			RoleID: role.ID, GrantedPermissions: grantablePermissions(&role, ScopeTeam),
+			ScopeType: string(ScopeTeam), ScopeTeamSlug: &team,
+			Source: string(BindingSourceLinkedRepository), SourceKey: linkedRepoSourceKey,
+			IssuedByKind: string(issuer.Kind), IssuedByIdentity: issuer.Identity,
+		})
+		return err
+	}
+	if !linked && existing != nil {
+		_, err = q.RevokeBinding(ctx, iamsql.RevokeBindingParams{
+			ID: existing.ID, ExpectedRevision: &existing.Revision, RevokedAt: toTimestamptz(new(nowUTC(ctx))),
+			RevokedByKind: new(string(issuer.Kind)), RevokedByIdentity: &issuer.Identity,
+			RevokeReason: new("repository unlinked from team"),
+		})
+		return err
+	}
+	return nil
+}
+
+func ReconcileLegacyDirectoryAdmins(ctx context.Context) (added, revoked int, err error) {
+	tx := database.TransactionFromContext(ctx)
+	if tx == nil {
+		return 0, 0, fmt.Errorf("reconciling directory admins requires a transaction")
+	}
+	rows, err := tx.Query(ctx, `SELECT id FROM users WHERE admin = TRUE ORDER BY id ASC`)
+	if err != nil {
+		return 0, 0, fmt.Errorf("query directory admins: %w", err)
+	}
+	adminIDs, err := pgx.CollectRows(rows, pgx.RowTo[uuid.UUID])
+	if err != nil {
+		return 0, 0, err
+	}
+	return ReconcileDirectoryAdminGroup(ctx, legacyAdminSourceKey, adminIDs)
+}
+
 // BackfillFromLegacy idempotently reconciles legacy admins, non-roster user_roles,
 // service_account_roles, and team_repositories into IAM bindings
 // without inventing expiry timestamps or modifying MANUAL bindings.
@@ -105,40 +262,24 @@ func BackfillFromLegacy(ctx context.Context, pool *pgxpool.Pool) (*BackfillRepor
 	if !HasContext(ctx) {
 		ctx = NewContext(ctx, pool)
 	}
+	ctx = database.NewLoaderContext(ctx, pool)
 
 	report := &BackfillReport{}
 	now := nowUTC(ctx)
 	sys := SystemPrincipal("migration-backfill")
 
-	// 1. Reconcile directory/legacy admins via source-tagged bindings.
-	adminRows, err := pool.Query(ctx, `SELECT id FROM users WHERE admin = TRUE ORDER BY id ASC`)
-	if err != nil {
-		return nil, fmt.Errorf("query legacy admins: %w", err)
-	}
-	var adminIDs []uuid.UUID
-	for adminRows.Next() {
-		var id uuid.UUID
-		if err := adminRows.Scan(&id); err != nil {
-			adminRows.Close()
-			return nil, err
-		}
-		adminIDs = append(adminIDs, id)
-	}
-	adminRows.Close()
-	if err := adminRows.Err(); err != nil {
-		return nil, err
-	}
-
-	addedAdmins, revokedAdmins, err := ReconcileDirectoryAdminGroup(ctx, "legacy_users_admin", adminIDs)
-	if err != nil {
-		return nil, fmt.Errorf("reconcile legacy admins: %w", err)
-	}
-	report.AdminsSynced = addedAdmins
-	report.AdminsRevoked = revokedAdmins
-
-	// 2. Reconcile user_roles, service_account_roles, and team_repositories atomically.
-	err = database.Transaction(ctx, func(ctx context.Context) error {
+	err := database.Transaction(ctx, func(ctx context.Context) error {
 		tx := database.TransactionFromContext(ctx)
+		if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtext($1))`, legacyGrantLock); err != nil {
+			return err
+		}
+		added, revoked, err := ReconcileLegacyDirectoryAdmins(ctx)
+		if err != nil {
+			return fmt.Errorf("reconcile legacy admins: %w", err)
+		}
+		report.AdminsSynced = added
+		report.AdminsRevoked = revoked
+
 		q, err := db(ctx)
 		if err != nil {
 			return err
@@ -287,7 +428,7 @@ func BackfillFromLegacy(ctx context.Context, pool *pgxpool.Pool) (*BackfillRepor
 			sid := sr.saID
 			existing, err := q.FindActiveAutomatedBinding(ctx, iamsql.FindActiveAutomatedBindingParams{
 				Source:           string(BindingSourceMigrationBackfill),
-				SourceKey:        "legacy_sa_roles",
+				SourceKey:        legacySARolesSourceKey,
 				PrincipalKind:    string(PrincipalServiceAccount),
 				ServiceAccountID: &sid,
 				RoleID:           roleID,
@@ -311,7 +452,7 @@ func BackfillFromLegacy(ctx context.Context, pool *pgxpool.Pool) (*BackfillRepor
 				ScopeTeamSlug:      sr.teamSlug,
 				SyncExternal:       false,
 				Source:             string(BindingSourceMigrationBackfill),
-				SourceKey:          "legacy_sa_roles",
+				SourceKey:          legacySARolesSourceKey,
 				IssuedByKind:       string(sys.Kind),
 				IssuedByIdentity:   sys.Identity,
 			})
@@ -342,6 +483,9 @@ func BackfillFromLegacy(ctx context.Context, pool *pgxpool.Pool) (*BackfillRepor
 			}
 		}
 		staleSARows.Close()
+		if err := staleSARows.Err(); err != nil {
+			return err
+		}
 		for _, id := range staleSAIDs {
 			reason := "removed from legacy service_account_roles"
 			if _, err := q.RevokeBinding(ctx, iamsql.RevokeBindingParams{
@@ -389,7 +533,7 @@ func BackfillFromLegacy(ctx context.Context, pool *pgxpool.Pool) (*BackfillRepor
 			ts := rr.teamSlug
 			existing, err := q.FindActiveAutomatedBinding(ctx, iamsql.FindActiveAutomatedBindingParams{
 				Source:               string(BindingSourceLinkedRepository),
-				SourceKey:            "team_repository",
+				SourceKey:            linkedRepoSourceKey,
 				PrincipalKind:        string(PrincipalGitHubRepository),
 				GithubRepositoryName: &repoName,
 				RoleID:               RoleIDGitHubRepository,
@@ -431,7 +575,7 @@ func BackfillFromLegacy(ctx context.Context, pool *pgxpool.Pool) (*BackfillRepor
 				SyncExternal:         false,
 				GrantedPermissions:   grantablePermissions(&ghRoleDef, ScopeTeam),
 				Source:               string(BindingSourceLinkedRepository),
-				SourceKey:            "team_repository",
+				SourceKey:            linkedRepoSourceKey,
 				IssuedByKind:         string(sys.Kind),
 				IssuedByIdentity:     sys.Identity,
 			})

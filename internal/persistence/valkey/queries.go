@@ -190,9 +190,7 @@ func Create(ctx context.Context, input CreateValkeyInput) (*CreateValkeyPayload,
 	if err != nil {
 		return nil, err
 	}
-	ctx, err = iam.CheckOrLegacy(ctx, req, func(ctx context.Context) error {
-		return authz.CanCreateValkey(ctx, input.TeamSlug)
-	})
+	ctx, err = iam.Check(ctx, req)
 	if err != nil {
 		return nil, err
 	}
@@ -298,7 +296,7 @@ func Update(ctx context.Context, input UpdateValkeyInput) (*UpdateValkeyPayload,
 		return nil, err
 	}
 
-	valkey, err := client.Get(ctx, input.Name, metav1.GetOptions{})
+	valkey, err := iam.GetResourceForWrite(ctx, client, PermissionUpdate, input.TeamSlug, input.EnvironmentName, TargetKindValkey, input.Name, input.Labels)
 	if err != nil {
 		return nil, err
 	}
@@ -393,6 +391,13 @@ func CreateValkeyCredentials(ctx context.Context, input CreateValkeyCredentialsI
 	// Strip "valkey-<team>-" prefix if the user provided the full Kubernetes resource name.
 	// Aivenator expects the short instance name and prepends "valkey-<namespace>-" itself.
 	instanceName := strings.TrimPrefix(input.InstanceName, NamePrefix(input.TeamSlug))
+	reqCheck, err := AivenServiceCheck(ctx, PermissionCredentialsCreate, input.TeamSlug, input.EnvironmentName, input.InstanceName)
+	if err != nil {
+		return nil, err
+	}
+	if _, err := iam.Check(ctx, reqCheck); err != nil {
+		return nil, err
+	}
 	suffix := valkeyEnvVarSuffix(instanceName)
 	req := aivencredentials.CredentialRequest{
 		TeamSlug:        input.TeamSlug,
@@ -447,6 +452,11 @@ func CreateValkeyCredentials(ctx context.Context, input CreateValkeyCredentialsI
 	}
 
 	return &CreateValkeyCredentialsPayload{Credentials: result.(*ValkeyCredentials)}, nil
+}
+
+func AivenServiceCheck(ctx context.Context, perm iam.Permission, teamSlug slug.Slug, environment, name string) (iam.CheckRequest, error) {
+	l := fromContext(ctx)
+	return aivencredentials.ServiceAccessCheck(ctx, perm, TargetKindValkey, teamSlug, environment, name, NamePrefix(teamSlug), l.naisWatcher, l.watcher)
 }
 
 // valkeyEnvVarName matches the Aivenator's key naming convention for Valkey secrets.
@@ -693,7 +703,7 @@ func Delete(ctx context.Context, input DeleteValkeyInput) (*DeleteValkeyPayload,
 		return nil, err
 	}
 
-	valkey, err := client.Get(ctx, input.Name, metav1.GetOptions{})
+	valkey, err := iam.GetResourceForWrite(ctx, client, PermissionDelete, input.TeamSlug, input.EnvironmentName, TargetKindValkey, input.Name, nil)
 	if err != nil {
 		return nil, err
 	}
@@ -710,13 +720,14 @@ func Delete(ctx context.Context, input DeleteValkeyInput) (*DeleteValkeyPayload,
 		annotations[api.AllowDeletionAnnotation] = "true"
 		valkey.SetAnnotations(annotations)
 
-		_, err = client.Update(ctx, valkey, metav1.UpdateOptions{})
+		valkey, err = client.Update(ctx, valkey, metav1.UpdateOptions{})
 		if err != nil {
 			return nil, fmt.Errorf("set allow deletion annotation: %w", err)
 		}
 	}
 
-	if err := client.Delete(ctx, input.Name, metav1.DeleteOptions{}); err != nil {
+	rv := valkey.GetResourceVersion()
+	if err := client.Delete(ctx, input.Name, metav1.DeleteOptions{Preconditions: &metav1.Preconditions{ResourceVersion: &rv}}); err != nil {
 		return nil, err
 	}
 

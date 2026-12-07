@@ -754,7 +754,7 @@ Test.gql("Non-member cannot add binding to team-beta SA", function(t)
 		errors = {
 			{
 				locations = NotNull(),
-				message = Contains("Specifically, you need the \"service_accounts:update\" authorization."),
+				message = Contains('"service_accounts.workload_bindings.manage" permission'),
 				path = {
 					"addWorkloadToServiceAccount",
 				},
@@ -780,7 +780,7 @@ Test.gql("Non-member cannot remove binding from team-beta SA", function(t)
 		errors = {
 			{
 				locations = NotNull(),
-				message = Contains("Specifically, you need the \"service_accounts:update\" authorization."),
+				message = Contains('"service_accounts.workload_bindings.manage" permission'),
 				path = {
 					"removeWorkloadFromServiceAccount",
 				},

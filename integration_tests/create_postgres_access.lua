@@ -43,7 +43,7 @@ Test.gql("Create personal postgres access without authorization", function(t)
 		errors = {
 			{
 				locations = NotNull(),
-				message = Contains('you need the "postgres:access:grant" authorization.'),
+				message = Contains('"postgres.access.grant" permission'),
 				path = { "createPostgresAccess" },
 			},
 		},
@@ -300,7 +300,7 @@ Test.gql("PostgresAccess status rejects users outside the team", function(t)
 		errors = {
 			{
 				locations = NotNull(),
-				message = Contains('you need the "postgres:access:grant" authorization.'),
+				message = Contains("Resource not found"),
 				path = { "team", "environment", "postgresAccess" },
 			},
 		},
@@ -353,6 +353,12 @@ Test.gql("PostgresAccess connection rejects a different team member", function(t
 end)
 
 Test.gql("PostgresAccess credentials cannot be read through generic Secret elevation", function(t)
+	Helper.SQLExec([[
+		INSERT INTO iam_bindings (principal_kind, user_id, role_id, granted_permissions, scope_type, scope_team_slug,
+			source, issued_by_kind, issued_by_identity)
+		VALUES ('USER', $1, '00000000-0000-4000-8000-000000000011', ARRAY['secrets.read_values'],
+			'TEAM', 'someteamname', 'MANUAL', 'SYSTEM', 'integration-test')
+	]], otherMemberUser:id())
 	t.addHeader("x-user-email", otherMemberUser:email())
 	for _, name in ipairs({ "ready-access-relay-token", "ready-access-credentials" }) do
 		t.query(string.format([[

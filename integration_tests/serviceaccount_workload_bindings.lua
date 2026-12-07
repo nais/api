@@ -56,7 +56,7 @@ Test.gql("Add workload to service account as non-member", function(t)
 		errors = {
 			{
 				locations = NotNull(),
-				message = Contains("Specifically, you need the \"service_accounts:update\" authorization."),
+				message = Contains('"service_accounts.workload_bindings.manage" permission'),
 				path = {
 					"addWorkloadToServiceAccount",
 				},
@@ -206,7 +206,7 @@ Test.gql("Remove workload binding as non-member", function(t)
 		errors = {
 			{
 				locations = NotNull(),
-				message = Contains("Specifically, you need the \"service_accounts:update\" authorization."),
+				message = Contains('"service_accounts.workload_bindings.manage" permission'),
 				path = {
 					"removeWorkloadFromServiceAccount",
 				},

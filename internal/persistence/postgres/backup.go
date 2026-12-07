@@ -9,6 +9,7 @@ import (
 
 	"github.com/nais/api/internal/activitylog"
 	"github.com/nais/api/internal/auth/authz"
+	"github.com/nais/api/internal/auth/iam"
 	"github.com/nais/api/internal/graph/apierror"
 	"github.com/nais/api/internal/graph/ident"
 	"github.com/nais/api/internal/graph/pagination"
@@ -114,21 +115,42 @@ func GetPostgresBackupByIdent(ctx context.Context, id ident.Ident) (*PostgresBac
 }
 
 func GetPostgresBackup(ctx context.Context, teamSlug slug.Slug, environment, name string) (*PostgresBackup, error) {
-	if err := authz.CanReadPostgresBackups(ctx, teamSlug); err != nil {
+	if err := iam.CheckCoordinates(ctx, PermissionBackupsRead, teamSlug, environment, name, nil); err != nil {
 		return nil, err
 	}
 	return fromContext(ctx).postgresBackupWatcher.Get(environment, teamSlug.String(), name)
 }
 
 func ListPostgresBackupsForTeam(ctx context.Context, teamSlug slug.Slug, page *pagination.Pagination, filter *PostgresBackupFilter) (*PostgresBackupConnection, error) {
-	if err := authz.CanReadPostgresBackups(ctx, teamSlug); err != nil {
+	all := watcher.Objects(fromContext(ctx).postgresBackupWatcher.GetByNamespace(teamSlug.String(), watcher.WithoutDeleted()))
+	principal, err := iam.PrincipalFromContext(ctx)
+	if err != nil {
 		return nil, err
 	}
-	all := watcher.Objects(fromContext(ctx).postgresBackupWatcher.GetByNamespace(teamSlug.String(), watcher.WithoutDeleted()))
-	backups := make([]*PostgresBackup, 0, len(all))
-	for _, backup := range all {
-		if filter.Matches(backup) {
-			backups = append(backups, backup)
+	var backups []*PostgresBackup
+	var allowed bool
+	for batch := range slices.Chunk(all, iam.MaxBatchChecks) {
+		checks := make([]iam.CheckRequest, len(batch))
+		for i, backup := range batch {
+			checks[i], err = iam.ExistingResourceCheck(PermissionBackupsRead, teamSlug, backup.EnvironmentName, TargetKindPostgresBackup, backup.Name, nil, "")
+			if err != nil {
+				return nil, err
+			}
+		}
+		decisions, err := iam.EvaluateBatch(ctx, principal, checks)
+		if err != nil {
+			return nil, err
+		}
+		for i, decision := range decisions {
+			allowed = allowed || decision.Allowed
+			if decision.Allowed && filter.Matches(batch[i]) {
+				backups = append(backups, batch[i])
+			}
+		}
+	}
+	if !allowed {
+		if err := iam.CheckScope(ctx, PermissionBackupsRead, &teamSlug, ""); err != nil {
+			return nil, err
 		}
 	}
 	slices.SortFunc(backups, func(a, b *PostgresBackup) int {
@@ -234,7 +256,7 @@ func (i CreatePostgresBackupInput) validate() error {
 }
 
 func CreatePostgresBackup(ctx context.Context, input CreatePostgresBackupInput) (*CreatePostgresBackupPayload, error) {
-	if err := authz.CanCreatePostgresBackup(ctx, input.TeamSlug); err != nil {
+	if err := iam.CheckCoordinates(ctx, PermissionBackupsCreate, input.TeamSlug, input.EnvironmentName, input.SourcePostgres, nil); err != nil {
 		return nil, err
 	}
 	if err := input.validate(); err != nil {
@@ -289,7 +311,7 @@ func CreatePostgresBackup(ctx context.Context, input CreatePostgresBackupInput) 
 }
 
 func DeletePostgresBackup(ctx context.Context, input DeletePostgresBackupInput) (*DeletePostgresBackupPayload, error) {
-	if err := authz.CanDeletePostgresBackup(ctx, input.TeamSlug); err != nil {
+	if err := iam.CheckCoordinates(ctx, PermissionBackupsDelete, input.TeamSlug, input.EnvironmentName, input.Name, nil); err != nil {
 		return nil, err
 	}
 	if err := validateBackupTarget(input.TeamSlug, input.EnvironmentName, input.Name); err != nil {

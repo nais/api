@@ -5,7 +5,7 @@ import (
 	"errors"
 	"strings"
 
-	"github.com/nais/api/internal/auth/authz"
+	"github.com/nais/api/internal/auth/iam"
 	"github.com/nais/api/internal/environmentmapper"
 	"github.com/nais/api/internal/graph/gengql"
 	"github.com/nais/api/internal/graph/model"
@@ -103,16 +103,17 @@ func (r *kafkaTopicConnectionResolver) Facets(ctx context.Context, obj *paginati
 }
 
 func (r *mutationResolver) CreateKafkaCredentials(ctx context.Context, input kafkatopic.CreateKafkaCredentialsInput) (*kafkatopic.CreateKafkaCredentialsPayload, error) {
-	if err := authz.CanCreateKafkaCredentials(ctx, input.TeamSlug); err != nil {
+	req, err := kafkatopic.CredentialAccessCheck(ctx, input.TeamSlug, input.EnvironmentName)
+	if err != nil {
+		return nil, err
+	}
+	if _, err := iam.Check(ctx, req); err != nil {
 		return nil, err
 	}
 	return kafkatopic.CreateKafkaCredentials(ctx, input)
 }
 
 func (r *mutationResolver) UpdateKafkaTopic(ctx context.Context, input kafkatopic.UpdateKafkaTopicInput) (*kafkatopic.UpdateKafkaTopicPayload, error) {
-	if err := authz.CanUpdateKafkaTopic(ctx, input.TeamSlug); err != nil {
-		return nil, err
-	}
 	return kafkatopic.Update(ctx, input)
 }
 

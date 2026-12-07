@@ -9,10 +9,12 @@ import (
 
 	"github.com/google/go-cmp/cmp"
 	"github.com/google/uuid"
+	"github.com/nais/api/internal/activitylog"
 	"github.com/nais/api/internal/auth/authz"
 	"github.com/nais/api/internal/auth/iam"
 	"github.com/nais/api/internal/auth/middleware"
 	"github.com/nais/api/internal/auth/middleware/github"
+	"github.com/nais/api/internal/github/repository"
 	"github.com/nais/api/internal/serviceaccount"
 	"github.com/nais/api/internal/slug"
 	"github.com/nais/api/internal/team"
@@ -21,7 +23,7 @@ import (
 	"github.com/nais/api/internal/workload/secret"
 )
 
-func TestBackfillIdempotencyReconciliationAndShadowComparison(t *testing.T) {
+func TestBackfillIdempotencyAndIAMEnforcement(t *testing.T) {
 	baseCtx, pool := startIAMTestDatabase(t)
 
 	payments := slug.Slug("payments")
@@ -72,18 +74,8 @@ func TestBackfillIdempotencyReconciliationAndShadowComparison(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	var observed []iam.ShadowComparison
-	makeShadowCtx := func(actor authz.AuthenticatedUser) context.Context {
-		ctx := authz.NewLoaderContext(baseCtx, pool)
-		ctx = iam.NewContext(
-			ctx,
-			pool,
-			iam.WithEnforcementMode(iam.ModeShadow),
-			iam.WithShadowObserver(func(_ context.Context, c iam.ShadowComparison) {
-				observed = append(observed, c)
-			}),
-		)
-		return authz.ContextWithActor(ctx, actor, nil)
+	makeCtx := func(actor authz.AuthenticatedUser) context.Context {
+		return authz.ContextWithActor(baseCtx, actor, nil)
 	}
 
 	memberActor := &user.User{UUID: memberID, Email: "member@example.com"}
@@ -92,19 +84,11 @@ func TestBackfillIdempotencyReconciliationAndShadowComparison(t *testing.T) {
 
 	// Roster grants are already active before backfill runs.
 	appUpdCheck, _ := iam.UpdateResourceCheck(application.PermissionUpdate, payments, "dev", application.TargetKindApplication, "checkout", nil, nil, "1")
-	legacyCalls := 0
-	_, err := iam.CheckOrLegacy(makeShadowCtx(memberActor), appUpdCheck, func(ctx context.Context) error {
-		legacyCalls++
-		return authz.CanUpdateApplications(ctx, payments)
-	})
-	if err != nil {
-		t.Fatalf("expected legacy allow in shadow mode before backfill: %v", err)
+	if _, err := iam.Check(makeCtx(memberActor), appUpdCheck); err != nil {
+		t.Fatalf("expected roster grant to allow update before backfill: %v", err)
 	}
-	if legacyCalls != 1 {
-		t.Errorf("expected legacyFn called once, got %d", legacyCalls)
-	}
-	if len(observed) != 1 || observed[0].Divergence != iam.DivergenceNone {
-		t.Fatalf("expected matching authorization before backfill, got %+v", observed)
+	if _, err := iam.Check(makeCtx(adminActor), appUpdCheck); !errors.Is(err, iam.ErrPermissionDenied) {
+		t.Fatalf("legacy admin flag must not authorize before its IAM grant exists: %v", err)
 	}
 
 	// Run initial backfill!
@@ -134,35 +118,19 @@ func TestBackfillIdempotencyReconciliationAndShadowComparison(t *testing.T) {
 		t.Errorf("expected zero changes on idempotent rerun, got %+v", report2)
 	}
 
-	// Verify shadow parity (DivergenceNone) after backfill across member, admin (including strict secret read_values!), SA, and GitHub repo!
-	observed = nil
-	if _, err := iam.CheckOrLegacy(makeShadowCtx(memberActor), appUpdCheck, func(ctx context.Context) error {
-		return authz.CanUpdateApplications(ctx, payments)
-	}); err != nil {
+	if _, err := iam.Check(makeCtx(memberActor), appUpdCheck); err != nil {
 		t.Fatalf("member app update failed: %v", err)
 	}
-	// Admin allowed on normal team update in BOTH legacy and IAM:
-	if _, err := iam.CheckOrLegacy(makeShadowCtx(adminActor), appUpdCheck, func(ctx context.Context) error {
-		return authz.CanUpdateApplications(ctx, payments)
-	}); err != nil {
+	if _, err := iam.Check(makeCtx(adminActor), appUpdCheck); err != nil {
 		t.Fatalf("admin app update failed: %v", err)
 	}
-	// Admin denied on strict team-only secret read_values in BOTH legacy and IAM:
 	secReadCheck, _ := iam.ExistingResourceCheck(secret.PermissionReadValues, payments, "dev", secret.TargetKindSecret, "s", nil, "1")
-	if _, err := iam.CheckOrLegacy(makeShadowCtx(adminActor), secReadCheck, func(ctx context.Context) error {
-		return authz.CanReadSecretValues(ctx, payments)
-	}); err == nil {
-		t.Fatal("expected admin to be denied strict CanReadSecretValues")
+	if _, err := iam.Check(makeCtx(adminActor), secReadCheck); !errors.Is(err, iam.ErrPermissionDenied) {
+		t.Fatalf("admin must have a separate secret-value grant, got %v", err)
 	}
-	// Global SA allowed on teams.create in BOTH legacy and IAM:
 	globalSAActor := &serviceaccount.ServiceAccount{UUID: globalSAID, Name: "global-sa"}
-	if _, err := iam.CheckOrLegacy(makeShadowCtx(globalSAActor), iam.TenantTargetCheck(team.PermissionCreate), authz.CanCreateTeam); err != nil {
+	if _, err := iam.Check(makeCtx(globalSAActor), iam.TenantTargetCheck(team.PermissionCreate)); err != nil {
 		t.Fatalf("global SA create team failed: %v", err)
-	}
-	// Linked GitHub repo allowed on applications.create in BOTH legacy and IAM:
-	repoRoles, err := authz.ForGitHubRepo(authz.NewLoaderContext(baseCtx, pool), payments)
-	if err != nil {
-		t.Fatal(err)
 	}
 	repoActor := &middleware.GitHubRepoActor{
 		RepositoryName: "nais/pinned-app",
@@ -172,25 +140,11 @@ func TestBackfillIdempotencyReconciliationAndShadowComparison(t *testing.T) {
 			RepositoryID: "7777",
 		},
 	}
-	repoCtx := authz.NewLoaderContext(baseCtx, pool)
-	repoCtx = iam.NewContext(repoCtx, pool, iam.WithEnforcementMode(iam.ModeShadow), iam.WithShadowObserver(func(_ context.Context, c iam.ShadowComparison) {
-		observed = append(observed, c)
-	}))
-	repoCtx = authz.ContextWithActor(repoCtx, repoActor, repoRoles)
 	appCreateCheck, _ := iam.CreateResourceCheck(application.PermissionCreate, payments, "dev", application.TargetKindApplication, "checkout", nil)
-	if _, err := iam.CheckOrLegacy(repoCtx, appCreateCheck, func(ctx context.Context) error {
-		return authz.CanApplyKubernetesResource(ctx, payments)
-	}); err != nil {
+	if _, err := iam.Check(makeCtx(repoActor), appCreateCheck); err != nil {
 		t.Fatalf("repo apply check failed: %v", err)
 	}
 
-	for i, c := range observed {
-		if c.Divergence != iam.DivergenceNone {
-			t.Errorf("comparison[%d] (%s for %s) unexpected divergence %q: %+v", i, c.Permission, c.PrincipalID, c.Divergence, c)
-		}
-	}
-
-	// Synthetic OLD_DENY_NEW_ALLOW case: grant scopedOnlyActor a MANUAL IAM dev grant without legacy user_roles.
 	devCond := `resource.environment == "dev"`
 	ownerPrincipal := iam.UserPrincipal(ownerID, "owner@example.com")
 	scopedPrincipal := iam.UserPrincipal(scopedOnlyID, "scopedonly@example.com")
@@ -204,14 +158,8 @@ func TestBackfillIdempotencyReconciliationAndShadowComparison(t *testing.T) {
 		t.Fatalf("grant manual scoped binding: %v", err)
 	}
 
-	observed = nil
-	if _, err := iam.CheckOrLegacy(makeShadowCtx(scopedActor), appUpdCheck, func(ctx context.Context) error {
-		return authz.CanUpdateApplications(ctx, payments)
-	}); err == nil {
-		t.Error("expected ModeShadow to still enforce legacy denial before cutover")
-	}
-	if len(observed) != 1 || observed[0].Divergence != iam.DivergenceOldDenyNewAllow {
-		t.Fatalf("expected OLD_DENY_NEW_ALLOW for IAM-only grant in shadow mode, got %+v", observed)
+	if _, err := iam.Check(makeCtx(scopedActor), appUpdCheck); err != nil {
+		t.Fatalf("expected IAM-only grant to authorize the update: %v", err)
 	}
 
 	// Simulate concurrent/subsequent legacy mutations: remove member, demote admin, unlink pinned-app, pin unpinned-app!
@@ -237,7 +185,7 @@ func TestBackfillIdempotencyReconciliationAndShadowComparison(t *testing.T) {
 	}
 
 	// Verify MANUAL scopedOnlyActor binding was NOT touched by backfill reconciliation!
-	enforceCtx := iam.NewContext(baseCtx, pool, iam.WithEnforcementMode(iam.ModeEnforce))
+	enforceCtx := baseCtx
 	if err := iam.AuthorizePrincipal(enforceCtx, scopedPrincipal, appUpdCheck); err != nil {
 		t.Errorf("expected MANUAL scoped binding to survive backfill reconciliation: %v", err)
 	}
@@ -271,4 +219,25 @@ func TestBackfillIdempotencyReconciliationAndShadowComparison(t *testing.T) {
 	if report5.RepoBindingsCreated != 0 || report5.RepoBindingsRevoked != 0 || report5.RepoBindingsUpdated != 0 {
 		t.Errorf("expected the replacement to be idempotent, got %+v", report5)
 	}
+
+	t.Run("repository link changes take effect without backfill", func(t *testing.T) {
+		ctx := activitylog.NewLoaderContext(makeCtx(&user.User{UUID: ownerID, Email: "owner@example.com"}), pool)
+		const name, id = "nais/new-app", "4242"
+		if _, err := repository.AddToTeam(ctx, repository.AddRepositoryToTeamInput{TeamSlug: payments, RepositoryName: name}); err != nil {
+			t.Fatal(err)
+		}
+		if repos, err := repository.AuthenticateOIDC(ctx, name, id); err != nil || len(repos) != 1 {
+			t.Fatalf("expected a verified repository link, got %v, %v", repos, err)
+		}
+		principal := iam.GitHubRepositoryPrincipal(name, id)
+		if err := iam.AuthorizePrincipal(ctx, principal, appCreateCheck); err != nil {
+			t.Fatalf("newly linked repository must have deploy access: %v", err)
+		}
+		if err := repository.RemoveFromTeam(ctx, repository.RemoveRepositoryFromTeamInput{TeamSlug: payments, RepositoryName: name}); err != nil {
+			t.Fatal(err)
+		}
+		if err := iam.AuthorizePrincipal(ctx, principal, appCreateCheck); !errors.Is(err, iam.ErrPermissionDenied) {
+			t.Fatalf("unlinking must revoke deploy access immediately: %v", err)
+		}
+	})
 }

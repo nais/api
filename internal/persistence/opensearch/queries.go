@@ -10,6 +10,7 @@ import (
 
 	"github.com/nais/api/internal/activitylog"
 	"github.com/nais/api/internal/auth/authz"
+	"github.com/nais/api/internal/auth/iam"
 	"github.com/nais/api/internal/graph/apierror"
 	"github.com/nais/api/internal/graph/ident"
 	"github.com/nais/api/internal/graph/model"
@@ -189,6 +190,13 @@ func Create(ctx context.Context, input CreateOpenSearchInput) (*CreateOpenSearch
 	if err := input.Validate(ctx); err != nil {
 		return nil, err
 	}
+	req, err := iam.CreateResourceCheck(PermissionCreate, input.TeamSlug, input.EnvironmentName, TargetKindOpenSearch, input.Name, nil)
+	if err != nil {
+		return nil, err
+	}
+	if _, err := iam.Check(ctx, req); err != nil {
+		return nil, err
+	}
 
 	client, err := newK8sClient(ctx, input.EnvironmentName, input.TeamSlug)
 	if err != nil {
@@ -288,7 +296,7 @@ func Update(ctx context.Context, input UpdateOpenSearchInput) (*UpdateOpenSearch
 		return nil, err
 	}
 
-	openSearch, err := client.Get(ctx, input.Name, metav1.GetOptions{})
+	openSearch, err := iam.GetResourceForWrite(ctx, client, PermissionUpdate, input.TeamSlug, input.EnvironmentName, TargetKindOpenSearch, input.Name, input.Labels)
 	if err != nil {
 		return nil, err
 	}
@@ -375,6 +383,13 @@ func CreateOpenSearchCredentials(ctx context.Context, input CreateOpenSearchCred
 	// Strip "opensearch-<team>-" prefix if the user provided the full Kubernetes resource name.
 	// The buildSpec already prepends "opensearch-<namespace>-" for the Aivenator.
 	instanceName := strings.TrimPrefix(input.InstanceName, NamePrefix(input.TeamSlug))
+	reqCheck, err := AivenServiceCheck(ctx, PermissionCredentialsCreate, input.TeamSlug, input.EnvironmentName, input.InstanceName)
+	if err != nil {
+		return nil, err
+	}
+	if _, err := iam.Check(ctx, reqCheck); err != nil {
+		return nil, err
+	}
 	req := aivencredentials.CredentialRequest{
 		TeamSlug:        input.TeamSlug,
 		EnvironmentName: input.EnvironmentName,
@@ -426,6 +441,11 @@ func CreateOpenSearchCredentials(ctx context.Context, input CreateOpenSearchCred
 	}
 
 	return &CreateOpenSearchCredentialsPayload{Credentials: result.(*OpenSearchCredentials)}, nil
+}
+
+func AivenServiceCheck(ctx context.Context, perm iam.Permission, teamSlug slug.Slug, environment, name string) (iam.CheckRequest, error) {
+	l := fromContext(ctx)
+	return aivencredentials.ServiceAccessCheck(ctx, perm, TargetKindOpenSearch, teamSlug, environment, name, NamePrefix(teamSlug), l.naisWatcher, l.watcher)
 }
 
 func updateTier(openSearch *naiscrd.OpenSearch, input UpdateOpenSearchInput) ([]*OpenSearchUpdatedActivityLogEntryDataUpdatedField, error) {
@@ -671,7 +691,7 @@ func Delete(ctx context.Context, input DeleteOpenSearchInput) (*DeleteOpenSearch
 		return nil, err
 	}
 
-	openSearch, err := client.Get(ctx, input.Name, metav1.GetOptions{})
+	openSearch, err := iam.GetResourceForWrite(ctx, client, PermissionDelete, input.TeamSlug, input.EnvironmentName, TargetKindOpenSearch, input.Name, nil)
 	if err != nil {
 		return nil, err
 	}
@@ -688,13 +708,14 @@ func Delete(ctx context.Context, input DeleteOpenSearchInput) (*DeleteOpenSearch
 		annotations[api.AllowDeletionAnnotation] = "true"
 		openSearch.SetAnnotations(annotations)
 
-		_, err = client.Update(ctx, openSearch, metav1.UpdateOptions{})
+		openSearch, err = client.Update(ctx, openSearch, metav1.UpdateOptions{})
 		if err != nil {
 			return nil, fmt.Errorf("set allow deletion annotation: %w", err)
 		}
 	}
 
-	if err := client.Delete(ctx, input.Name, metav1.DeleteOptions{}); err != nil {
+	rv := openSearch.GetResourceVersion()
+	if err := client.Delete(ctx, input.Name, metav1.DeleteOptions{Preconditions: &metav1.Preconditions{ResourceVersion: &rv}}); err != nil {
 		return nil, err
 	}
 

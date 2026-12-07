@@ -3,11 +3,14 @@
 package integration
 
 import (
+	"context"
 	"fmt"
 	"sync"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/nais/api/internal/auth/iam"
+	"github.com/nais/api/internal/database"
 	"github.com/nais/api/internal/usersync/usersyncer"
 	"github.com/nais/api/internal/usersync/usersyncsql"
 	"github.com/nais/tester/lua/spec"
@@ -138,8 +141,10 @@ func createUser(L *lua.LState) int {
 		L.RaiseError("failed to create user: %s", err)
 	}
 
-	if err := usersyncer.AssignDefaultPermissionsToUser(L.Context(), db, user.ID); err != nil {
-		L.RaiseError("failed to assign default permissions to user: %s", err)
+	if source == nil || *source != "NAIS" {
+		if err := usersyncer.AssignDefaultPermissionsToUser(iam.NewContext(L.Context(), pool), db, user.ID); err != nil {
+			L.RaiseError("failed to assign default permissions to user: %s", err)
+		}
 	}
 
 	ret := &User{
@@ -215,18 +220,24 @@ func userGetSetExternalID(L *lua.LState) int {
 func userGetSetAdmin(L *lua.LState) int {
 	u := checkUser(L)
 	if L.GetTop() == 2 {
-		db := usersyncsql.New(L.Context().Value(databaseKey).(*pgxpool.Pool))
-		if L.CheckBool(2) {
-			if err := db.AssignGlobalAdmin(L.Context(), u.ID); err != nil {
-				L.RaiseError("failed to assign admin: %s", err)
+		pool := L.Context().Value(databaseKey).(*pgxpool.Pool)
+		ctx := iam.NewContext(database.NewLoaderContext(L.Context(), pool), pool)
+		admin := L.CheckBool(2)
+		if err := database.Transaction(ctx, func(ctx context.Context) error {
+			q := usersyncsql.New(database.TransactionFromContext(ctx))
+			update := q.RevokeGlobalAdmin
+			if admin {
+				update = q.AssignGlobalAdmin
 			}
-			u.Admin = true
-		} else {
-			if err := db.RevokeGlobalAdmin(L.Context(), u.ID); err != nil {
-				L.RaiseError("failed to revoke admin: %s", err)
+			if err := update(ctx, u.ID); err != nil {
+				return err
 			}
-			u.Admin = false
+			_, _, err := iam.ReconcileLegacyDirectoryAdmins(ctx)
+			return err
+		}); err != nil {
+			L.RaiseError("failed to update admin status: %s", err)
 		}
+		u.Admin = admin
 		return 0
 	}
 

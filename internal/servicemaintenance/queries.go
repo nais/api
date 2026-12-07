@@ -8,6 +8,7 @@ import (
 	aiven_service "github.com/aiven/go-client-codegen/handler/service"
 	"github.com/nais/api/internal/activitylog"
 	"github.com/nais/api/internal/auth/authz"
+	"github.com/nais/api/internal/auth/iam"
 	"github.com/nais/api/internal/graph/model"
 	"github.com/nais/api/internal/persistence/opensearch"
 	"github.com/nais/api/internal/persistence/valkey"
@@ -16,6 +17,13 @@ import (
 )
 
 func StartValkeyMaintenance(ctx context.Context, input StartValkeyMaintenanceInput) error {
+	check, err := valkey.AivenServiceCheck(ctx, valkey.PermissionMaintenanceStart, input.TeamSlug, input.EnvironmentName, input.ServiceName)
+	if err != nil {
+		return err
+	}
+	if _, err := iam.Check(ctx, check); err != nil {
+		return err
+	}
 	vk, err := valkey.Get(ctx, input.TeamSlug, input.EnvironmentName, input.ServiceName)
 	if err != nil {
 		return err
@@ -42,6 +50,13 @@ func StartValkeyMaintenance(ctx context.Context, input StartValkeyMaintenanceInp
 }
 
 func StartOpenSearchMaintenance(ctx context.Context, input StartOpenSearchMaintenanceInput) error {
+	check, err := opensearch.AivenServiceCheck(ctx, opensearch.PermissionMaintenanceStart, input.TeamSlug, input.EnvironmentName, input.ServiceName)
+	if err != nil {
+		return err
+	}
+	if _, err := iam.Check(ctx, check); err != nil {
+		return err
+	}
 	instance, err := opensearch.Get(ctx, input.TeamSlug, input.EnvironmentName, input.ServiceName)
 	if err != nil {
 		return err

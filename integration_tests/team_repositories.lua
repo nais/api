@@ -104,7 +104,7 @@ Test.gql("Add repository to team as non-team member", function(t)
 		errors = {
 			{
 				locations = NotNull(),
-				message = Contains("you need the \"repositories:create\""),
+				message = Contains('"repositories.create" permission'),
 				path = { "addRepositoryToTeam" },
 			},
 		},
@@ -177,7 +177,7 @@ Test.gql("Remove repository from team as non-team member", function(t)
 		errors = {
 			{
 				locations = NotNull(),
-				message = Contains("you need the \"repositories:delete\""),
+				message = Contains('"repositories.delete" permission'),
 				path = { "removeRepositoryFromTeam" },
 			},
 		},

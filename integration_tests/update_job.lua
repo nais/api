@@ -98,7 +98,7 @@ Test.gql("update job as non-member", function(t)
 		errors = {
 			{
 				locations = NotNull(),
-				message = Contains("you need the"),
+				message = Contains('"jobs.update" permission'),
 				path = { "updateJob" },
 			},
 		},

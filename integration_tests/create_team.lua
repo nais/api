@@ -1,12 +1,8 @@
 Helper.readK8sResources("./k8s_resources/simple")
 
 local user = User.new()
-local unauthorized = User.new()
+local unauthorized = User.new("Unauthorised", "unauthorised@example.com", "", "NAIS")
 local existingTeam = Team.new("slug-1", "purpose", "#channel")
-
-Helper.SQLExec([[
-	DELETE FROM user_roles WHERE user_id = $1
-]], unauthorized:id())
 
 Test.gql("Create team with user that is not authorized", function(t)
 	t.addHeader("x-user-email", unauthorized:email())
@@ -32,7 +28,7 @@ Test.gql("Create team with user that is not authorized", function(t)
 		errors = {
 			{
 				locations = NotNull(),
-				message = Contains("Specifically, you need the \"teams:create\" authorization."),
+				message = Contains('"teams.create" permission'),
 				path = {
 					"createTeam",
 				},

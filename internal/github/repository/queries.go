@@ -5,6 +5,7 @@ import (
 
 	"github.com/nais/api/internal/activitylog"
 	"github.com/nais/api/internal/auth/authz"
+	"github.com/nais/api/internal/auth/iam"
 	"github.com/nais/api/internal/database"
 	"github.com/nais/api/internal/github/repository/repositorysql"
 	"github.com/nais/api/internal/graph/ident"
@@ -53,12 +54,18 @@ func ListForTeam(ctx context.Context, teamSlug slug.Slug, page *pagination.Pagin
 func AddToTeam(ctx context.Context, input AddRepositoryToTeamInput) (*Repository, error) {
 	var tr *repositorysql.TeamRepository
 	err := database.Transaction(ctx, func(ctx context.Context) error {
+		if err := iam.LockLegacyGrantSources(ctx); err != nil {
+			return err
+		}
 		var err error
 		tr, err = db(ctx).AddToTeam(ctx, repositorysql.AddToTeamParams{
 			TeamSlug:         input.TeamSlug,
 			GithubRepository: input.RepositoryName,
 		})
 		if err != nil {
+			return err
+		}
+		if err := iam.SyncRepositoryLink(ctx, tr.TeamSlug, tr.GithubRepository, tr.GithubRepositoryID, true); err != nil {
 			return err
 		}
 
@@ -79,11 +86,17 @@ func AddToTeam(ctx context.Context, input AddRepositoryToTeamInput) (*Repository
 
 func RemoveFromTeam(ctx context.Context, input RemoveRepositoryFromTeamInput) error {
 	return database.Transaction(ctx, func(ctx context.Context) error {
+		if err := iam.LockLegacyGrantSources(ctx); err != nil {
+			return err
+		}
 		err := db(ctx).RemoveFromTeam(ctx, repositorysql.RemoveFromTeamParams{
 			TeamSlug:         input.TeamSlug,
 			GithubRepository: input.RepositoryName,
 		})
 		if err != nil {
+			return err
+		}
+		if err := iam.SyncRepositoryLink(ctx, input.TeamSlug, input.RepositoryName, nil, false); err != nil {
 			return err
 		}
 
@@ -119,6 +132,9 @@ func AuthenticateOIDC(ctx context.Context, name, repositoryID string) ([]*Reposi
 
 	var rows []*repositorysql.TeamRepository
 	err := database.Transaction(ctx, func(ctx context.Context) error {
+		if err := iam.LockLegacyGrantSources(ctx); err != nil {
+			return err
+		}
 		q := db(ctx)
 		if err := q.PinRepositoryID(ctx, repositorysql.PinRepositoryIDParams{
 			GithubRepository:   name,
@@ -128,7 +144,10 @@ func AuthenticateOIDC(ctx context.Context, name, repositoryID string) ([]*Reposi
 		}
 		var err error
 		rows, err = q.ListByVerifiedID(ctx, &repositoryID)
-		return err
+		if err != nil {
+			return err
+		}
+		return iam.PinRepositoryID(ctx, name, repositoryID)
 	})
 	if err != nil {
 		return nil, err

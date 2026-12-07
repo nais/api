@@ -6,7 +6,6 @@ import (
 	"fmt"
 
 	"github.com/nais/api/internal/activitylog"
-	"github.com/nais/api/internal/auth/authz"
 	"github.com/nais/api/internal/auth/iam"
 	"github.com/nais/api/internal/graph/gengql"
 	"github.com/nais/api/internal/graph/model"
@@ -125,7 +124,7 @@ func (r *ingressResolver) Type(ctx context.Context, obj *application.Ingress) (a
 }
 
 func (r *mutationResolver) DeleteApplication(ctx context.Context, input application.DeleteApplicationInput) (*application.DeleteApplicationPayload, error) {
-	ctx, err := iam.CheckExistingResourceOrLegacy(
+	ctx, err := iam.CheckExistingResource(
 		ctx,
 		application.PermissionDelete,
 		input.TeamSlug,
@@ -143,7 +142,6 @@ func (r *mutationResolver) DeleteApplication(ctx context.Context, input applicat
 			}
 			return iam.LabelsMap(a.Labels), "", true, nil
 		},
-		func(ctx context.Context) error { return authz.CanDeleteApplications(ctx, input.TeamSlug) },
 	)
 	if err != nil {
 		return nil, err
@@ -153,7 +151,7 @@ func (r *mutationResolver) DeleteApplication(ctx context.Context, input applicat
 }
 
 func (r *mutationResolver) RestartApplication(ctx context.Context, input application.RestartApplicationInput) (*application.RestartApplicationPayload, error) {
-	ctx, err := iam.CheckExistingResourceOrLegacy(
+	ctx, err := iam.CheckExistingResource(
 		ctx,
 		application.PermissionRestart,
 		input.TeamSlug,
@@ -171,7 +169,6 @@ func (r *mutationResolver) RestartApplication(ctx context.Context, input applica
 			}
 			return iam.LabelsMap(a.Labels), "", true, nil
 		},
-		func(ctx context.Context) error { return authz.CanUpdateApplications(ctx, input.TeamSlug) },
 	)
 	if err != nil {
 		return nil, err
@@ -189,7 +186,7 @@ func (r *mutationResolver) RestartApplication(ctx context.Context, input applica
 }
 
 func (r *mutationResolver) UpdateApplication(ctx context.Context, input application.UpdateApplicationInput) (*application.UpdateApplicationPayload, error) {
-	ctx, err := iam.CheckExistingResourceOrLegacy(
+	ctx, err := iam.CheckExistingResource(
 		ctx,
 		application.PermissionUpdate,
 		input.TeamSlug,
@@ -207,7 +204,6 @@ func (r *mutationResolver) UpdateApplication(ctx context.Context, input applicat
 			}
 			return iam.LabelsMap(a.Labels), "", true, nil
 		},
-		func(ctx context.Context) error { return authz.CanUpdateApplications(ctx, input.TeamSlug) },
 	)
 	if err != nil {
 		return nil, err

@@ -31,7 +31,7 @@ Test.gql("Create valkey in non-existing team", function(t)
 		errors = {
 			{
 				locations = NotNull(),
-				message = Contains("you need the \"valkeys:create\" authorization."),
+				message = Contains('"valkeys.create" permission'),
 				path = {
 					"createValkey",
 				},
@@ -65,7 +65,7 @@ Test.gql("Create valkey as non-team member", function(t)
 		errors = {
 			{
 				locations = NotNull(),
-				message = Contains("You are authenticated"),
+				message = Contains('"valkeys.create" permission'),
 				path = {
 					"createValkey",
 				},
@@ -262,7 +262,7 @@ Test.gql("Update Valkey in non-existing team", function(t)
 		errors = {
 			{
 				locations = NotNull(),
-				message = Contains("you need the \"valkeys:update\" authorization."),
+				message = Contains('"valkeys.update" permission'),
 				path = {
 					"updateValkey",
 				},
@@ -296,7 +296,7 @@ Test.gql("Update Valkey as non-team-member", function(t)
 		errors = {
 			{
 				locations = NotNull(),
-				message = Contains("you need the \"valkeys:update\" authorization."),
+				message = Contains('"valkeys.update" permission'),
 				path = {
 					"updateValkey",
 				},
@@ -639,7 +639,7 @@ Test.gql("Delete Valkey in non-existing team", function(t)
 		errors = {
 			{
 				locations = NotNull(),
-				message = Contains("you need the \"valkeys:delete\" authorization."),
+				message = Contains('"valkeys.delete" permission'),
 				path = {
 					"deleteValkey",
 				},
@@ -669,7 +669,7 @@ Test.gql("Delete Valkey as non-team-member", function(t)
 		errors = {
 			{
 				locations = NotNull(),
-				message = Contains("You are authenticated"),
+				message = Contains('"valkeys.delete" permission'),
 				path = {
 					"deleteValkey",
 				},

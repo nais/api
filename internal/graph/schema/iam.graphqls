@@ -56,6 +56,20 @@ extend type Mutation {
 	setAccessGrants(input: SetAccessGrantsInput!): SetAccessGrantsPayload!
 }
 
+extend type Team {
+	"Recipients with active grants issued directly on this team, ordered by most recent grant."
+	accessGrantSubjects(
+		"Return the first recipients in the list."
+		first: Int
+		"Continue after this cursor."
+		after: Cursor
+		"Return the last recipients in the list."
+		last: Int
+		"Return recipients before this cursor."
+		before: Cursor
+	): AccessGrantSubjectConnection!
+}
+
 extend type User {
 	"Active grants issued directly to this user at the selected scope."
 	accessGrants(
@@ -168,9 +182,12 @@ type ViewerAccessStatus {
 	decision: ViewerAccessDecision!
 
 	"""
-	Whether legacy authorization is still active. When true, this result previews the new policy and does not reflect legacy access.
+	Always false. Access checks use the active authorization policy.
 	"""
 	preview: Boolean!
+		@deprecated(
+			reason: "Access checks always use the active policy; use allowed and decision instead."
+		)
 
 	"""
 	Whether to offer the creation form. Null for exact checks. When present, `allowed` is false and `decision` is `UNRESOLVED_ATTRIBUTES`.
@@ -371,6 +388,47 @@ type AccessGrantEdge {
 	"The grant."
 	node: AccessGrant!
 	"The cursor for this grant."
+	cursor: Cursor!
+}
+
+"A recipient with one or more active grants issued directly on a team."
+type AccessGrantSubject implements Node {
+	"The global identifier of this recipient's grant group on this team."
+	id: ID!
+	"The identifier of the user or service account receiving the grants, if applicable."
+	recipientID: ID
+	"The group of users receiving the grants, if applicable."
+	audience: AccessGrantAudience
+	"The repository name if the grants were issued to a repository."
+	repositoryName: String
+	"The recipient's active grants on this team, most recent first."
+	grants(
+		"Return the first grants in the list."
+		first: Int
+		"Continue after this cursor."
+		after: Cursor
+		"Return the last grants in the list."
+		last: Int
+		"Return grants before this cursor."
+		before: Cursor
+	): AccessGrantConnection!
+}
+
+"A page of recipients with active grants on a team."
+type AccessGrantSubjectConnection {
+	"The recipients on this page."
+	nodes: [AccessGrantSubject!]!
+	"The recipients and their cursors on this page."
+	edges: [AccessGrantSubjectEdge!]!
+	"Pagination information."
+	pageInfo: PageInfo!
+}
+
+"A recipient and its cursor."
+type AccessGrantSubjectEdge {
+	"The recipient."
+	node: AccessGrantSubject!
+	"The cursor for this recipient."
 	cursor: Cursor!
 }
 

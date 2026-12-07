@@ -25,18 +25,13 @@ import (
 	"github.com/nais/api/internal/unleash"
 	"github.com/nais/api/internal/user"
 	"github.com/nais/api/internal/usersync"
+	"github.com/nais/api/internal/v0s"
+	"github.com/nais/api/internal/vulnerability"
 	"github.com/nais/api/internal/workload/application"
 	"github.com/nais/api/internal/workload/config"
 	"github.com/nais/api/internal/workload/job"
 	"github.com/nais/api/internal/workload/secret"
 )
-
-func accessManagementActor(ctx context.Context) (iam.Principal, error) {
-	if !iam.IsEnforcing(ctx) {
-		return iam.Principal{}, apierror.Errorf("Access management is not enabled for this tenant.")
-	}
-	return iam.PrincipalFromContext(ctx)
-}
 
 func accessPermissions(names []string) []iam.Permission {
 	permissions := make([]iam.Permission, len(names))
@@ -44,6 +39,17 @@ func accessPermissions(names []string) []iam.Permission {
 		permissions[i] = iam.Permission(name)
 	}
 	return permissions
+}
+
+func accessGrantRecipientID(grant *iam.AccessGrant) *ident.Ident {
+	switch {
+	case grant.UserID != nil:
+		return new(user.User{UUID: *grant.UserID}.ID())
+	case grant.ServiceAccountID != nil:
+		return new((&serviceaccount.ServiceAccount{UUID: *grant.ServiceAccountID}).ID())
+	default:
+		return nil
+	}
 }
 
 func accessManagementError(err error) error {
@@ -119,6 +125,18 @@ func buildPreflightCheck(ctx context.Context, spec iam.PermissionSpec, chk *iam.
 		return buildExistingNodePreflightCheck(ctx, spec, chk, denied)
 	}
 
+	resName := ""
+	if chk.ResourceName != nil {
+		resName = strings.TrimSpace(*chk.ResourceName)
+	}
+	scoped := func(teamSlug *slug.Slug) (iam.CheckRequest, *iam.ViewerAccessStatus) {
+		req, err := iam.ScopedTargetCheck(spec.Permission, teamSlug, resName)
+		if err != nil {
+			return denied()
+		}
+		return req, nil
+	}
+
 	if spec.TargetKind == deployment.TargetKindDeployKey {
 		if chk.TeamSlug == nil || *chk.TeamSlug == "" {
 			return unresolved()
@@ -131,41 +149,49 @@ func buildPreflightCheck(ctx context.Context, spec iam.PermissionSpec, chk *iam.
 	}
 
 	if !spec.SupportsScope(iam.ScopeTeam) {
-		return iam.TenantTargetCheck(spec.Permission), nil
+		return scoped(nil)
 	}
 
 	if chk.TeamSlug == nil || *chk.TeamSlug == "" {
-		if spec.SupportsScope(iam.ScopeTenant) && !spec.SupportsEnvAttr {
-			return iam.TenantTargetCheck(spec.Permission), nil
+		if spec.SupportsScope(iam.ScopeTenant) && (!spec.SupportsEnvAttr || spec.Permission == serviceaccount.PermissionWorkloadBindingsManage) {
+			return scoped(nil)
 		}
 		return unresolved()
 	}
 
 	teamSlug := *chk.TeamSlug
-	resName := ""
-	if chk.ResourceName != nil {
-		resName = strings.TrimSpace(*chk.ResourceName)
+	if spec.TargetKind == team.TargetKindTeam || spec.TargetKind == unleash.TargetKindUnleash {
+		resName = teamSlug.String()
 	}
 
 	if !spec.SupportsEnvAttr {
-		req, err := iam.TeamTargetCheck(spec.Permission, teamSlug, spec.TargetKind, resName)
+		return scoped(&teamSlug)
+	}
+
+	if chk.EnvironmentName == nil || strings.TrimSpace(*chk.EnvironmentName) == "" {
+		if spec.Permission == team.PermissionUpdate {
+			return scoped(&teamSlug)
+		}
+		return unresolved()
+	}
+	envName := strings.TrimSpace(*chk.EnvironmentName)
+
+	if spec.Permission == kafkatopic.PermissionCredentialsCreate {
+		req, err := kafkatopic.CredentialAccessCheck(ctx, teamSlug, envName)
 		if err != nil {
 			return denied()
 		}
 		return req, nil
 	}
-
-	if chk.EnvironmentName == nil || strings.TrimSpace(*chk.EnvironmentName) == "" {
-		return unresolved()
-	}
-	envName := strings.TrimSpace(*chk.EnvironmentName)
-
 	if resName == "" {
 		return unresolved()
 	}
 
-	if spec.Permission == postgres.PermissionAccessGrant {
-		req, err := postgres.AccessCheck(teamSlug, envName, resName)
+	switch spec.Permission {
+	case postgres.PermissionAccessGrant, vulnerability.PermissionUpdate,
+		valkey.PermissionCredentialsCreate, valkey.PermissionMaintenanceStart,
+		opensearch.PermissionCredentialsCreate, opensearch.PermissionMaintenanceStart:
+		req, err := specialResourceCheck(ctx, spec.Permission, teamSlug, envName, resName)
 		if err != nil {
 			return denied()
 		}
@@ -188,6 +214,22 @@ func buildPreflightCheck(ctx context.Context, spec iam.PermissionSpec, chk *iam.
 		return req, nil
 	}
 
+	switch spec.Permission {
+	case application.PermissionDelete, application.PermissionRestart,
+		job.PermissionDelete, job.PermissionTrigger,
+		secret.PermissionDelete, secret.PermissionReadValues,
+		config.PermissionDelete, postgres.PermissionDelete, valkey.PermissionDelete, opensearch.PermissionDelete:
+		labels, found := lookupExistingLabelsByCoordinates(ctx, spec.TargetKind, teamSlug, envName, resName)
+		if !found {
+			return denied()
+		}
+		req, err := iam.ExistingResourceCheck(spec.Permission, teamSlug, envName, spec.TargetKind, resName, labels, "")
+		if err != nil {
+			return denied()
+		}
+		return req, nil
+	}
+
 	if chk.ProposedLabels != nil {
 		req, err := iam.CreateResourceCheck(spec.Permission, teamSlug, envName, spec.TargetKind, resName, chk.ProposedLabels)
 		if err != nil {
@@ -201,6 +243,21 @@ func buildPreflightCheck(ctx context.Context, spec iam.PermissionSpec, chk *iam.
 		return denied()
 	}
 	return req, nil
+}
+
+func specialResourceCheck(ctx context.Context, perm iam.Permission, teamSlug slug.Slug, environment, name string) (iam.CheckRequest, error) {
+	switch perm {
+	case postgres.PermissionAccessGrant:
+		return postgres.AccessCheck(teamSlug, environment, name)
+	case vulnerability.PermissionUpdate:
+		return v0s.SuppressionAccessCheck(ctx, teamSlug, environment, name)
+	case opensearch.PermissionCredentialsCreate, opensearch.PermissionMaintenanceStart:
+		return opensearch.AivenServiceCheck(ctx, perm, teamSlug, environment, name)
+	case valkey.PermissionCredentialsCreate, valkey.PermissionMaintenanceStart:
+		return valkey.AivenServiceCheck(ctx, perm, teamSlug, environment, name)
+	default:
+		return iam.CheckRequest{}, iam.ErrInvalidTarget
+	}
 }
 
 func buildExistingNodePreflightCheck(
@@ -225,10 +282,16 @@ func buildExistingNodePreflightCheck(
 	switch n := node.(type) {
 	case *application.Application:
 		kind = application.TargetKindApplication
+		if spec.Permission == vulnerability.PermissionUpdate {
+			kind = vulnerability.TargetKindVulnerability
+		}
 		ts := n.TeamSlug
 		teamSlug, envName, resName, labels = &ts, n.EnvironmentName, n.Name, iam.LabelsMap(n.Labels)
 	case *job.Job:
 		kind = job.TargetKindJob
+		if spec.Permission == vulnerability.PermissionUpdate {
+			kind = vulnerability.TargetKindVulnerability
+		}
 		ts := n.TeamSlug
 		teamSlug, envName, resName, labels = &ts, n.EnvironmentName, n.Name, iam.LabelsMap(n.Labels)
 	case *job.JobRun:
@@ -273,6 +336,9 @@ func buildExistingNodePreflightCheck(
 		ts := n.TeamSlug
 		teamSlug, envName, resName, labels = &ts, n.EnvironmentName, n.Name, iam.LabelsMap(n.Labels)
 	case *kafkatopic.KafkaTopic:
+		if spec.Permission == kafkatopic.PermissionCredentialsCreate {
+			return denied()
+		}
 		kind = kafkatopic.TargetKindKafkaTopic
 		ts := n.TeamSlug
 		teamSlug, envName, resName, labels = &ts, n.EnvironmentName, n.Name, iam.LabelsMap(n.Labels)
@@ -301,7 +367,7 @@ func buildExistingNodePreflightCheck(
 	case *unleash.UnleashInstance:
 		kind = unleash.TargetKindUnleash
 		ts := n.TeamSlug
-		teamSlug, resName, labels = &ts, n.Name, map[string]string{}
+		teamSlug, resName, labels = &ts, ts.String(), map[string]string{}
 	case *repository.Repository:
 		kind = repository.TargetKindRepository
 		ts := n.TeamSlug
@@ -318,6 +384,12 @@ func buildExistingNodePreflightCheck(
 	case *serviceaccount.ServiceAccount:
 		kind = serviceaccount.TargetKindServiceAccount
 		teamSlug, resName, labels = n.TeamSlug, n.Name, map[string]string{}
+		if spec.Permission == serviceaccount.PermissionWorkloadBindingsManage && teamSlug != nil {
+			if chk.EnvironmentName == nil || strings.TrimSpace(*chk.EnvironmentName) == "" {
+				return iam.CheckRequest{}, &iam.ViewerAccessStatus{Permission: string(spec.Permission), Decision: iam.ViewerAccessDecisionUnresolvedAttributes}
+			}
+			envName = strings.TrimSpace(*chk.EnvironmentName)
+		}
 	case *webhook.WebhookSubscription:
 		kind = webhook.TargetKindWebhook
 		teamSlug, resName, labels = n.TeamSlug, n.Name, map[string]string{}
@@ -333,20 +405,19 @@ func buildExistingNodePreflightCheck(
 		return denied()
 	}
 
-	if teamSlug == nil {
-		return iam.TenantTargetCheck(spec.Permission), nil
-	}
-
-	if spec.Permission == postgres.PermissionAccessGrant {
-		req, err := postgres.AccessCheck(*teamSlug, envName, resName)
+	if teamSlug == nil || envName == "" {
+		req, err := iam.ScopedTargetCheck(spec.Permission, teamSlug, resName)
 		if err != nil {
 			return denied()
 		}
 		return req, nil
 	}
 
-	if envName == "" {
-		req, err := iam.TeamTargetCheck(spec.Permission, *teamSlug, kind, resName)
+	switch spec.Permission {
+	case postgres.PermissionAccessGrant, vulnerability.PermissionUpdate,
+		valkey.PermissionCredentialsCreate, valkey.PermissionMaintenanceStart,
+		opensearch.PermissionCredentialsCreate, opensearch.PermissionMaintenanceStart:
+		req, err := specialResourceCheck(ctx, spec.Permission, *teamSlug, envName, resName)
 		if err != nil {
 			return denied()
 		}

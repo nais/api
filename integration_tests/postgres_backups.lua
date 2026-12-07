@@ -54,7 +54,7 @@ end)
 Test.gql("Only team members can read standalone backups", function(t)
 	t.addHeader("x-user-email", outsider:email())
 	t.query [[{ team(slug: "pg-crud-team") { environment(name: "dev") { postgresBackup(name: "retained-backup") { name } } } }]]
-	t.check { data = Null, errors = { { locations = NotNull(), path = { "team", "environment", "postgresBackup" }, message = Contains("You are authenticated") } } }
+	t.check { data = Null, errors = { { locations = NotNull(), path = { "team", "environment", "postgresBackup" }, message = Contains('"postgres.backups.read" permission') } } }
 end)
 
 Test.gql("Non-members cannot create or delete standalone backups", function(t)
@@ -62,12 +62,12 @@ Test.gql("Non-members cannot create or delete standalone backups", function(t)
 	t.query [[mutation { createPostgresBackup(input: {
 		teamSlug: "pg-crud-team", environmentName: "dev", name: "denied-backup", sourcePostgres: "existing"
 	}) { backup { name } } }]]
-	t.check { data = Null, errors = { { locations = NotNull(), path = { "createPostgresBackup" }, message = Contains("You are authenticated") } } }
+	t.check { data = Null, errors = { { locations = NotNull(), path = { "createPostgresBackup" }, message = Contains('"postgres.backups.create" permission') } } }
 
 	t.query [[mutation { deletePostgresBackup(input: {
 		teamSlug: "pg-crud-team", environmentName: "dev", name: "retained-backup"
 	}) { deletionRequested } }]]
-	t.check { data = Null, errors = { { locations = NotNull(), path = { "deletePostgresBackup" }, message = Contains("You are authenticated") } } }
+	t.check { data = Null, errors = { { locations = NotNull(), path = { "deletePostgresBackup" }, message = Contains('"postgres.backups.delete" permission') } } }
 end)
 
 Test.gql("A team member can request a standalone backup", function(t)
@@ -200,7 +200,7 @@ Test.gql("Non-members cannot generate signed download URLs for a completed backu
 	t.query [[mutation { createPostgresBackupDownload(input: {
 		teamSlug: "pg-crud-team", environmentName: "dev", name: "retained-backup"
 	}) { expiresAt } }]]
-	t.check { data = Null, errors = { { locations = NotNull(), path = { "createPostgresBackupDownload" }, message = Contains("You are authenticated") } } }
+	t.check { data = Null, errors = { { locations = NotNull(), path = { "createPostgresBackupDownload" }, message = Contains('"postgres.backups.download" permission') } } }
 end)
 
 Test.gql("Global admins who are not team members cannot generate signed download URLs", function(t)
@@ -208,7 +208,7 @@ Test.gql("Global admins who are not team members cannot generate signed download
 	t.query [[mutation { createPostgresBackupDownload(input: {
 		teamSlug: "pg-crud-team", environmentName: "dev", name: "retained-backup"
 	}) { expiresAt } }]]
-	t.check { data = Null, errors = { { locations = NotNull(), path = { "createPostgresBackupDownload" }, message = Contains("You are authenticated") } } }
+	t.check { data = Null, errors = { { locations = NotNull(), path = { "createPostgresBackupDownload" }, message = Contains('"postgres.backups.download" permission') } } }
 end)
 
 Test.gql("Global service accounts cannot generate signed download URLs", function(t)
@@ -216,7 +216,7 @@ Test.gql("Global service accounts cannot generate signed download URLs", functio
 	t.query [[mutation { createPostgresBackupDownload(input: {
 		teamSlug: "pg-crud-team", environmentName: "dev", name: "retained-backup"
 	}) { expiresAt } }]]
-	t.check { data = Null, errors = { { locations = NotNull(), path = { "createPostgresBackupDownload" }, message = Contains("You are authenticated") } } }
+	t.check { data = Null, errors = { { locations = NotNull(), path = { "createPostgresBackupDownload" }, message = Contains('"postgres.backups.download" permission') } } }
 end)
 
 Test.gql("Team-scoped service accounts can generate signed download URLs", function(t)

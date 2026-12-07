@@ -234,7 +234,7 @@ Test.gql("Other team CANNOT create config in alpha", function(t)
 		errors = {
 			{
 				locations = NotNull(),
-				message = Contains("You are authenticated"),
+				message = Contains('"configs.create" permission'),
 				path = { "createConfig" },
 			},
 		},
@@ -267,7 +267,7 @@ Test.gql("Other team CANNOT add value to alpha config", function(t)
 		errors = {
 			{
 				locations = NotNull(),
-				message = Contains("You are authenticated"),
+				message = Contains('"configs.update" permission'),
 				path = { "addConfigValue" },
 			},
 		},
@@ -300,7 +300,7 @@ Test.gql("Other team CANNOT update value in alpha config", function(t)
 		errors = {
 			{
 				locations = NotNull(),
-				message = Contains("You are authenticated"),
+				message = Contains('"configs.update" permission'),
 				path = { "updateConfigValue" },
 			},
 		},
@@ -330,7 +330,7 @@ Test.gql("Other team CANNOT remove value from alpha config", function(t)
 		errors = {
 			{
 				locations = NotNull(),
-				message = Contains("You are authenticated"),
+				message = Contains('"configs.update" permission'),
 				path = { "removeConfigValue" },
 			},
 		},
@@ -357,7 +357,7 @@ Test.gql("Other team CANNOT delete alpha config", function(t)
 		errors = {
 			{
 				locations = NotNull(),
-				message = Contains("You are authenticated"),
+				message = Contains('"configs.delete" permission'),
 				path = { "deleteConfig" },
 			},
 		},

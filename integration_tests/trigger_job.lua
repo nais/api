@@ -110,7 +110,7 @@ Test.gql("as non-team member", function(t)
 		errors = {
 			{
 				locations = NotNull(),
-				message = Contains("you need the \"jobs:update\""),
+				message = Contains('"jobs.trigger" permission'),
 				path = { "triggerJob" },
 			},
 		},

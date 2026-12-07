@@ -426,7 +426,6 @@ func ConfigureGraph(
 		ctx = iam.NewContext(
 			ctx,
 			pool,
-			iam.WithEnforcementMode(iam.ModeFromEnv()),
 			iam.WithTeamGroupResolver(team.ListGoogleGroupByTeamSlugs),
 		)
 		ctx = activitylog.NewLoaderContext(ctx, pool)

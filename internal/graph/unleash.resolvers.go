@@ -4,7 +4,7 @@ import (
 	"context"
 	"errors"
 
-	"github.com/nais/api/internal/auth/authz"
+	"github.com/nais/api/internal/auth/iam"
 	"github.com/nais/api/internal/graph/gengql"
 	"github.com/nais/api/internal/graph/pagination"
 	"github.com/nais/api/internal/kubernetes/watcher"
@@ -17,7 +17,7 @@ func (r *mutationResolver) CreateUnleashForTeam(ctx context.Context, input unlea
 		return nil, unleash.ErrorUnleashNotEnabled
 	}
 
-	if err := authz.CanCreateUnleash(ctx, input.TeamSlug); err != nil {
+	if err := iam.CheckScope(ctx, unleash.PermissionCreate, &input.TeamSlug, input.TeamSlug.String()); err != nil {
 		return nil, err
 	}
 
@@ -34,7 +34,7 @@ func (r *mutationResolver) UpdateUnleashInstance(ctx context.Context, input unle
 		return nil, unleash.ErrorUnleashNotEnabled
 	}
 
-	if err := authz.CanUpdateUnleash(ctx, input.TeamSlug); err != nil {
+	if err := iam.CheckScope(ctx, unleash.PermissionUpdate, &input.TeamSlug, input.TeamSlug.String()); err != nil {
 		return nil, err
 	}
 
@@ -51,7 +51,7 @@ func (r *mutationResolver) AllowTeamAccessToUnleash(ctx context.Context, input u
 		return nil, unleash.ErrorUnleashNotEnabled
 	}
 
-	if err := authz.CanUpdateUnleash(ctx, input.TeamSlug); err != nil {
+	if err := iam.CheckScope(ctx, unleash.PermissionUpdate, &input.TeamSlug, input.TeamSlug.String()); err != nil {
 		return nil, err
 	}
 
@@ -68,7 +68,7 @@ func (r *mutationResolver) RevokeTeamAccessToUnleash(ctx context.Context, input 
 		return nil, unleash.ErrorUnleashNotEnabled
 	}
 
-	if err := authz.CanUpdateUnleash(ctx, input.TeamSlug); err != nil {
+	if err := iam.CheckScope(ctx, unleash.PermissionUpdate, &input.TeamSlug, input.TeamSlug.String()); err != nil {
 		return nil, err
 	}
 
@@ -85,7 +85,7 @@ func (r *mutationResolver) DeleteUnleashInstance(ctx context.Context, input unle
 		return nil, unleash.ErrorUnleashNotEnabled
 	}
 
-	if err := authz.CanDeleteUnleash(ctx, input.TeamSlug); err != nil {
+	if err := iam.CheckScope(ctx, unleash.PermissionDelete, &input.TeamSlug, input.TeamSlug.String()); err != nil {
 		return nil, err
 	}
 

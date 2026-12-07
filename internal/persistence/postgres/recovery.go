@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/nais/api/internal/auth/authz"
+	"github.com/nais/api/internal/auth/iam"
 	"github.com/nais/api/internal/graph/apierror"
 	"github.com/nais/api/internal/kubernetes"
 	"github.com/nais/api/internal/kubernetes/watcher"
@@ -244,7 +245,7 @@ func resolvePointInTimeRecovery(ctx context.Context, client dynamic.ResourceInte
 }
 
 func resolveBackupRecovery(ctx context.Context, input CreatePostgresInput, target *nais_io_v1.Postgres) (*nais_io_v1.PostgresRecovery, error) {
-	if err := authz.CanReadPostgresBackups(ctx, input.TeamSlug); err != nil {
+	if err := iam.CheckCoordinates(ctx, PermissionBackupsRead, input.TeamSlug, input.EnvironmentName, *input.BackupName, nil); err != nil {
 		return nil, err
 	}
 	backupClient, err := postgresBackupClient(ctx, input.TeamSlug, input.EnvironmentName)

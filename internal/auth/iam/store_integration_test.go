@@ -79,12 +79,12 @@ func startIAMTestDatabase(t *testing.T) (context.Context, *pgxpool.Pool) {
 	if err := goose.UpContext(ctx, sqlDB, "migrations"); err != nil {
 		t.Fatalf("goose up: %v", err)
 	}
-	// Verify migration 0087 is cleanly reversible and re-applicable.
-	if err := goose.DownToContext(ctx, sqlDB, "migrations", 86); err != nil {
-		t.Fatalf("goose down to 86: %v", err)
+	// Verify the IAM schema and roster grants can be rolled back and reapplied.
+	if err := goose.DownToContext(ctx, sqlDB, "migrations", 88); err != nil {
+		t.Fatalf("goose down to before IAM: %v", err)
 	}
 	if err := goose.UpContext(ctx, sqlDB, "migrations"); err != nil {
-		t.Fatalf("goose re-up to 87: %v", err)
+		t.Fatalf("goose reapply IAM migrations: %v", err)
 	}
 
 	pool, err := database.NewPool(ctx, dsn, log, false)

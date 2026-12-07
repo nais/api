@@ -10,13 +10,14 @@ const (
 	TargetKindPostgresAccess iam.TargetKind = "PostgresAccess"
 	TargetKindPostgresBackup iam.TargetKind = "PostgresBackup"
 
-	PermissionCreate        iam.Permission = "postgres.create"
-	PermissionUpdate        iam.Permission = "postgres.update"
-	PermissionDelete        iam.Permission = "postgres.delete"
-	PermissionAccessGrant   iam.Permission = "postgres.access.grant"
-	PermissionBackupsRead   iam.Permission = "postgres.backups.read"
-	PermissionBackupsCreate iam.Permission = "postgres.backups.create"
-	PermissionBackupsDelete iam.Permission = "postgres.backups.delete"
+	PermissionCreate          iam.Permission = "postgres.create"
+	PermissionUpdate          iam.Permission = "postgres.update"
+	PermissionDelete          iam.Permission = "postgres.delete"
+	PermissionAccessGrant     iam.Permission = "postgres.access.grant"
+	PermissionBackupsRead     iam.Permission = "postgres.backups.read"
+	PermissionBackupsCreate   iam.Permission = "postgres.backups.create"
+	PermissionBackupsDelete   iam.Permission = "postgres.backups.delete"
+	PermissionBackupsDownload iam.Permission = "postgres.backups.download"
 )
 
 func init() {
@@ -71,6 +72,12 @@ func init() {
 			iam.OnEnv(),
 			iam.GrantTo(iam.RoleIDTeamMember),
 			iam.LegacyAuthz("postgres:backups:delete"),
+			iam.WithOpenPolicy(iam.OpenPolicySensitiveAdminAccess)),
+		iam.Action(PermissionBackupsDownload, "Download standalone Postgres backup archives.",
+			iam.TeamOnly(),
+			iam.OnEnv(),
+			iam.GrantTo(iam.RoleIDTeamMember),
+			iam.LegacyAuthz("postgres:backups:download"),
 			iam.WithOpenPolicy(iam.OpenPolicySensitiveAdminAccess)),
 	)
 

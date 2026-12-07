@@ -118,7 +118,7 @@ Test.gql("update application as non-member", function(t)
 		errors = {
 			{
 				locations = NotNull(),
-				message = Contains("you need the"),
+				message = Contains('"applications.update" permission'),
 				path = { "updateApplication" },
 			},
 		},

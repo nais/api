@@ -62,6 +62,7 @@ type Config = graphql.Config[ResolverRoot, DirectiveRoot, ComplexityRoot]
 
 type ResolverRoot interface {
 	AccessGrant() AccessGrantResolver
+	AccessGrantSubject() AccessGrantSubjectResolver
 	ActivityLogEntryConnection() ActivityLogEntryConnectionResolver
 	AlertConnection() AlertConnectionResolver
 	Application() ApplicationResolver
@@ -213,6 +214,25 @@ type ComplexityRoot struct {
 	}
 
 	AccessGrantEdge struct {
+		Cursor func(childComplexity int) int
+		Node   func(childComplexity int) int
+	}
+
+	AccessGrantSubject struct {
+		Audience       func(childComplexity int) int
+		Grants         func(childComplexity int, first *int, after *pagination.Cursor, last *int, before *pagination.Cursor) int
+		ID             func(childComplexity int) int
+		RecipientID    func(childComplexity int) int
+		RepositoryName func(childComplexity int) int
+	}
+
+	AccessGrantSubjectConnection struct {
+		Edges    func(childComplexity int) int
+		Nodes    func(childComplexity int) int
+		PageInfo func(childComplexity int) int
+	}
+
+	AccessGrantSubjectEdge struct {
 		Cursor func(childComplexity int) int
 		Node   func(childComplexity int) int
 	}
@@ -3118,6 +3138,7 @@ type ComplexityRoot struct {
 	}
 
 	Team struct {
+		AccessGrantSubjects       func(childComplexity int, first *int, after *pagination.Cursor, last *int, before *pagination.Cursor) int
 		ActivityLog               func(childComplexity int, first *int, after *pagination.Cursor, last *int, before *pagination.Cursor, filter *activitylog.ActivityLogFilter) int
 		Alerts                    func(childComplexity int, first *int, after *pagination.Cursor, last *int, before *pagination.Cursor, orderBy *alerts.AlertOrder, filter *alerts.TeamAlertsFilter) int
 		Applications              func(childComplexity int, first *int, after *pagination.Cursor, last *int, before *pagination.Cursor, orderBy *application.ApplicationOrder, filter *application.TeamApplicationsFilter) int
@@ -4725,6 +4746,81 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.AccessGrantEdge.Node(childComplexity), true
+
+	case "AccessGrantSubject.audience":
+		if e.ComplexityRoot.AccessGrantSubject.Audience == nil {
+			break
+		}
+
+		return e.ComplexityRoot.AccessGrantSubject.Audience(childComplexity), true
+
+	case "AccessGrantSubject.grants":
+		if e.ComplexityRoot.AccessGrantSubject.Grants == nil {
+			break
+		}
+
+		args, err := ec.field_AccessGrantSubject_grants_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.AccessGrantSubject.Grants(childComplexity, args["first"].(*int), args["after"].(*pagination.Cursor), args["last"].(*int), args["before"].(*pagination.Cursor)), true
+
+	case "AccessGrantSubject.id":
+		if e.ComplexityRoot.AccessGrantSubject.ID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.AccessGrantSubject.ID(childComplexity), true
+
+	case "AccessGrantSubject.recipientID":
+		if e.ComplexityRoot.AccessGrantSubject.RecipientID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.AccessGrantSubject.RecipientID(childComplexity), true
+
+	case "AccessGrantSubject.repositoryName":
+		if e.ComplexityRoot.AccessGrantSubject.RepositoryName == nil {
+			break
+		}
+
+		return e.ComplexityRoot.AccessGrantSubject.RepositoryName(childComplexity), true
+
+	case "AccessGrantSubjectConnection.edges":
+		if e.ComplexityRoot.AccessGrantSubjectConnection.Edges == nil {
+			break
+		}
+
+		return e.ComplexityRoot.AccessGrantSubjectConnection.Edges(childComplexity), true
+
+	case "AccessGrantSubjectConnection.nodes":
+		if e.ComplexityRoot.AccessGrantSubjectConnection.Nodes == nil {
+			break
+		}
+
+		return e.ComplexityRoot.AccessGrantSubjectConnection.Nodes(childComplexity), true
+
+	case "AccessGrantSubjectConnection.pageInfo":
+		if e.ComplexityRoot.AccessGrantSubjectConnection.PageInfo == nil {
+			break
+		}
+
+		return e.ComplexityRoot.AccessGrantSubjectConnection.PageInfo(childComplexity), true
+
+	case "AccessGrantSubjectEdge.cursor":
+		if e.ComplexityRoot.AccessGrantSubjectEdge.Cursor == nil {
+			break
+		}
+
+		return e.ComplexityRoot.AccessGrantSubjectEdge.Cursor(childComplexity), true
+
+	case "AccessGrantSubjectEdge.node":
+		if e.ComplexityRoot.AccessGrantSubjectEdge.Node == nil {
+			break
+		}
+
+		return e.ComplexityRoot.AccessGrantSubjectEdge.Node(childComplexity), true
 
 	case "AccessPermission.customRoleAllowed":
 		if e.ComplexityRoot.AccessPermission.CustomRoleAllowed == nil {
@@ -17727,6 +17823,18 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 
 		return e.ComplexityRoot.Subscription.WorkloadLog(childComplexity, args["filter"].(podlog.WorkloadLogSubscriptionFilter)), true
 
+	case "Team.accessGrantSubjects":
+		if e.ComplexityRoot.Team.AccessGrantSubjects == nil {
+			break
+		}
+
+		args, err := ec.field_Team_accessGrantSubjects_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Team.AccessGrantSubjects(childComplexity, args["first"].(*int), args["after"].(*pagination.Cursor), args["last"].(*int), args["before"].(*pagination.Cursor)), true
+
 	case "Team.activityLog":
 		if e.ComplexityRoot.Team.ActivityLog == nil {
 			break
@@ -28050,6 +28158,20 @@ extend type Mutation {
 	setAccessGrants(input: SetAccessGrantsInput!): SetAccessGrantsPayload!
 }
 
+extend type Team {
+	"Recipients with active grants issued directly on this team, ordered by most recent grant."
+	accessGrantSubjects(
+		"Return the first recipients in the list."
+		first: Int
+		"Continue after this cursor."
+		after: Cursor
+		"Return the last recipients in the list."
+		last: Int
+		"Return recipients before this cursor."
+		before: Cursor
+	): AccessGrantSubjectConnection!
+}
+
 extend type User {
 	"Active grants issued directly to this user at the selected scope."
 	accessGrants(
@@ -28162,9 +28284,12 @@ type ViewerAccessStatus {
 	decision: ViewerAccessDecision!
 
 	"""
-	Whether legacy authorization is still active. When true, this result previews the new policy and does not reflect legacy access.
+	Always false. Access checks use the active authorization policy.
 	"""
 	preview: Boolean!
+		@deprecated(
+			reason: "Access checks always use the active policy; use allowed and decision instead."
+		)
 
 	"""
 	Whether to offer the creation form. Null for exact checks. When present, ` + "`" + `allowed` + "`" + ` is false and ` + "`" + `decision` + "`" + ` is ` + "`" + `UNRESOLVED_ATTRIBUTES` + "`" + `.
@@ -28365,6 +28490,47 @@ type AccessGrantEdge {
 	"The grant."
 	node: AccessGrant!
 	"The cursor for this grant."
+	cursor: Cursor!
+}
+
+"A recipient with one or more active grants issued directly on a team."
+type AccessGrantSubject implements Node {
+	"The global identifier of this recipient's grant group on this team."
+	id: ID!
+	"The identifier of the user or service account receiving the grants, if applicable."
+	recipientID: ID
+	"The group of users receiving the grants, if applicable."
+	audience: AccessGrantAudience
+	"The repository name if the grants were issued to a repository."
+	repositoryName: String
+	"The recipient's active grants on this team, most recent first."
+	grants(
+		"Return the first grants in the list."
+		first: Int
+		"Continue after this cursor."
+		after: Cursor
+		"Return the last grants in the list."
+		last: Int
+		"Return grants before this cursor."
+		before: Cursor
+	): AccessGrantConnection!
+}
+
+"A page of recipients with active grants on a team."
+type AccessGrantSubjectConnection {
+	"The recipients on this page."
+	nodes: [AccessGrantSubject!]!
+	"The recipients and their cursors on this page."
+	edges: [AccessGrantSubjectEdge!]!
+	"Pagination information."
+	pageInfo: PageInfo!
+}
+
+"A recipient and its cursor."
+type AccessGrantSubjectEdge {
+	"The recipient."
+	node: AccessGrantSubject!
+	"The cursor for this recipient."
 	cursor: Cursor!
 }
 
@@ -40419,6 +40585,44 @@ func (ec *executionContext) childFields_AccessGrantEdge(ctx context.Context, fie
 	return nil, fmt.Errorf("no field named %q was found under type AccessGrantEdge", field.Name)
 }
 
+func (ec *executionContext) childFields_AccessGrantSubject(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "id":
+		return ec.fieldContext_AccessGrantSubject_id(ctx, field)
+	case "recipientID":
+		return ec.fieldContext_AccessGrantSubject_recipientID(ctx, field)
+	case "audience":
+		return ec.fieldContext_AccessGrantSubject_audience(ctx, field)
+	case "repositoryName":
+		return ec.fieldContext_AccessGrantSubject_repositoryName(ctx, field)
+	case "grants":
+		return ec.fieldContext_AccessGrantSubject_grants(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type AccessGrantSubject", field.Name)
+}
+
+func (ec *executionContext) childFields_AccessGrantSubjectConnection(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "nodes":
+		return ec.fieldContext_AccessGrantSubjectConnection_nodes(ctx, field)
+	case "edges":
+		return ec.fieldContext_AccessGrantSubjectConnection_edges(ctx, field)
+	case "pageInfo":
+		return ec.fieldContext_AccessGrantSubjectConnection_pageInfo(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type AccessGrantSubjectConnection", field.Name)
+}
+
+func (ec *executionContext) childFields_AccessGrantSubjectEdge(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "node":
+		return ec.fieldContext_AccessGrantSubjectEdge_node(ctx, field)
+	case "cursor":
+		return ec.fieldContext_AccessGrantSubjectEdge_cursor(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type AccessGrantSubjectEdge", field.Name)
+}
+
 func (ec *executionContext) childFields_AccessPermission(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 	switch field.Name {
 	case "id":
@@ -44317,6 +44521,8 @@ func (ec *executionContext) childFields_Team(ctx context.Context, field graphql.
 		return ec.fieldContext_Team_deploymentKey(ctx, field)
 	case "deployments":
 		return ec.fieldContext_Team_deployments(ctx, field)
+	case "accessGrantSubjects":
+		return ec.fieldContext_Team_accessGrantSubjects(ctx, field)
 	case "issues":
 		return ec.fieldContext_Team_issues(ctx, field)
 	case "jobs":

@@ -9,6 +9,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/nais/api/internal/activitylog"
 	"github.com/nais/api/internal/auth/authz"
+	"github.com/nais/api/internal/auth/iam"
 	"github.com/nais/api/internal/database"
 	"github.com/nais/api/internal/graph/apierror"
 	"github.com/nais/api/internal/graph/ident"
@@ -353,6 +354,11 @@ func ConfirmDeleteKey(ctx context.Context, teamSlug slug.Slug, deleteKey uuid.UU
 }
 
 func AddMember(ctx context.Context, input AddTeamMemberInput, actor *authz.Actor) error {
+	if input.Role == TeamMemberRoleOwner {
+		if err := iam.AuthorizeOwnerRosterChange(ctx, input.TeamSlug, input.UserID, true); err != nil {
+			return err
+		}
+	}
 	_, err := db(ctx).GetMember(ctx, teamsql.GetMemberParams{
 		TeamSlug: input.TeamSlug,
 		UserID:   input.UserID,
@@ -387,7 +393,7 @@ func AddMember(ctx context.Context, input AddTeamMemberInput, actor *authz.Actor
 }
 
 func RemoveMember(ctx context.Context, input RemoveTeamMemberInput, actor *authz.Actor) error {
-	_, err := db(ctx).GetMember(ctx, teamsql.GetMemberParams{
+	m, err := db(ctx).GetMember(ctx, teamsql.GetMemberParams{
 		TeamSlug: input.TeamSlug,
 		UserID:   input.UserID,
 	})
@@ -396,14 +402,23 @@ func RemoveMember(ctx context.Context, input RemoveTeamMemberInput, actor *authz
 	} else if err != nil {
 		return err
 	}
+	if m.RoleName == teamMemberRoleToSqlRole(TeamMemberRoleOwner) {
+		if err := iam.AuthorizeOwnerRosterChange(ctx, input.TeamSlug, input.UserID, false); err != nil {
+			return err
+		}
+	}
 
 	return database.Transaction(ctx, func(ctx context.Context) error {
-		params := teamsql.RemoveMemberParams{
+		removed, err := db(ctx).RemoveMember(ctx, teamsql.RemoveMemberParams{
 			UserID:   input.UserID,
 			TeamSlug: input.TeamSlug,
-		}
-		if err := db(ctx).RemoveMember(ctx, params); err != nil {
+			RoleName: m.RoleName,
+		})
+		if err != nil {
 			return err
+		}
+		if removed == 0 {
+			return apierror.Errorf("Team membership changed. Reload and try again.")
 		}
 
 		return activitylog.Create(ctx, activitylog.CreateInput{
@@ -434,6 +449,11 @@ func SetMemberRole(ctx context.Context, input SetTeamMemberRoleInput, actor *aut
 	roleName := teamMemberRoleToSqlRole(input.Role)
 	if m.RoleName == roleName {
 		return apierror.Errorf("Member already has the %q role.", input.Role)
+	}
+	if input.Role == TeamMemberRoleOwner || m.RoleName == teamMemberRoleToSqlRole(TeamMemberRoleOwner) {
+		if err := iam.AuthorizeOwnerRosterChange(ctx, input.TeamSlug, input.UserID, input.Role == TeamMemberRoleOwner); err != nil {
+			return err
+		}
 	}
 
 	return database.Transaction(ctx, func(ctx context.Context) error {

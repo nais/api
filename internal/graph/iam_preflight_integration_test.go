@@ -52,6 +52,7 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime/schema"
+	"k8s.io/apimachinery/pkg/util/wait"
 	"k8s.io/client-go/dynamic"
 )
 
@@ -202,7 +203,6 @@ func TestViewerAccessPreflightBatchHiddenTargetsAndExpiryRace(t *testing.T) {
 	t0 := time.Date(2026, 12, 15, 10, 0, 0, 0, time.UTC)
 	deadline := t0.Add(5 * time.Minute)
 	currentNow := t0
-	mode := iam.ModeEnforce
 	hookd := hookdfake.New()
 
 	makeReqCtx := func(actor authz.AuthenticatedUser) context.Context {
@@ -224,7 +224,6 @@ func TestViewerAccessPreflightBatchHiddenTargetsAndExpiryRace(t *testing.T) {
 			ctx,
 			pool,
 			iam.WithClock(func() time.Time { return currentNow }),
-			iam.WithEnforcementMode(mode),
 			iam.WithTeamGroupResolver(team.ListGoogleGroupByTeamSlugs),
 		)
 		ctx = authz.ContextWithActor(ctx, actor, nil)
@@ -289,8 +288,8 @@ func TestViewerAccessPreflightBatchHiddenTargetsAndExpiryRace(t *testing.T) {
 				t.Fatalf("availability query: %v", got)
 			}
 			if diff := cmp.Diff([]any{
-				map[string]any{"availability": want, "allowed": false, "decision": "UNRESOLVED_ATTRIBUTES", "preview": mode == iam.ModeShadow},
-				map[string]any{"availability": nil, "allowed": false, "decision": "UNRESOLVED_ATTRIBUTES", "preview": mode == iam.ModeShadow},
+				map[string]any{"availability": want, "allowed": false, "decision": "UNRESOLVED_ATTRIBUTES", "preview": false},
+				map[string]any{"availability": nil, "allowed": false, "decision": "UNRESOLVED_ATTRIBUTES", "preview": false},
 			}, got["data"].(map[string]any)["viewerAccess"]); diff != "" {
 				t.Errorf("availability for %s (-want +got):\n%s", team, diff)
 			}
@@ -339,14 +338,6 @@ func TestViewerAccessPreflightBatchHiddenTargetsAndExpiryRace(t *testing.T) {
 				valkey { name }
 			}
 		}`
-		func() {
-			mode = iam.ModeShadow
-			defer func() { mode = iam.ModeEnforce }()
-			checkAvailability(payments, "NEEDS_INPUT")
-			if got := execGQL(devActor, create, map[string]any{"env": "dev", "name": "cache-shadow"}); got["errors"] == nil {
-				t.Fatalf("shadow mode should keep the legacy denial: %v", got)
-			}
-		}()
 		for _, test := range []struct {
 			env, name string
 			allowed   bool
@@ -369,6 +360,52 @@ func TestViewerAccessPreflightBatchHiddenTargetsAndExpiryRace(t *testing.T) {
 		}
 	})
 
+	t.Run("Valkey credential checks use live service labels", func(t *testing.T) {
+		role, err := iam.CreateRole(setupCtx, tadminPrincipal, iam.CreateRoleInput{
+			OwnerScope: iam.RoleOwnerTeam, OwnerTeamSlug: &payments, Name: "Valkey credentials",
+			Permissions: []iam.Permission{valkey.PermissionCredentialsCreate},
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		condition := `resource.labels["tier"] == "sandbox"`
+		if _, err := iam.GrantBinding(setupCtx, tadminPrincipal, iam.GrantBindingInput{
+			Principal: devPrincipal, RoleID: role.ID, ScopeType: iam.ScopeTeam, TeamSlug: &payments,
+			ConditionCEL: &condition,
+		}); err != nil {
+			t.Fatal(err)
+		}
+		addService := func(group, version, name string) {
+			t.Helper()
+			gvr := schema.GroupVersionResource{Group: group, Version: version, Resource: "valkeys"}
+			obj := &unstructured.Unstructured{Object: map[string]any{
+				"apiVersion": group + "/" + version, "kind": "Valkey",
+				"metadata": map[string]any{"name": name, "namespace": payments.String(), "labels": map[string]any{"tier": "sandbox"}},
+			}}
+			if _, err := dynamicClients["dev"].Resource(gvr).Namespace(payments.String()).Create(baseCtx, obj, metav1.CreateOptions{}); err != nil {
+				t.Fatal(err)
+			}
+		}
+		addService("nais.io", "v1", "sandbox")
+		const preflight = `{ viewerAccess(checks:[{permission:"valkeys.credentials.create", teamSlug:"payments",
+			environmentName:"dev", resourceName:"valkey-payments-sandbox"}]) { allowed } }`
+		const issue = `mutation { createValkeyCredentials(input:{teamSlug:"payments", environmentName:"dev",
+			instanceName:"sandbox", ttl:"31d", permission:READ}) { credentials { username } } }`
+		check := func(allowed bool, mutationError string) {
+			t.Helper()
+			result := execGQL(devActor, preflight, nil)
+			if result["errors"] != nil || !cmp.Equal(result["data"].(map[string]any)["viewerAccess"], []any{map[string]any{"allowed": allowed}}) {
+				t.Errorf("expected credential preflight allowed=%t, got %v", allowed, result)
+			}
+			if result := execGQL(devActor, issue, nil); !strings.Contains(fmt.Sprint(result["errors"]), mutationError) {
+				t.Errorf("expected credential mutation error containing %q, got %v", mutationError, result)
+			}
+		}
+		check(true, "TTL exceeds maximum")
+		addService("aiven.io", "v1alpha1", "valkey-payments-sandbox")
+		check(false, "valkeys.credentials.create")
+	})
+
 	t.Run("deployment key permission matches preflight", func(t *testing.T) {
 		rotate := `mutation { changeDeploymentKey(input:{teamSlug:"payments"}) { deploymentKey { id } } }`
 		if got := execGQL(devActor, rotate, nil); got["errors"] == nil {
@@ -386,11 +423,6 @@ func TestViewerAccessPreflightBatchHiddenTargetsAndExpiryRace(t *testing.T) {
 		if result["errors"] != nil || result["data"].(map[string]any)["viewerAccess"].([]any)[0].(map[string]any)["allowed"] != true {
 			t.Fatalf("expected IAM to allow rotation in preflight: %v", result)
 		}
-		mode = iam.ModeShadow
-		if got := execGQL(devActor, rotate, nil); got["errors"] == nil {
-			t.Errorf("legacy authorization should still deny rotation in shadow: %v", got)
-		}
-		mode = iam.ModeEnforce
 		result = execGQL(devActor, rotate, nil)
 		if result["errors"] != nil {
 			t.Fatalf("IAM grant should allow rotation: %v", result)
@@ -551,18 +583,6 @@ func TestViewerAccessPreflightBatchHiddenTargetsAndExpiryRace(t *testing.T) {
 			return run(tadminActor, list, vars)["node"].(map[string]any)["accessGrants"].(map[string]any)
 		}
 
-		mode = iam.ModeShadow
-		if got := execGQL(tadminActor, create, nil); got["errors"] == nil {
-			t.Fatalf("access writes must be unavailable in shadow mode: %v", got)
-		}
-		shadow := run(devActor, `query { viewerAccess(checks:[{permission:"applications.create",teamSlug:"payments"}]) {
-			decision preview
-		} }`, nil)
-		if got := shadow["viewerAccess"].([]any)[0].(map[string]any); got["preview"] != true {
-			t.Errorf("expected shadow result to be marked preview, got %v", got)
-		}
-		mode = iam.ModeEnforce
-
 		role := run(tadminActor, create, nil)["createAccessRole"].(map[string]any)["role"].(map[string]any)
 		if role["category"] != "CUSTOM" || !cmp.Equal(role["grantScopes"], []any{"TEAM"}) {
 			t.Errorf("unexpected custom role metadata: %v", role)
@@ -592,6 +612,30 @@ func TestViewerAccessPreflightBatchHiddenTargetsAndExpiryRace(t *testing.T) {
 		if len(gotGrants) != 1 || gotGrants[0].(map[string]any)["id"] != binding["id"] {
 			t.Errorf("unexpected grant list: %v", gotGrants)
 		}
+		subjectList := `{
+			team(slug: "vault-team") {
+				accessGrantSubjects { nodes { id recipientID audience grants { nodes { id } } } }
+			}
+		}`
+		subjects := run(devActor, subjectList, nil)["team"].(map[string]any)["accessGrantSubjects"].(map[string]any)["nodes"].([]any)
+		subjectIndex := slices.IndexFunc(subjects, func(node any) bool {
+			return node.(map[string]any)["recipientID"] == recipientID
+		})
+		if subjectIndex == -1 || !slices.ContainsFunc(subjects, func(node any) bool {
+			return node.(map[string]any)["audience"] == "TEAM_OWNERS"
+		}) {
+			t.Fatalf("expected the user and team owners as separate subjects: %v", subjects)
+		}
+		subject := subjects[subjectIndex].(map[string]any)
+		subjectLookup := `query($id: ID!) { node(id: $id) { ... on AccessGrantSubject { grants { nodes { id } } } } }`
+		subjectVars := map[string]any{"id": subject["id"]}
+		resolved := run(devActor, subjectLookup, subjectVars)["node"].(map[string]any)
+		if diff := cmp.Diff(map[string]any{"nodes": []any{map[string]any{"id": binding["id"]}}}, resolved["grants"]); diff != "" {
+			t.Errorf("subject grant lookup (-want +got):\n%s", diff)
+		}
+		if diff := cmp.Diff(resolved["grants"], subject["grants"]); diff != "" {
+			t.Errorf("listed and resolved subjects should contain the same grants (-resolved +listed):\n%s", diff)
+		}
 		lookup := `query($id: ID!) { node(id:$id) { id ... on AccessGrant { revokedAt revokeReason } } }`
 		if got := run(devActor, lookup, map[string]any{"id": binding["id"]})["node"].(map[string]any)["id"]; got != binding["id"] {
 			t.Errorf("default team read did not resolve an active team grant: %v", got)
@@ -611,6 +655,9 @@ func TestViewerAccessPreflightBatchHiddenTargetsAndExpiryRace(t *testing.T) {
 		}
 		if got := execGQL(devActor, lookup, map[string]any{"id": binding["id"]}); got["errors"] == nil {
 			t.Errorf("default team read should not resolve a revoked grant by ID: %v", got)
+		}
+		if got := execGQL(devActor, subjectLookup, subjectVars); got["errors"] == nil {
+			t.Errorf("subject without active grants should not resolve by ID: %v", got)
 		}
 		history := `{ accessGrants(filter: {teamSlug: "vault-team", includeHistorical: true}) { nodes { id } } }`
 		if got := execGQL(devActor, history, nil); got["errors"] == nil {
@@ -729,9 +776,12 @@ func TestViewerAccessPreflightBatchHiddenTargetsAndExpiryRace(t *testing.T) {
 			t.Fatal(err)
 		}
 		accountID := (&serviceaccount.ServiceAccount{UUID: serviceID}).ID().String()
-		if got := execGQL(&serviceaccount.ServiceAccount{UUID: serviceID, Name: "vault-agent"},
-			`{ accessGrants(filter: {teamSlug: "vault-team"}) { nodes { id } } }`, nil); got["errors"] == nil {
+		accountActor := &serviceaccount.ServiceAccount{UUID: serviceID, Name: "vault-agent"}
+		if got := execGQL(accountActor, `{ accessGrants(filter: {teamSlug: "vault-team"}) { nodes { id } } }`, nil); got["errors"] == nil {
 			t.Errorf("service accounts should still need a scoped grant to read team IAM: %v", got)
+		}
+		if got := execGQL(accountActor, subjectList, nil); got["errors"] == nil {
+			t.Errorf("grouping grants should require the same IAM read permission: %v", got)
 		}
 		readAccount := func(team string) map[string]any {
 			t.Helper()
@@ -744,6 +794,17 @@ func TestViewerAccessPreflightBatchHiddenTargetsAndExpiryRace(t *testing.T) {
 		accountResult := run(tadminActor, set, map[string]any{"input": accountInput})["setAccessGrants"].(map[string]any)
 		if accountResult["recipient"].(map[string]any)["id"] != accountID || len(readAccount(*vault)["nodes"].([]any)) != 1 {
 			t.Errorf("service account grant not grouped under its recipient: %v", accountResult)
+		}
+		accountSubjects := run(tadminActor, subjectList, nil)["team"].(map[string]any)["accessGrantSubjects"].(map[string]any)["nodes"].([]any)
+		accountSubjectIndex := slices.IndexFunc(accountSubjects, func(node any) bool {
+			return node.(map[string]any)["recipientID"] == accountID
+		})
+		if accountSubjectIndex == -1 {
+			t.Fatalf("expected a subject for the service account: %v", accountSubjects)
+		}
+		accountSubjectID := accountSubjects[accountSubjectIndex].(map[string]any)["id"]
+		if got := execGQL(accountActor, subjectLookup, map[string]any{"id": accountSubjectID}); got["errors"] == nil {
+			t.Errorf("subject node lookups should require the same IAM read permission: %v", got)
 		}
 		accountInput["teamSlug"] = payments.String()
 		accountInput["expectedRevision"] = readAccount(payments.String())["revision"]
@@ -850,15 +911,23 @@ func TestViewerAccessPreflightBatchHiddenTargetsAndExpiryRace(t *testing.T) {
 			return got["data"].(map[string]any)
 		}
 		gvr := schema.GroupVersionResource{Version: "v1", Resource: "secrets"}
-		_, err := dynamicClients["dev"].Resource(gvr).Namespace("vault-team").Create(baseCtx, &unstructured.Unstructured{
+		audienceSecret := &unstructured.Unstructured{
 			Object: map[string]any{
 				"apiVersion": "v1", "kind": "Secret",
 				"metadata": map[string]any{"name": "audience-test", "namespace": "vault-team"},
+				"type":     "Opaque",
 				"data":     map[string]any{"value": "dGVzdA=="},
 			},
-		}, metav1.CreateOptions{})
-		if err != nil {
+		}
+		kubernetes.SetManagedByConsoleLabel(audienceSecret)
+		if _, err := dynamicClients["dev"].Resource(gvr).Namespace("vault-team").Create(baseCtx, audienceSecret, metav1.CreateOptions{}); err != nil {
 			t.Fatal(err)
+		}
+		if err := wait.PollUntilContextTimeout(baseCtx, 10*time.Millisecond, 5*time.Second, true, func(context.Context) (bool, error) {
+			_, err := secretWatcher.Get("dev", "vault-team", "audience-test")
+			return err == nil, nil
+		}); err != nil {
+			t.Fatalf("waiting for secret in the preflight watcher: %v", err)
 		}
 
 		const list = `{ accessGrants(filter:{teamSlug:"vault-team", audience:TEAM_MEMBERS}) {
@@ -987,12 +1056,6 @@ func TestViewerAccessPreflightBatchHiddenTargetsAndExpiryRace(t *testing.T) {
 			accessLevel: READ, reason: "Test a scoped database connection"
 		}) { name expiresAt } }`
 		orders := map[string]any{"name": "orders"}
-		mode = iam.ModeShadow
-		legacy := execGQL(devActor, create, orders)
-		mode = iam.ModeEnforce
-		if !strings.Contains(fmt.Sprint(legacy["errors"]), "postgres:access:grant") {
-			t.Fatalf("shadow should still require legacy membership: %v", legacy)
-		}
 		if got := execGQL(devActor, create, map[string]any{"name": "another-db"}); !strings.Contains(fmt.Sprint(got["errors"]), "postgres.access.grant") {
 			t.Fatalf("condition did not restrict the database: %v", got)
 		}

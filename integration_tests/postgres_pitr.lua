@@ -24,7 +24,7 @@ end)
 Test.gql("PITR uses normal create authorization", function(t)
 	t.addHeader("x-user-email", outsider:email())
 	t.query(restore("denied-restore", "pitr-source", "2026-09-30T12:00:00Z"))
-	t.check { data = Null, errors = { { locations = NotNull(), path = { "createPostgres" }, message = Contains("You are authenticated") } } }
+	t.check { data = Null, errors = { { locations = NotNull(), path = { "createPostgres" }, message = Contains('"postgres.create" permission') } } }
 end)
 
 Test.gql("PITR creates an independent Postgres and inherits source configuration", function(t)

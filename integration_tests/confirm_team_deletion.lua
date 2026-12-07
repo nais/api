@@ -78,7 +78,7 @@ Test.gql("Service account owner cannot confirm team deletion", function(t)
 		errors = {
 			{
 				locations = NotNull(),
-				message = "You are authenticated, but your account is not authorized to perform this action.",
+				message = Contains('"teams.delete" permission'),
 				path = { "confirmTeamDeletion" },
 			},
 		},

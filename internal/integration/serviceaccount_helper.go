@@ -3,10 +3,14 @@
 package integration
 
 import (
+	"context"
+
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/nais/api/internal/auth/authz/authzsql"
+	"github.com/nais/api/internal/auth/iam"
+	"github.com/nais/api/internal/database"
 	"github.com/nais/api/internal/serviceaccount"
 	"github.com/nais/api/internal/serviceaccount/serviceaccountsql"
 	"github.com/nais/api/internal/slug"
@@ -164,11 +168,17 @@ func serviceAccountAssignRole(L *lua.LState) int {
 	roleName := L.CheckString(2)
 
 	pool := L.Context().Value(databaseKey).(*pgxpool.Pool)
-	authzDB := authzsql.New(pool)
-
-	err := authzDB.AssignRoleToServiceAccount(L.Context(), authzsql.AssignRoleToServiceAccountParams{
-		ServiceAccountID: sa.ID,
-		RoleName:         roleName,
+	ctx := database.NewLoaderContext(L.Context(), pool)
+	err := database.Transaction(ctx, func(ctx context.Context) error {
+		q := authzsql.New(database.TransactionFromContext(ctx))
+		if err := q.AssignRoleToServiceAccount(ctx, authzsql.AssignRoleToServiceAccountParams{
+			ServiceAccountID: sa.ID,
+			RoleName:         roleName,
+		}); err != nil {
+			return err
+		}
+		_, err := iam.BackfillFromLegacy(ctx, pool)
+		return err
 	})
 	if err != nil {
 		L.RaiseError("failed to assign role %q to service account: %s", roleName, err)

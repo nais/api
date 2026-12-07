@@ -4,7 +4,6 @@ import (
 	"context"
 	"strings"
 
-	"github.com/nais/api/internal/auth/authz"
 	"github.com/nais/api/internal/graph/gengql"
 	"github.com/nais/api/internal/graph/pagination"
 	"github.com/nais/api/internal/issue"
@@ -28,23 +27,14 @@ func (r *mutationResolver) CreateValkey(ctx context.Context, input valkey.Create
 }
 
 func (r *mutationResolver) UpdateValkey(ctx context.Context, input valkey.UpdateValkeyInput) (*valkey.UpdateValkeyPayload, error) {
-	if err := authz.CanUpdateValkey(ctx, input.TeamSlug); err != nil {
-		return nil, err
-	}
 	return valkey.Update(ctx, input)
 }
 
 func (r *mutationResolver) DeleteValkey(ctx context.Context, input valkey.DeleteValkeyInput) (*valkey.DeleteValkeyPayload, error) {
-	if err := authz.CanDeleteValkey(ctx, input.TeamSlug); err != nil {
-		return nil, err
-	}
 	return valkey.Delete(ctx, input)
 }
 
 func (r *mutationResolver) CreateValkeyCredentials(ctx context.Context, input valkey.CreateValkeyCredentialsInput) (*valkey.CreateValkeyCredentialsPayload, error) {
-	if err := authz.CanCreateValkeyCredentials(ctx, input.TeamSlug); err != nil {
-		return nil, err
-	}
 	return valkey.CreateValkeyCredentials(ctx, input)
 }
 

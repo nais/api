@@ -33,7 +33,7 @@ type Querier interface {
 	ListForUser(ctx context.Context, arg ListForUserParams) ([]*ListForUserRow, error)
 	ListGoogleGroupByTeamSlugs(ctx context.Context, teamSlugs []slug.Slug) ([]string, error)
 	ListMembers(ctx context.Context, arg ListMembersParams) ([]*ListMembersRow, error)
-	RemoveMember(ctx context.Context, arg RemoveMemberParams) error
+	RemoveMember(ctx context.Context, arg RemoveMemberParams) (int64, error)
 	RemoveSlackAlertsChannel(ctx context.Context, arg RemoveSlackAlertsChannelParams) error
 	SetDeleteKeyConfirmedAt(ctx context.Context, argSlug slug.Slug) error
 	SlugAvailable(ctx context.Context, argSlug slug.Slug) (bool, error)

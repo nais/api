@@ -11,6 +11,7 @@ import (
 
 	"github.com/nais/api/internal/activitylog"
 	"github.com/nais/api/internal/auth/authz"
+	"github.com/nais/api/internal/auth/iam"
 	"github.com/nais/api/internal/graph/ident"
 	"github.com/nais/api/internal/graph/model"
 	"github.com/nais/api/internal/graph/pagination"
@@ -72,12 +73,19 @@ func ListForWorkload(ctx context.Context, teamSlug slug.Slug, workloadName, pool
 	return pagination.NewConnectionWithoutPagination(ret), nil
 }
 
+func CredentialAccessCheck(ctx context.Context, teamSlug slug.Slug, environmentName string) (iam.CheckRequest, error) {
+	environment, _, err := fromContext(ctx).environments.resolve(environmentName)
+	if err != nil {
+		return iam.CheckRequest{}, err
+	}
+	return iam.UnresolvedLabelsCheck(PermissionCredentialsCreate, teamSlug, environment, TargetKindKafkaTopic, environment)
+}
+
 func CreateKafkaCredentials(ctx context.Context, input CreateKafkaCredentialsInput) (*CreateKafkaCredentialsPayload, error) {
 	environment, target, err := fromContext(ctx).environments.resolve(input.EnvironmentName)
 	if err != nil {
 		return nil, err
 	}
-
 	result, err := aivencredentials.CreateCredentials(ctx, ActivityLogEntryResourceTypeKafkaTopic, aivencredentials.CredentialRequest{
 		TeamSlug:        input.TeamSlug,
 		EnvironmentName: environment,
@@ -129,7 +137,20 @@ func CreateKafkaCredentials(ctx context.Context, input CreateKafkaCredentialsInp
 }
 
 func Update(ctx context.Context, input UpdateKafkaTopicInput) (*UpdateKafkaTopicPayload, error) {
-	topic, err := Get(ctx, input.TeamSlug, input.EnvironmentName, input.Name)
+	w := fromContext(ctx).watcher
+	systemClient, err := w.SystemAuthenticatedClient(ctx, input.EnvironmentName)
+	if err != nil {
+		return nil, err
+	}
+	current, err := systemClient.Namespace(input.TeamSlug.String()).Get(ctx, input.Name, v1.GetOptions{})
+	if err != nil {
+		return nil, err
+	}
+	ctx, err = iam.CheckResourceUpdate(ctx, PermissionUpdate, input.TeamSlug, input.EnvironmentName, TargetKindKafkaTopic, current.GetName(), current.GetLabels(), nil, current.GetResourceVersion())
+	if err != nil {
+		return nil, err
+	}
+	topic, err := toKafkaTopic(current, input.EnvironmentName)
 	if err != nil {
 		return nil, err
 	}
@@ -201,11 +222,14 @@ func Update(ctx context.Context, input UpdateKafkaTopicInput) (*UpdateKafkaTopic
 		return &UpdateKafkaTopicPayload{KafkaTopic: topic}, nil
 	}
 
-	client, err := fromContext(ctx).watcher.ImpersonatedClientWithNamespace(ctx, input.EnvironmentName, input.TeamSlug.String())
+	client, err := w.ImpersonatedClientWithNamespace(ctx, input.EnvironmentName, input.TeamSlug.String())
 	if err != nil {
 		return nil, err
 	}
 
+	if rv := current.GetResourceVersion(); rv != "" {
+		patch = append([]map[string]any{{"op": "test", "path": "/metadata/resourceVersion", "value": rv}}, patch...)
+	}
 	patchBytes, err := json.Marshal(patch)
 	if err != nil {
 		return nil, err

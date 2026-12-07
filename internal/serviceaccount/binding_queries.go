@@ -8,6 +8,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/nais/api/internal/activitylog"
 	"github.com/nais/api/internal/auth/authz"
+	"github.com/nais/api/internal/auth/iam"
 	"github.com/nais/api/internal/database"
 	"github.com/nais/api/internal/graph/apierror"
 	"github.com/nais/api/internal/graph/ident"
@@ -62,7 +63,7 @@ func AddWorkloadBinding(ctx context.Context, input AddWorkloadToServiceAccountIn
 		return nil, nil, err
 	}
 
-	if err := authz.CanUpdateServiceAccounts(ctx, sa.TeamSlug); err != nil {
+	if err := checkWorkloadBindingAccess(ctx, sa, input.Environment); err != nil {
 		return nil, nil, err
 	}
 
@@ -142,7 +143,7 @@ func RemoveWorkloadBinding(ctx context.Context, input RemoveWorkloadFromServiceA
 		return nil, err
 	}
 
-	if err := authz.CanUpdateServiceAccounts(ctx, sa.TeamSlug); err != nil {
+	if err := checkWorkloadBindingAccess(ctx, sa, binding.Environment); err != nil {
 		return nil, err
 	}
 
@@ -176,6 +177,13 @@ func RemoveWorkloadBinding(ctx context.Context, input RemoveWorkloadFromServiceA
 	}
 
 	return sa, nil
+}
+
+func checkWorkloadBindingAccess(ctx context.Context, sa *ServiceAccount, environment string) error {
+	if sa.TeamSlug == nil || environment == "" {
+		return iam.CheckScope(ctx, PermissionWorkloadBindingsManage, sa.TeamSlug, sa.Name)
+	}
+	return iam.CheckCoordinates(ctx, PermissionWorkloadBindingsManage, *sa.TeamSlug, environment, sa.Name, nil)
 }
 
 func ListBindingsForServiceAccount(ctx context.Context, page *pagination.Pagination, serviceAccountID uuid.UUID) (*ServiceAccountWorkloadBindingConnection, error) {

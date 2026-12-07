@@ -108,6 +108,19 @@ func TenantTargetCheck(perm Permission) CheckRequest {
 	}
 }
 
+func ScopedTargetCheck(perm Permission, teamSlug *slug.Slug, name string) (CheckRequest, error) {
+	spec, ok := LookupPermission(perm)
+	if !ok {
+		return CheckRequest{}, fmt.Errorf("%w: unknown permission %q", ErrInvalidTarget, perm)
+	}
+	if teamSlug != nil {
+		return TeamTargetCheck(perm, *teamSlug, spec.TargetKind, name)
+	}
+	req := TenantTargetCheck(perm)
+	req.After = &ResourceAttributes{Kind: spec.TargetKind, Name: strings.TrimSpace(name), LabelsResolved: true}
+	return req, nil
+}
+
 func TeamTargetCheck(perm Permission, teamSlug slug.Slug, kind TargetKind, name string) (CheckRequest, error) {
 	if teamSlug == "" {
 		return CheckRequest{}, fmt.Errorf("%w: team slug is required", ErrInvalidTarget)

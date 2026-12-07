@@ -121,7 +121,7 @@ Test.gql("Get deploy key for team not member of", function(t)
 		errors = {
 			{
 				locations = NotNull(),
-				message = Contains("you need the \"deploy_key:read\""),
+				message = Contains('"deploy_keys.read" permission'),
 				path = { "team", "deploymentKey" },
 			},
 		},
@@ -217,7 +217,7 @@ Test.gql("Change deploy key as non-member", function(t)
 		errors = {
 			{
 				locations = NotNull(),
-				message = Contains("you need the \"deploy_key:update\""),
+				message = Contains('"deploy_keys.update" permission'),
 				path = { "changeDeploymentKey" },
 			},
 		},

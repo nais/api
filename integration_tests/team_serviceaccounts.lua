@@ -30,7 +30,7 @@ Test.gql("Create service account as non-member", function(t)
 		errors = {
 			{
 				locations = NotNull(),
-				message = Contains("Specifically, you need the \"service_accounts:create\" authorization."),
+				message = Contains('"service_accounts.create" permission'),
 				path = {
 					"createServiceAccount",
 				},
@@ -63,7 +63,7 @@ Test.gql("Create service account as member", function(t)
 		errors = {
 			{
 				locations = NotNull(),
-				message = Contains("Specifically, you need the \"service_accounts:create\" authorization."),
+				message = Contains('"service_accounts.create" permission'),
 				path = {
 					"createServiceAccount",
 				},
@@ -135,7 +135,7 @@ Test.gql("Update service account as non-member", function(t)
 		errors = {
 			{
 				locations = NotNull(),
-				message = Contains("Specifically, you need the \"service_accounts:update\" authorization."),
+				message = Contains('"service_accounts.update" permission'),
 				path = {
 					"updateServiceAccount",
 				},
@@ -167,7 +167,7 @@ Test.gql("Update service account as member", function(t)
 		errors = {
 			{
 				locations = NotNull(),
-				message = Contains("Specifically, you need the \"service_accounts:update\" authorization."),
+				message = Contains('"service_accounts.update" permission'),
 				path = {
 					"updateServiceAccount",
 				},
@@ -230,7 +230,7 @@ Test.gql("Assign role to service account as non-member", function(t)
 		errors = {
 			{
 				locations = NotNull(),
-				message = Contains("Specifically, you need the \"service_accounts:update\" authorization."),
+				message = Contains('"service_accounts.roles.manage" permission'),
 				path = {
 					"assignRoleToServiceAccount",
 				},
@@ -262,7 +262,7 @@ Test.gql("Assign role to service account as member", function(t)
 		errors = {
 			{
 				locations = NotNull(),
-				message = Contains("Specifically, you need the \"service_accounts:update\" authorization."),
+				message = Contains('"service_accounts.roles.manage" permission'),
 				path = {
 					"assignRoleToServiceAccount",
 				},
@@ -430,7 +430,7 @@ Test.gql("Assign another role to service account as owner", function(t)
 	}
 end)
 
-Test.gql("Assign Team owner role to service account as owner", function(t)
+Test.gql("Reject assigning Team owner role to a service account", function(t)
 	t.addHeader("x-user-email", user:email())
 
 	t.query(string.format([[
@@ -454,24 +454,12 @@ Test.gql("Assign Team owner role to service account as owner", function(t)
 	]], State.saID))
 
 	t.check {
-		data = {
-			assignRoleToServiceAccount = {
-				serviceAccount = {
-					id = State.saID,
-					roles = {
-						nodes = {
-							{
-								name = "Deploy key viewer",
-							},
-							{
-								name = "Team member",
-							},
-							{
-								name = "Team owner",
-							},
-						},
-					},
-				},
+		data = Null,
+		errors = {
+			{
+				locations = NotNull(),
+				message = "Administration roles can only be assigned to users.",
+				path = { "assignRoleToServiceAccount" },
 			},
 		},
 	}
@@ -500,7 +488,7 @@ Test.gql("Revoke role from service account as non-member", function(t)
 		errors = {
 			{
 				locations = NotNull(),
-				message = Contains("Specifically, you need the \"service_accounts:update\" authorization."),
+				message = Contains('"service_accounts.roles.manage" permission'),
 				path = {
 					"revokeRoleFromServiceAccount",
 				},
@@ -532,53 +520,9 @@ Test.gql("Revoke role from service account as member", function(t)
 		errors = {
 			{
 				locations = NotNull(),
-				message = Contains("Specifically, you need the \"service_accounts:update\" authorization."),
+				message = Contains('"service_accounts.roles.manage" permission'),
 				path = {
 					"revokeRoleFromServiceAccount",
-				},
-			},
-		},
-	}
-end)
-
-Test.gql("Revoke Team owner role from service account as owner", function(t)
-	t.addHeader("x-user-email", user:email())
-
-	t.query(string.format([[
-		mutation {
-			revokeRoleFromServiceAccount(
-				input: {
-					serviceAccountID: "%s"
-					roleName: "Team owner"
-				}
-			) {
-				serviceAccount {
-					id
-					roles {
-						nodes {
-							name
-						}
-					}
-				}
-			}
-		}
-	]], State.saID))
-
-	t.check {
-		data = {
-			revokeRoleFromServiceAccount = {
-				serviceAccount = {
-					id = State.saID,
-					roles = {
-						nodes = {
-							{
-								name = "Deploy key viewer",
-							},
-							{
-								name = "Team member",
-							},
-						},
-					},
 				},
 			},
 		},
@@ -683,7 +627,7 @@ Test.gql("Delete service account as non-member", function(t)
 		errors = {
 			{
 				locations = NotNull(),
-				message = Contains("Specifically, you need the \"service_accounts:delete\" authorization."),
+				message = Contains('"service_accounts.delete" permission'),
 				path = {
 					"deleteServiceAccount",
 				},
@@ -712,7 +656,7 @@ Test.gql("Delete service account as member", function(t)
 		errors = {
 			{
 				locations = NotNull(),
-				message = Contains("Specifically, you need the \"service_accounts:delete\" authorization."),
+				message = Contains('"service_accounts.delete" permission'),
 				path = {
 					"deleteServiceAccount",
 				},

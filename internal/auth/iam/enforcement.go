@@ -4,88 +4,25 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"os"
 	"slices"
-	"strings"
-	"sync"
 
 	"github.com/nais/api/internal/graph/apierror"
 	"github.com/nais/api/internal/graph/model"
 	"github.com/nais/api/internal/slug"
-	"go.opentelemetry.io/otel"
-	"go.opentelemetry.io/otel/attribute"
-	"go.opentelemetry.io/otel/metric"
+	k8serrors "k8s.io/apimachinery/pkg/api/errors"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
+	"k8s.io/client-go/dynamic"
 )
-
-type EnforcementMode string
-
-const (
-	ModeShadow  EnforcementMode = "SHADOW"
-	ModeEnforce EnforcementMode = "ENFORCE"
-)
-
-type ShadowDivergence string
-
-const (
-	DivergenceNone            ShadowDivergence = ""
-	DivergenceOldAllowNewDeny ShadowDivergence = "OLD_ALLOW_NEW_DENY"
-	DivergenceOldDenyNewAllow ShadowDivergence = "OLD_DENY_NEW_ALLOW"
-	DivergenceNewEvalError    ShadowDivergence = "NEW_EVAL_ERROR"
-)
-
-type ShadowComparison struct {
-	Permission    Permission
-	PrincipalKind PrincipalKind
-	PrincipalID   string
-	Team          *slug.Slug
-	LegacyAllowed bool
-	NewDecision   Decision
-	NewError      error
-	Divergence    ShadowDivergence
-}
-
-type ShadowObserver func(ctx context.Context, cmp ShadowComparison)
 
 type TeamGroupResolver func(ctx context.Context, teamSlugs []slug.Slug) ([]string, error)
 
 type authorizedTeamsKey struct{}
 
-func WithEnforcementMode(mode EnforcementMode) Option {
-	return func(s *contextState) {
-		if mode == ModeEnforce || mode == ModeShadow {
-			s.mode = mode
-		}
-	}
-}
-
-func WithShadowObserver(obs ShadowObserver) Option {
-	return func(s *contextState) {
-		s.shadowObserver = obs
-	}
-}
-
 func WithTeamGroupResolver(resolver TeamGroupResolver) Option {
 	return func(s *contextState) {
 		s.teamGroupResolver = resolver
 	}
-}
-
-func ModeFromEnv() EnforcementMode {
-	if strings.EqualFold(strings.TrimSpace(os.Getenv("AUTHZ_ENFORCEMENT_MODE")), string(ModeEnforce)) {
-		return ModeEnforce
-	}
-	return ModeShadow
-}
-
-func ModeFromContext(ctx context.Context) EnforcementMode {
-	if st, ok := ctx.Value(stateKey).(*contextState); ok && st != nil && st.mode != "" {
-		return st.mode
-	}
-	return ModeShadow
-}
-
-func IsEnforcing(ctx context.Context) bool {
-	return ModeFromContext(ctx) == ModeEnforce
 }
 
 func WithAuthorizedTeam(ctx context.Context, teamSlug slug.Slug) context.Context {
@@ -138,7 +75,7 @@ func toAuthorizationError(err error, perm Permission) error {
 	if err == nil {
 		return nil
 	}
-	if errors.Is(err, ErrPermissionDenied) {
+	if errors.Is(err, ErrPermissionDenied) || errors.Is(err, ErrUnresolvedTarget) {
 		return &AuthorizationError{
 			Permission: perm,
 			Cause:      err,
@@ -147,38 +84,76 @@ func toAuthorizationError(err error, perm Permission) error {
 	return err
 }
 
-// CheckOrLegacy enforces the new IAM model when ModeEnforce is active (with no legacy
-// fallback on denial or error). When ModeShadow is active, it enforces legacyFn while
-// comparing the new evaluator decision on the exact same CheckRequest without executing
-// downstream mutations twice.
-func CheckOrLegacy(ctx context.Context, req CheckRequest, legacyFn func(context.Context) error) (context.Context, error) {
-	mode := ModeFromContext(ctx)
-	if mode == ModeEnforce {
-		if err := Authorize(ctx, req); err != nil {
-			return ctx, toAuthorizationError(err, req.Permission)
-		}
-		if req.Team != nil {
-			ctx = WithAuthorizedTeam(ctx, *req.Team)
-		}
-		return ctx, nil
+// Check returns a context that can impersonate the authorized team for downstream calls.
+func Check(ctx context.Context, req CheckRequest) (context.Context, error) {
+	if err := Authorize(ctx, req); err != nil {
+		return ctx, toAuthorizationError(err, req.Permission)
 	}
-
-	legacyErr := legacyFn(ctx)
-
-	if HasContext(ctx) {
-		if principal, pErr := PrincipalFromContext(ctx); pErr == nil {
-			dec, evalErr := Evaluate(ctx, principal, req)
-			recordShadowComparison(ctx, req, principal, legacyErr == nil, dec, evalErr)
-		}
+	if req.Team != nil {
+		ctx = WithAuthorizedTeam(ctx, *req.Team)
 	}
-
-	return ctx, legacyErr
+	return ctx, nil
 }
 
-// CheckExistingResourceOrLegacy authorizes an operation on an existing cluster/domain
+// CheckScope checks a tenant or team operation without cluster resource attributes.
+func CheckScope(ctx context.Context, perm Permission, teamSlug *slug.Slug, name string) error {
+	req, err := ScopedTargetCheck(perm, teamSlug, name)
+	if err != nil {
+		return err
+	}
+	_, err = Check(ctx, req)
+	return err
+}
+
+func CheckCoordinates(ctx context.Context, perm Permission, teamSlug slug.Slug, environment, name string, labels map[string]string) error {
+	spec, ok := LookupPermission(perm)
+	if !ok {
+		return fmt.Errorf("%w: unknown permission %q", ErrInvalidTarget, perm)
+	}
+	req, err := ExistingResourceCheck(perm, teamSlug, environment, spec.TargetKind, name, labels, "")
+	if err != nil {
+		return err
+	}
+	_, err = Check(ctx, req)
+	return err
+}
+
+func CheckResourceUpdate(ctx context.Context, perm Permission, teamSlug slug.Slug, environment string, kind TargetKind, name string, existingLabels map[string]string, desiredLabels []*model.ResourceLabel, resourceVersion string) (context.Context, error) {
+	var desired *[]*model.ResourceLabel
+	if desiredLabels != nil {
+		desired = &desiredLabels
+	}
+	req, err := UpdateResourceCheck(perm, teamSlug, environment, kind, name, existingLabels, desired, resourceVersion)
+	if err != nil {
+		return ctx, err
+	}
+	return Check(ctx, req)
+}
+
+func GetResourceForWrite(ctx context.Context, client dynamic.ResourceInterface, perm Permission, teamSlug slug.Slug, environment string, kind TargetKind, name string, labels []*model.ResourceLabel) (*unstructured.Unstructured, error) {
+	var desired *[]*model.ResourceLabel
+	if labels != nil {
+		desired = &labels
+	}
+	var obj *unstructured.Unstructured
+	_, err := CheckExistingResource(ctx, perm, teamSlug, environment, kind, name, desired, func() (map[string]string, string, bool, error) {
+		var err error
+		obj, err = client.Get(ctx, name, metav1.GetOptions{})
+		if k8serrors.IsNotFound(err) {
+			return nil, "", false, nil
+		}
+		if err != nil {
+			return nil, "", false, err
+		}
+		return obj.GetLabels(), obj.GetResourceVersion(), true, nil
+	})
+	return obj, err
+}
+
+// CheckExistingResource authorizes an operation on an existing cluster/domain
 // resource using its persisted labels, while preserving Forbidden-before-NotFound
-// behavior when the caller holds no candidate grant in ModeEnforce.
-func CheckExistingResourceOrLegacy(
+// behavior when the caller holds no candidate grant.
+func CheckExistingResource(
 	ctx context.Context,
 	perm Permission,
 	teamSlug slug.Slug,
@@ -187,7 +162,6 @@ func CheckExistingResourceOrLegacy(
 	name string,
 	desiredLabels *[]*model.ResourceLabel,
 	fetchExisting func() (k8sLabels map[string]string, resourceVersion string, found bool, err error),
-	legacyFn func(context.Context) error,
 ) (context.Context, error) {
 	spec, ok := LookupPermission(perm)
 	if !ok {
@@ -209,11 +183,7 @@ func CheckExistingResourceOrLegacy(
 		if err != nil {
 			return ctx, err
 		}
-		return CheckOrLegacy(ctx, req, legacyFn)
-	}
-
-	if !IsEnforcing(ctx) {
-		return ctx, legacyFn(ctx)
+		return Check(ctx, req)
 	}
 
 	probeReq, err := UnresolvedLabelsCheck(perm, teamSlug, environment, kind, name)
@@ -242,59 +212,4 @@ func CheckExistingResourceOrLegacy(
 		}
 	}
 	return ctx, apierror.ErrNotFound
-}
-
-var (
-	shadowMetricOnce    sync.Once
-	shadowCompareMetric metric.Int64Counter
-)
-
-func getShadowCounter() metric.Int64Counter {
-	shadowMetricOnce.Do(func() {
-		shadowCompareMetric, _ = otel.Meter("nais_iam").Int64Counter(
-			"nais_iam_shadow_comparisons_total",
-			metric.WithDescription("Total shadow comparisons between legacy and IAM authorization decisions"),
-		)
-	})
-	return shadowCompareMetric
-}
-
-func recordShadowComparison(ctx context.Context, req CheckRequest, principal Principal, legacyAllowed bool, dec Decision, evalErr error) {
-	var div ShadowDivergence
-	divLabel := "NONE"
-	switch {
-	case evalErr != nil:
-		div = DivergenceNewEvalError
-		divLabel = string(div)
-	case legacyAllowed && !dec.Allowed:
-		div = DivergenceOldAllowNewDeny
-		divLabel = string(div)
-	case !legacyAllowed && dec.Allowed:
-		div = DivergenceOldDenyNewAllow
-		divLabel = string(div)
-	}
-
-	if counter := getShadowCounter(); counter != nil {
-		counter.Add(ctx, 1, metric.WithAttributes(
-			attribute.String("permission", string(req.Permission)),
-			attribute.String("principal_kind", string(principal.Kind)),
-			attribute.String("divergence", divLabel),
-		))
-	}
-
-	st, ok := ctx.Value(stateKey).(*contextState)
-	if !ok || st == nil || st.shadowObserver == nil {
-		return
-	}
-
-	st.shadowObserver(ctx, ShadowComparison{
-		Permission:    req.Permission,
-		PrincipalKind: principal.Kind,
-		PrincipalID:   principal.Identity,
-		Team:          req.Team,
-		LegacyAllowed: legacyAllowed,
-		NewDecision:   dec,
-		NewError:      evalErr,
-		Divergence:    div,
-	})
 }

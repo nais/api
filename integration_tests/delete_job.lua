@@ -80,7 +80,7 @@ Test.gql("as non-team member", function(t)
 		errors = {
 			{
 				locations = NotNull(),
-				message = Contains("you need the \"jobs:delete\""),
+				message = Contains('"jobs.delete" permission'),
 				path = { "deleteJob" },
 			},
 		},

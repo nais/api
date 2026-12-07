@@ -4,7 +4,7 @@ import (
 	"context"
 
 	"github.com/google/uuid"
-	"github.com/nais/api/internal/auth/authz"
+	"github.com/nais/api/internal/auth/iam"
 	"github.com/nais/api/internal/github/repository"
 	"github.com/nais/api/internal/graph/gengql"
 	"github.com/nais/api/internal/graph/pagination"
@@ -12,7 +12,7 @@ import (
 )
 
 func (r *mutationResolver) AddRepositoryToTeam(ctx context.Context, input repository.AddRepositoryToTeamInput) (*repository.AddRepositoryToTeamPayload, error) {
-	if err := authz.CanCreateRepositories(ctx, input.TeamSlug); err != nil {
+	if err := iam.CheckScope(ctx, repository.PermissionCreate, &input.TeamSlug, input.RepositoryName); err != nil {
 		return nil, err
 	}
 
@@ -35,7 +35,7 @@ func (r *mutationResolver) AddRepositoryToTeam(ctx context.Context, input reposi
 }
 
 func (r *mutationResolver) RemoveRepositoryFromTeam(ctx context.Context, input repository.RemoveRepositoryFromTeamInput) (*repository.RemoveRepositoryFromTeamPayload, error) {
-	if err := authz.CanDeleteRepositories(ctx, input.TeamSlug); err != nil {
+	if err := iam.CheckScope(ctx, repository.PermissionDelete, &input.TeamSlug, input.RepositoryName); err != nil {
 		return nil, err
 	}
 

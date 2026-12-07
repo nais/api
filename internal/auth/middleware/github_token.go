@@ -10,7 +10,6 @@ import (
 	"github.com/coreos/go-oidc/v3/oidc"
 	"github.com/google/uuid"
 	"github.com/nais/api/internal/auth/authz"
-	"github.com/nais/api/internal/auth/iam"
 	"github.com/nais/api/internal/auth/middleware/github"
 	"github.com/nais/api/internal/github/repository"
 	"github.com/nais/api/internal/slug"
@@ -81,22 +80,8 @@ func GitHubOIDC(ctx context.Context, issuer string, log logrus.FieldLogger) (fun
 				return
 			}
 
-			if err := iam.PinRepositoryID(ctx, claims.Repository, claims.RepositoryID); err != nil {
-				log.WithError(err).Debug("failed to pin repository ID on IAM bindings")
-				next.ServeHTTP(w, r)
-				return
-			}
-
-			roles := []*authz.Role{}
 			slugs := map[slug.Slug]struct{}{}
 			for _, repo := range repos {
-				repoRoles, err := authz.ForGitHubRepo(ctx, repo.TeamSlug)
-				if err != nil {
-					log.WithError(err).Debug("failed to get roles for github repo")
-					next.ServeHTTP(w, r)
-					return
-				}
-				roles = append(roles, repoRoles...)
 				slugs[repo.TeamSlug] = struct{}{}
 			}
 
@@ -106,7 +91,7 @@ func GitHubOIDC(ctx context.Context, issuer string, log logrus.FieldLogger) (fun
 				Claims:         claims,
 			}
 
-			next.ServeHTTP(w, r.WithContext(authz.ContextWithActor(ctx, usr, roles)))
+			next.ServeHTTP(w, r.WithContext(authz.ContextWithActor(ctx, usr, nil)))
 		}
 		return http.HandlerFunc(fn)
 	}, nil

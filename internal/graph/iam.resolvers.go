@@ -11,22 +11,20 @@ import (
 	"github.com/nais/api/internal/graph/pagination"
 	"github.com/nais/api/internal/serviceaccount"
 	"github.com/nais/api/internal/slug"
+	"github.com/nais/api/internal/team"
 	"github.com/nais/api/internal/user"
 )
 
 func (r *accessGrantResolver) RecipientID(ctx context.Context, obj *iam.AccessGrant) (*ident.Ident, error) {
-	switch {
-	case obj.UserID != nil:
-		return new(user.User{UUID: *obj.UserID}.ID()), nil
-	case obj.ServiceAccountID != nil:
-		return new((&serviceaccount.ServiceAccount{UUID: *obj.ServiceAccountID}).ID()), nil
-	default:
-		return nil, nil
-	}
+	return accessGrantRecipientID(obj), nil
+}
+
+func (r *accessGrantSubjectResolver) RecipientID(ctx context.Context, obj *iam.AccessGrantSubject) (*ident.Ident, error) {
+	return accessGrantRecipientID(obj.RepresentativeGrant()), nil
 }
 
 func (r *mutationResolver) CreateAccessRole(ctx context.Context, input iam.CreateAccessRoleInput) (*iam.CreateAccessRolePayload, error) {
-	actor, err := accessManagementActor(ctx)
+	actor, err := iam.PrincipalFromContext(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -45,7 +43,7 @@ func (r *mutationResolver) CreateAccessRole(ctx context.Context, input iam.Creat
 }
 
 func (r *mutationResolver) UpdateAccessRole(ctx context.Context, input iam.UpdateAccessRoleInput) (*iam.UpdateAccessRolePayload, error) {
-	actor, err := accessManagementActor(ctx)
+	actor, err := iam.PrincipalFromContext(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -67,7 +65,7 @@ func (r *mutationResolver) UpdateAccessRole(ctx context.Context, input iam.Updat
 }
 
 func (r *mutationResolver) DeleteAccessRole(ctx context.Context, input iam.DeleteAccessRoleInput) (*iam.DeleteAccessRolePayload, error) {
-	actor, err := accessManagementActor(ctx)
+	actor, err := iam.PrincipalFromContext(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -82,7 +80,7 @@ func (r *mutationResolver) DeleteAccessRole(ctx context.Context, input iam.Delet
 }
 
 func (r *mutationResolver) SetAccessGrants(ctx context.Context, input iam.SetAccessGrantsInput) (*iam.SetAccessGrantsPayload, error) {
-	actor, err := accessManagementActor(ctx)
+	actor, err := iam.PrincipalFromContext(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -215,10 +213,6 @@ func (r *queryResolver) ViewerAccess(ctx context.Context, checks []*iam.ViewerAc
 		}
 	}
 
-	preview := !iam.IsEnforcing(ctx)
-	for _, status := range results {
-		status.Preview = preview
-	}
 	return results, nil
 }
 
@@ -264,6 +258,19 @@ func (r *serviceAccountResolver) AccessGrants(ctx context.Context, obj *servicea
 	return recipientAccessGrants(ctx, iam.ServiceAccountPrincipal(obj.UUID, obj.Name), team, first, after, last, before)
 }
 
+func (r *teamResolver) AccessGrantSubjects(ctx context.Context, obj *team.Team, first *int, after *pagination.Cursor, last *int, before *pagination.Cursor) (*pagination.Connection[*iam.AccessGrantSubject], error) {
+	actor, err := iam.PrincipalFromContext(ctx)
+	if err != nil {
+		return nil, err
+	}
+	page, err := pagination.ParsePage(first, after, last, before)
+	if err != nil {
+		return nil, err
+	}
+	subjects, err := iam.ListAccessGrantSubjects(ctx, actor, obj.Slug, page)
+	return subjects, accessManagementError(err)
+}
+
 func (r *userResolver) AccessGrants(ctx context.Context, obj *user.User, filter *iam.UserAccessGrantsFilter, first *int, after *pagination.Cursor, last *int, before *pagination.Cursor) (*iam.AccessGrantConnection, error) {
 	var team *slug.Slug
 	if filter != nil {
@@ -274,4 +281,11 @@ func (r *userResolver) AccessGrants(ctx context.Context, obj *user.User, filter 
 
 func (r *Resolver) AccessGrant() gengql.AccessGrantResolver { return &accessGrantResolver{r} }
 
-type accessGrantResolver struct{ *Resolver }
+func (r *Resolver) AccessGrantSubject() gengql.AccessGrantSubjectResolver {
+	return &accessGrantSubjectResolver{r}
+}
+
+type (
+	accessGrantResolver        struct{ *Resolver }
+	accessGrantSubjectResolver struct{ *Resolver }
+)

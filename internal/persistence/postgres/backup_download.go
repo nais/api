@@ -15,7 +15,7 @@ import (
 	"time"
 
 	"cloud.google.com/go/storage"
-	"github.com/nais/api/internal/auth/authz"
+	"github.com/nais/api/internal/auth/iam"
 	"github.com/nais/api/internal/graph/apierror"
 	"github.com/nais/api/internal/kubernetes"
 	"github.com/nais/api/internal/slug"
@@ -86,7 +86,7 @@ type backupManifestItem struct {
 }
 
 func CreatePostgresBackupDownload(ctx context.Context, input CreatePostgresBackupDownloadInput) (*CreatePostgresBackupDownloadPayload, error) {
-	if err := authz.CanDownloadPostgresBackup(ctx, input.TeamSlug); err != nil {
+	if err := iam.CheckCoordinates(ctx, PermissionBackupsDownload, input.TeamSlug, input.EnvironmentName, input.Name, nil); err != nil {
 		return nil, err
 	}
 	if err := validateBackupTarget(input.TeamSlug, input.EnvironmentName, input.Name); err != nil {

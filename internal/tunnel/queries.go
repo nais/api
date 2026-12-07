@@ -6,7 +6,7 @@ import (
 	"net"
 
 	"github.com/google/uuid"
-	"github.com/nais/api/internal/auth/authz"
+	"github.com/nais/api/internal/auth/iam"
 	"github.com/nais/api/internal/slug"
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/metric"
@@ -21,7 +21,13 @@ const (
 )
 
 func Create(ctx context.Context, input CreateTunnelInput) (*CreateTunnelPayload, error) {
-	if err := authz.CanCreateTunnel(ctx, slug.Slug(input.TeamSlug)); err != nil {
+	tunnelName := fmt.Sprintf("tunnel-%s", uuid.NewString()[:8])
+	req, err := iam.CreateResourceCheck(PermissionCreate, input.TeamSlug, input.EnvironmentName, TargetKindTunnel, tunnelName, nil)
+	if err != nil {
+		return nil, err
+	}
+	ctx, err = iam.Check(ctx, req)
+	if err != nil {
 		return nil, err
 	}
 
@@ -40,8 +46,6 @@ func Create(ctx context.Context, input CreateTunnelInput) (*CreateTunnelPayload,
 	if err != nil {
 		return nil, err
 	}
-
-	tunnelName := fmt.Sprintf("tunnel-%s", uuid.NewString()[:8])
 
 	res := &unstructured.Unstructured{}
 	res.SetAPIVersion(tunnelAPIVersion)
@@ -119,7 +123,12 @@ func Delete(ctx context.Context, teamSlug slug.Slug, environmentName, tunnelName
 		return ErrTunnelNotFound
 	}
 
-	if err := authz.CanCreateTunnel(ctx, slug.Slug(found.TeamSlug)); err != nil {
+	req, err := iam.ExistingResourceCheck(PermissionDelete, teamSlug, environmentName, TargetKindTunnel, found.Name, nil, "")
+	if err != nil {
+		return err
+	}
+	ctx, err = iam.Check(ctx, req)
+	if err != nil {
 		return err
 	}
 

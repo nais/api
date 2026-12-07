@@ -268,6 +268,9 @@ func run(ctx context.Context, cfg *seedConfig, log logrus.FieldLogger) error {
 		if err := usersyncq.AssignGlobalAdmin(ctx, adminUser.UUID); err != nil {
 			return fmt.Errorf("assign global admin role to admin user: %w", err)
 		}
+		if _, _, err := iam.ReconcileLegacyDirectoryAdmins(ctx); err != nil {
+			return fmt.Errorf("synchronize IAM administrator grants: %w", err)
+		}
 		actor := &authz.Actor{User: adminUser}
 
 		devUser, err = user.GetByEmail(ctx, nameToEmail(devName, cfg.Domain))

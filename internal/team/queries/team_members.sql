@@ -95,11 +95,12 @@ VALUES
 ON CONFLICT DO NOTHING
 ;
 
--- name: RemoveMember :exec
+-- name: RemoveMember :execrows
 DELETE FROM user_roles
 WHERE
 	user_id = @user_id
 	AND target_team_slug = @team_slug::slug
+	AND role_name = @role_name
 ;
 
 -- name: UpdateMemberRole :execrows

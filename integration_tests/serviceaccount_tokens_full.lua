@@ -366,7 +366,7 @@ Test.gql("Update token without permission", function(t)
 		errors = {
 			{
 				locations = NotNull(),
-				message = Contains("service_accounts:update"),
+				message = Contains('"service_accounts.tokens.manage" permission'),
 				path = {
 					"updateServiceAccountToken",
 				},
@@ -392,7 +392,7 @@ Test.gql("Delete token without permission", function(t)
 		errors = {
 			{
 				locations = NotNull(),
-				message = Contains("service_accounts:update"),
+				message = Contains('"service_accounts.tokens.manage" permission'),
 				path = {
 					"deleteServiceAccountToken",
 				},

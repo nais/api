@@ -51,7 +51,7 @@ Test.gql("as non-team member", function(t)
 		errors = {
 			{
 				locations = NotNull(),
-				message = Contains("you need the \"applications:update\""),
+				message = Contains('"applications.restart" permission'),
 				path = { "restartApplication" },
 			},
 		},

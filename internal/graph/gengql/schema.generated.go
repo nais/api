@@ -8530,6 +8530,11 @@ func (ec *executionContext) _Node(ctx context.Context, sel ast.SelectionSet, obj
 			return graphql.Null
 		}
 		return ec._AccessPermission(ctx, sel, obj)
+	case *iam.AccessGrantSubject:
+		if obj == nil {
+			return graphql.Null
+		}
+		return ec._AccessGrantSubject(ctx, sel, obj)
 	case *iam.AccessGrant:
 		if obj == nil {
 			return graphql.Null

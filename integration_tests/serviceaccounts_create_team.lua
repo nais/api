@@ -103,7 +103,7 @@ Test.gql("Create new team as service account without permission", function(t)
 		errors = {
 			{
 				locations = NotNull(),
-				message = "You are authenticated, but your account is not authorized to perform this action. Specifically, you need the \"teams:create\" authorization.",
+				message = Contains('"teams.create" permission'),
 				path = { "createTeam" },
 			},
 		},
@@ -213,7 +213,7 @@ Test.gql("Add team member without permission", function(t)
 		errors = {
 			{
 				locations = NotNull(),
-				message = Contains("Specifically, you need the \"teams:members:admin\" authorization."),
+				message = Contains('"teams.members.manage" permission'),
 				path = {
 					"addTeamMember",
 				},
@@ -222,45 +222,121 @@ Test.gql("Add team member without permission", function(t)
 	}
 end)
 
-Test.gql("Assign team owner role to service account as admin", function(t)
+Test.gql("Create a scoped roster management role", function(t)
 	t.addHeader("x-user-email", user:email())
 
 	t.query(string.format([[
 		mutation {
-			assignRoleToServiceAccount(
-				input: {
-					serviceAccountID: "%s"
-					roleName: "Team owner"
-				}
-			) {
-				serviceAccount {
+			createAccessRole(input: {
+				teamSlug: "%s"
+				name: "Roster manager"
+				description: "Manages team roster membership"
+				permissions: ["teams.members.manage"]
+			}) {
+				role {
 					id
-					roles {
-						nodes {
-							name
-						}
+				}
+			}
+		}
+	]], teamSlug))
+
+	t.check {
+		data = {
+			createAccessRole = {
+				role = {
+					id = Save("roleID"),
+				},
+			},
+		},
+	}
+end)
+
+Test.gql("Read the service account's team grant revision", function(t)
+	t.addHeader("x-user-email", user:email())
+
+	t.query(string.format([[
+		{
+			node(id: "%s") {
+				... on ServiceAccount {
+					accessGrants(filter: { teamSlug: "%s" }) {
+						revision
 					}
 				}
 			}
 		}
-	]], State.saID))
+	]], State.saID, teamSlug))
 
 	t.check {
 		data = {
-			assignRoleToServiceAccount = {
-				serviceAccount = {
-					id = State.saID,
-					roles = {
-						nodes = {
-							{
-								name = "Team creator",
-							},
-							{
-								name = "Team owner",
-							},
-						},
-					},
+			node = {
+				accessGrants = {
+					revision = Save("grantRevision"),
 				},
+			},
+		},
+	}
+end)
+
+Test.gql("Grant scoped roster management to the service account", function(t)
+	t.addHeader("x-user-email", user:email())
+
+	t.query(string.format([[
+		mutation {
+			setAccessGrants(input: {
+				recipientID: "%s"
+				teamSlug: "%s"
+				expectedRevision: "%s"
+				grants: [{ roleID: "%s" }]
+			}) {
+				recipient {
+					... on ServiceAccount { id }
+				}
+			}
+		}
+	]], State.saID, teamSlug, State.grantRevision, State.roleID))
+
+	t.check {
+		data = {
+			setAccessGrants = {
+				recipient = {
+					id = State.saID,
+				},
+			},
+		},
+	}
+end)
+
+Test.gql("Preflight confirms the scoped roster grant", function(t)
+	t.addHeader("authorization", sa1HeaderValue)
+	t.query(string.format([[
+		{
+			viewerAccess(checks: [{ permission: "teams.members.manage", teamSlug: "%s" }]) {
+				allowed
+				preview
+			}
+		}
+	]], teamSlug))
+	t.check {
+		data = { viewerAccess = { { allowed = true, preview = false } } },
+	}
+end)
+
+Test.gql("A delegated roster manager cannot add an Owner", function(t)
+	t.addHeader("authorization", sa1HeaderValue)
+	t.query(string.format([[
+		mutation {
+			addTeamMember(input: { teamSlug: "%s", userEmail: "%s", role: OWNER }) {
+				member { role }
+			}
+		}
+	]], teamSlug, user:email()))
+	t.check {
+		data = Null,
+		errors = {
+			{
+				locations = NotNull(),
+				message = Contains('"iam.bindings.manage_admins" permission'),
+				path = { "addTeamMember" },
 			},
 		},
 	}
@@ -298,6 +374,27 @@ Test.gql("Add team member with correct permission", function(t)
 	}
 end)
 
+
+Test.gql("A delegated roster manager cannot promote a Member to Owner", function(t)
+	t.addHeader("authorization", sa1HeaderValue)
+	t.query(string.format([[
+		mutation {
+			setTeamMemberRole(input: { teamSlug: "%s", userEmail: "%s", role: OWNER }) {
+				member { role }
+			}
+		}
+	]], teamSlug, user:email()))
+	t.check {
+		data = Null,
+		errors = {
+			{
+				locations = NotNull(),
+				message = Contains('"iam.bindings.manage_admins" permission'),
+				path = { "setTeamMemberRole" },
+			},
+		},
+	}
+end)
 
 Test.gql("Remove team member with correct permission", function(t)
 	t.addHeader("authorization", sa1HeaderValue)

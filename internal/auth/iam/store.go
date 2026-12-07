@@ -41,8 +41,6 @@ const stateKey contextKey = iota
 type contextState struct {
 	querier           *iamsql.Queries
 	clock             Clock
-	mode              EnforcementMode
-	shadowObserver    ShadowObserver
 	teamGroupResolver TeamGroupResolver
 }
 
@@ -60,7 +58,6 @@ func NewContext(ctx context.Context, pool *pgxpool.Pool, opts ...Option) context
 	st := &contextState{
 		querier: iamsql.New(pool),
 		clock:   func() time.Time { return time.Now().UTC() },
-		mode:    ModeShadow,
 	}
 	for _, opt := range opts {
 		opt(st)

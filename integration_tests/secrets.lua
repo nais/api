@@ -27,7 +27,7 @@ Test.gql("Create secret for team that does not exist", function(t)
 		errors = {
 			{
 				locations = NotNull(),
-				message = Contains("You are authenticated"),
+				message = Contains('"secrets.create" permission'),
 				path = {
 					"createSecret",
 				},
@@ -405,7 +405,7 @@ Test.gql("Create secret as non-team member", function(t)
 		errors = {
 			{
 				locations = NotNull(),
-				message = Contains("You are authenticated"),
+				message = Contains('"secrets.create" permission'),
 				path = {
 					"createSecret",
 				},
@@ -440,7 +440,7 @@ Test.gql("Update secret as non-team member", function(t)
 		errors = {
 			{
 				locations = NotNull(),
-				message = Contains("You are authenticated"),
+				message = Contains('"secrets.update" permission'),
 				path = {
 					"updateSecretValue",
 				},
@@ -469,7 +469,7 @@ Test.gql("Delete secret as non-team member", function(t)
 		errors = {
 			{
 				locations = NotNull(),
-				message = Contains("You are authenticated"),
+				message = Contains('"secrets.delete" permission'),
 				path = {
 					"deleteSecret",
 				},
@@ -626,7 +626,7 @@ Test.gql("Admin can manage secrets but CANNOT read values without team membershi
 		errors = {
 			{
 				locations = NotNull(),
-				message = Contains("You are authenticated"),
+				message = Contains('"secrets.read_values" permission'),
 				path = { "viewSecretValues" },
 			},
 		},
@@ -772,7 +772,7 @@ Test.gql("viewSecretValues - fails for non-team member", function(t)
 		errors = {
 			{
 				locations = NotNull(),
-				message = Contains("You are authenticated"),
+				message = Contains('"secrets.read_values" permission'),
 				path = { "viewSecretValues" },
 			},
 		},
@@ -806,7 +806,7 @@ Test.gql("viewSecretValues - admin cannot bypass team membership", function(t)
 		errors = {
 			{
 				locations = NotNull(),
-				message = Contains("You are authenticated"),
+				message = Contains('"secrets.read_values" permission'),
 				path = { "viewSecretValues" },
 			},
 		},

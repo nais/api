@@ -4,7 +4,6 @@ import (
 	"context"
 	"strings"
 
-	"github.com/nais/api/internal/auth/authz"
 	"github.com/nais/api/internal/graph/gengql"
 	"github.com/nais/api/internal/graph/model"
 	"github.com/nais/api/internal/graph/pagination"
@@ -15,10 +14,6 @@ import (
 )
 
 func (r *mutationResolver) StartValkeyMaintenance(ctx context.Context, input servicemaintenance.StartValkeyMaintenanceInput) (*servicemaintenance.StartValkeyMaintenancePayload, error) {
-	if err := authz.CanStartServiceMaintenance(ctx, input.TeamSlug); err != nil {
-		return nil, err
-	}
-
 	if err := servicemaintenance.StartValkeyMaintenance(ctx, input); err != nil {
 		return nil, err
 	}
@@ -29,10 +24,6 @@ func (r *mutationResolver) StartValkeyMaintenance(ctx context.Context, input ser
 }
 
 func (r *mutationResolver) StartOpenSearchMaintenance(ctx context.Context, input servicemaintenance.StartOpenSearchMaintenanceInput) (*servicemaintenance.StartOpenSearchMaintenancePayload, error) {
-	if err := authz.CanStartServiceMaintenance(ctx, input.TeamSlug); err != nil {
-		return nil, err
-	}
-
 	if err := servicemaintenance.StartOpenSearchMaintenance(ctx, input); err != nil {
 		return nil, err
 	}

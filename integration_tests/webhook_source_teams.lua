@@ -170,7 +170,7 @@ Test.gql("Source team cannot manage the owning team's webhook", function(t)
 		errors = {
 			{
 				locations = NotNull(),
-				message = Contains('Specifically, you need the "webhooks:update" authorization.'),
+				message = Contains('"webhooks.update" permission'),
 				path = { "updateWebhook" },
 			},
 		},
@@ -198,7 +198,7 @@ Test.gql("All teams still requires authorization in the owner team", function(t)
 		errors = {
 			{
 				locations = NotNull(),
-				message = Contains('Specifically, you need the "webhooks:create" authorization.'),
+				message = Contains('"webhooks.create" permission'),
 				path = { "createWebhook" },
 			},
 		},
@@ -441,7 +441,7 @@ Test.gql("Testing a webhook requires permission in the owning team", function(t)
 		errors = {
 			{
 				locations = NotNull(),
-				message = Contains('webhooks:update'),
+				message = Contains('"webhooks.update" permission'),
 				path = { "testWebhook" },
 			},
 		},

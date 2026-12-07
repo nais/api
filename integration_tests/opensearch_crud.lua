@@ -32,7 +32,7 @@ Test.gql("Create opensearch in non-existing team", function(t)
 		errors = {
 			{
 				locations = NotNull(),
-				message = Contains("you need the \"opensearches:create\" authorization."),
+				message = Contains('"opensearches.create" permission'),
 				path = {
 					"createOpenSearch",
 				},
@@ -68,7 +68,7 @@ Test.gql("Create opensearch as non-team member", function(t)
 		errors = {
 			{
 				locations = NotNull(),
-				message = Contains("You are authenticated"),
+				message = Contains('"opensearches.create" permission'),
 				path = {
 					"createOpenSearch",
 				},
@@ -487,7 +487,7 @@ Test.gql("Update OpenSearch in non-existing team", function(t)
 		errors = {
 			{
 				locations = NotNull(),
-				message = Contains("you need the \"opensearches:update\" authorization."),
+				message = Contains('"opensearches.update" permission'),
 				path = {
 					"updateOpenSearch",
 				},
@@ -523,7 +523,7 @@ Test.gql("Update OpenSearch as non-team-member", function(t)
 		errors = {
 			{
 				locations = NotNull(),
-				message = Contains("you need the \"opensearches:update\" authorization."),
+				message = Contains('"opensearches.update" permission'),
 				path = {
 					"updateOpenSearch",
 				},
@@ -853,7 +853,7 @@ Test.gql("Delete OpenSearch in non-existing team", function(t)
 		errors = {
 			{
 				locations = NotNull(),
-				message = Contains("you need the \"opensearches:delete\" authorization."),
+				message = Contains('"opensearches.delete" permission'),
 				path = {
 					"deleteOpenSearch",
 				},
@@ -963,7 +963,7 @@ Test.gql("Delete OpenSearch as non-team-member", function(t)
 		errors = {
 			{
 				locations = NotNull(),
-				message = Contains("You are authenticated"),
+				message = Contains('"opensearches.delete" permission'),
 				path = {
 					"deleteOpenSearch",
 				},

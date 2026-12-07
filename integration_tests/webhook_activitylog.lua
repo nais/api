@@ -185,7 +185,7 @@ Test.gql("Unauthorized webhook mutations do not record successful activity", fun
 		errors = {
 			{
 				locations = NotNull(),
-				message = Contains('Specifically, you need the "webhooks:update" authorization.'),
+				message = Contains('"webhooks.update" permission'),
 				path = { "updateWebhook" },
 			},
 		},
@@ -574,7 +574,7 @@ for _, tt in ipairs({
 			data = Null,
 			errors = {
 				{
-					message = Contains('"webhooks:' .. tt.permission .. '"'),
+					message = Contains('"webhooks.' .. tt.permission .. '" permission'),
 					locations = NotNull(),
 					path = { tt.mutation },
 				},

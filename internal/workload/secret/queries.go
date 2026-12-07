@@ -7,11 +7,10 @@
 //   - Create secrets
 //   - Add/Update/Remove secret values (using JSON Patch - never reads values)
 //   - Delete secrets
-//   - Allows admin bypass - admins can manage secrets in any team
 //
 // ImpersonatedClient (user's RBAC):
 //   - Read secret values via viewSecretValues mutation
-//   - Requires user to be team member (no admin bypass)
+//   - Requires an explicit secret-value grant
 //   - Creates temporary RBAC, uses impersonation for defense in depth
 //   - All access is audited via activity log
 package secret
@@ -563,13 +562,13 @@ func Delete(ctx context.Context, teamSlug slug.Slug, environment, name string) e
 	if err != nil {
 		return err
 	}
-	ctx, err = iam.CheckOrLegacy(ctx, delReq, func(context.Context) error { return nil })
+	ctx, err = iam.Check(ctx, delReq)
 	if err != nil {
 		return err
 	}
 
 	var opts v1.DeleteOptions
-	if rv := existing.GetResourceVersion(); iam.IsEnforcing(ctx) && rv != "" {
+	if rv := existing.GetResourceVersion(); rv != "" {
 		opts.Preconditions = &v1.Preconditions{ResourceVersion: &rv}
 	}
 	// Use SystemAuthenticatedClient directly (not watcher.Delete which uses impersonation)
@@ -761,12 +760,6 @@ func ViewSecretValues(ctx context.Context, input ViewSecretValuesInput) (*ViewSe
 		return nil, apierror.Errorf("Reason must be at least 10 characters")
 	}
 
-	if !iam.IsEnforcing(ctx) {
-		if err := authz.CanReadSecretValues(ctx, input.Team); err != nil {
-			return nil, err
-		}
-	}
-
 	actor := authz.ActorFromContext(ctx)
 	loaders := fromContext(ctx)
 	clusterName := environmentmapper.ClusterName(input.Environment)
@@ -787,7 +780,7 @@ func ViewSecretValues(ctx context.Context, input ViewSecretValuesInput) (*ViewSe
 	if err != nil {
 		return nil, err
 	}
-	ctx, err = iam.CheckOrLegacy(ctx, readReq, func(context.Context) error { return nil })
+	ctx, err = iam.Check(ctx, readReq)
 	if err != nil {
 		return nil, err
 	}
@@ -834,14 +827,12 @@ func ViewSecretValues(ctx context.Context, input ViewSecretValuesInput) (*ViewSe
 		return nil, apierror.Errorf("PostgresAccess credentials are only available through postgresAccessConnection")
 	}
 
-	if iam.IsEnforcing(ctx) {
-		req, err := iam.ExistingResourceCheck(PermissionReadValues, input.Team, input.Environment, TargetKindSecret, input.Name, u.GetLabels(), u.GetResourceVersion())
-		if err != nil {
-			return nil, err
-		}
-		if _, err := iam.CheckOrLegacy(ctx, req, func(context.Context) error { return nil }); err != nil {
-			return nil, err
-		}
+	req, err := iam.ExistingResourceCheck(PermissionReadValues, input.Team, input.Environment, TargetKindSecret, input.Name, u.GetLabels(), u.GetResourceVersion())
+	if err != nil {
+		return nil, err
+	}
+	if _, err := iam.Check(ctx, req); err != nil {
+		return nil, err
 	}
 
 	data, _, err := unstructured.NestedStringMap(u.Object, "data")
@@ -994,11 +985,11 @@ func authorizeLoadedSecretUpdate(ctx context.Context, teamSlug slug.Slug, enviro
 	if err != nil {
 		return ctx, err
 	}
-	return iam.CheckOrLegacy(ctx, req, func(context.Context) error { return nil })
+	return iam.Check(ctx, req)
 }
 
 func authorizeMissingSecret(ctx context.Context, perm iam.Permission, teamSlug slug.Slug, environment, name string) (context.Context, error) {
-	return iam.CheckExistingResourceOrLegacy(
+	return iam.CheckExistingResource(
 		ctx,
 		perm,
 		teamSlug,
@@ -1007,14 +998,11 @@ func authorizeMissingSecret(ctx context.Context, perm iam.Permission, teamSlug s
 		name,
 		nil,
 		func() (map[string]string, string, bool, error) { return nil, "", false, nil },
-		func(context.Context) error { return nil },
 	)
 }
 
 func patchSecretValues(ctx context.Context, client dynamic.ResourceInterface, obj *unstructured.Unstructured, patch []map[string]any) error {
-	if iam.IsEnforcing(ctx) {
-		patch = prependResourceVersionTest(obj.GetResourceVersion(), patch)
-	}
+	patch = prependResourceVersionTest(obj.GetResourceVersion(), patch)
 	patchBytes, err := json.Marshal(patch)
 	if err != nil {
 		return fmt.Errorf("marshaling patch: %w", err)

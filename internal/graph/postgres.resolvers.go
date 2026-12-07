@@ -4,7 +4,6 @@ import (
 	"context"
 	"time"
 
-	"github.com/nais/api/internal/auth/authz"
 	"github.com/nais/api/internal/environment"
 	"github.com/nais/api/internal/graph/gengql"
 	"github.com/nais/api/internal/graph/pagination"
@@ -45,23 +44,14 @@ func (r *mutationResolver) CreatePostgresAccess(ctx context.Context, input postg
 }
 
 func (r *mutationResolver) CreatePostgres(ctx context.Context, input postgres.CreatePostgresInput) (*postgres.CreatePostgresPayload, error) {
-	if err := authz.CanCreatePostgres(ctx, input.TeamSlug); err != nil {
-		return nil, err
-	}
 	return postgres.Create(ctx, input)
 }
 
 func (r *mutationResolver) UpdatePostgres(ctx context.Context, input postgres.UpdatePostgresInput) (*postgres.UpdatePostgresPayload, error) {
-	if err := authz.CanUpdatePostgres(ctx, input.TeamSlug); err != nil {
-		return nil, err
-	}
 	return postgres.Update(ctx, input)
 }
 
 func (r *mutationResolver) DeletePostgres(ctx context.Context, input postgres.DeletePostgresInput) (*postgres.DeletePostgresPayload, error) {
-	if err := authz.CanDeletePostgres(ctx, input.TeamSlug); err != nil {
-		return nil, err
-	}
 	return postgres.DeletePostgres(ctx, input)
 }
 

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"slices"
 
+	"github.com/nais/api/internal/auth/iam"
 	"github.com/nais/api/internal/graph/apierror"
 	"github.com/nais/api/internal/kubernetes/watcher"
 	"github.com/nais/api/internal/slug"
@@ -29,6 +30,9 @@ func DeletePostgres(ctx context.Context, input DeletePostgresInput) (*DeletePost
 	}
 	if err != nil {
 		return nil, fmt.Errorf("getting Postgres %q: %w", input.Name, err)
+	}
+	if err := iam.CheckCoordinates(ctx, PermissionDelete, input.TeamSlug, input.EnvironmentName, pg.GetName(), pg.GetLabels()); err != nil {
+		return nil, err
 	}
 	if pg.GetDeletionTimestamp() != nil {
 		return nil, apierror.Errorf("Postgres %q is already being deleted", input.Name)
@@ -80,7 +84,8 @@ func DeletePostgres(ctx context.Context, input DeletePostgresInput) (*DeletePost
 		}
 	}
 	uid := pg.GetUID()
-	if err := client.Delete(ctx, input.Name, metav1.DeleteOptions{Preconditions: &metav1.Preconditions{UID: &uid}}); err != nil {
+	rv := pg.GetResourceVersion()
+	if err := client.Delete(ctx, input.Name, metav1.DeleteOptions{Preconditions: &metav1.Preconditions{UID: &uid, ResourceVersion: &rv}}); err != nil {
 		return nil, fmt.Errorf("requesting deletion of Postgres %q: %w", input.Name, err)
 	}
 	if err := logPostgresChange(ctx, activityLogEntryActionDeletionRequested, input.Name, input.EnvironmentName, input.TeamSlug, nil); err != nil {

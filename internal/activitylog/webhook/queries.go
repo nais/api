@@ -17,6 +17,7 @@ import (
 	"github.com/nais/api/internal/activitylog"
 	"github.com/nais/api/internal/activitylog/webhook/webhooksql"
 	"github.com/nais/api/internal/auth/authz"
+	"github.com/nais/api/internal/auth/iam"
 	"github.com/nais/api/internal/database"
 	"github.com/nais/api/internal/graph/apierror"
 	"github.com/nais/api/internal/graph/ident"
@@ -29,7 +30,7 @@ func GetSubscription(ctx context.Context, id uuid.UUID) (*WebhookSubscription, e
 	if err != nil {
 		return nil, err
 	}
-	if err := authz.CanReadWebhook(ctx, sub.TeamSlug); err != nil {
+	if err := iam.CheckScope(ctx, PermissionRead, sub.TeamSlug, sub.Name); err != nil {
 		return nil, err
 	}
 	return sub, nil
@@ -65,7 +66,7 @@ func GetDeliveryByIdent(ctx context.Context, id ident.Ident) (*WebhookDelivery, 
 func Create(ctx context.Context, input CreateWebhookInput) (*CreateWebhookPayload, error) {
 	actor := authz.ActorFromContext(ctx)
 
-	if err := authz.CanCreateWebhook(ctx, input.TeamSlug); err != nil {
+	if err := iam.CheckScope(ctx, PermissionCreate, input.TeamSlug, input.Name); err != nil {
 		return nil, err
 	}
 
@@ -145,7 +146,7 @@ func TestWebhook(ctx context.Context, input TestWebhookInput) (*TestWebhookPaylo
 	if err != nil {
 		return nil, err
 	}
-	if err := authz.CanUpdateWebhook(ctx, sub.TeamSlug); err != nil {
+	if err := iam.CheckScope(ctx, PermissionUpdate, sub.TeamSlug, sub.Name); err != nil {
 		return nil, err
 	}
 	d := fromContext(ctx).dispatcher
@@ -177,7 +178,7 @@ func Update(ctx context.Context, input UpdateWebhookInput) (*UpdateWebhookPayloa
 		return nil, err
 	}
 
-	if err := authz.CanUpdateWebhook(ctx, existing.TeamSlug); err != nil {
+	if err := iam.CheckScope(ctx, PermissionUpdate, existing.TeamSlug, existing.Name); err != nil {
 		return nil, err
 	}
 
@@ -276,7 +277,7 @@ func Delete(ctx context.Context, input DeleteWebhookInput) (*DeleteWebhookPayloa
 		return nil, err
 	}
 
-	if err := authz.CanDeleteWebhook(ctx, existing.TeamSlug); err != nil {
+	if err := iam.CheckScope(ctx, PermissionDelete, existing.TeamSlug, existing.Name); err != nil {
 		return nil, err
 	}
 
@@ -306,7 +307,7 @@ func Delete(ctx context.Context, input DeleteWebhookInput) (*DeleteWebhookPayloa
 }
 
 func ListForTeam(ctx context.Context, teamSlug slug.Slug, page *pagination.Pagination) (*WebhookSubscriptionConnection, error) {
-	if err := authz.CanReadWebhook(ctx, &teamSlug); err != nil {
+	if err := iam.CheckScope(ctx, PermissionRead, &teamSlug, ""); err != nil {
 		return nil, err
 	}
 	q := db(ctx)
@@ -331,7 +332,7 @@ func ListForTeam(ctx context.Context, teamSlug slug.Slug, page *pagination.Pagin
 }
 
 func ListGlobal(ctx context.Context, page *pagination.Pagination) (*WebhookSubscriptionConnection, error) {
-	if err := authz.RequireGlobalAdmin(ctx); err != nil {
+	if err := iam.CheckScope(ctx, PermissionRead, nil, ""); err != nil {
 		return nil, err
 	}
 	q := db(ctx)

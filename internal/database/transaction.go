@@ -28,11 +28,15 @@ func Transaction(ctx context.Context, callback func(ctx context.Context) error) 
 
 	defer tx.Rollback(ctx)
 
-	if err := callback(context.WithValue(ctx, databaseTransactionKey, tx)); err != nil {
+	if err := callback(ContextWithTransaction(ctx, tx)); err != nil {
 		return err
 	}
 
 	return tx.Commit(ctx)
+}
+
+func ContextWithTransaction(ctx context.Context, tx pgx.Tx) context.Context {
+	return context.WithValue(ctx, databaseTransactionKey, tx)
 }
 
 // TransactionFromContext will return a potentially open transaction from the context, nil if none exists.

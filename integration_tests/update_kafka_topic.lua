@@ -26,7 +26,7 @@ Test.gql("update Kafka topic rejects non-members", function(t)
 		errors = {
 			{
 				locations = NotNull(),
-				message = Contains("you need the \"kafka:update\" authorization"),
+				message = Contains('"kafka_topics.update" permission'),
 				path = { "updateKafkaTopic" },
 			},
 		},
@@ -256,7 +256,7 @@ Test.gql("update Kafka topic revoking grants rejects non-members", function(t)
 		errors = {
 			{
 				locations = NotNull(),
-				message = Contains("you need the \"kafka:update\" authorization"),
+				message = Contains('"kafka_topics.update" permission'),
 				path = { "updateKafkaTopic" },
 			},
 		},

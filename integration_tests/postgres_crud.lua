@@ -69,7 +69,7 @@ Test.gql("Non-members cannot create Postgres", function(t)
 	t.addHeader("x-user-email", outsider:email())
 	t.query(create("denied", 'majorVersion: "18"'))
 	t.check {
-		errors = { { locations = NotNull(), path = { "createPostgres" }, message = Contains("You are authenticated") } },
+		errors = { { locations = NotNull(), path = { "createPostgres" }, message = Contains('"postgres.create" permission') } },
 		data = Null,
 	}
 end)
@@ -200,7 +200,7 @@ Test.gql("Non-members cannot update Postgres", function(t)
 		name: "existing", environmentName: "dev", teamSlug: "pg-crud-team", highAvailability: true
 	}) { postgres { name } } }]]
 	t.check {
-		errors = { { locations = NotNull(), path = { "updatePostgres" }, message = Contains("You are authenticated") } },
+		errors = { { locations = NotNull(), path = { "updatePostgres" }, message = Contains('"postgres.update" permission') } },
 		data = Null,
 	}
 end)

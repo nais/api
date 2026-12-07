@@ -27,7 +27,7 @@ Test.gql("Create global service account as non-admin", function(t)
 		errors = {
 			{
 				locations = NotNull(),
-				message = Contains("Specifically, you need the \"service_accounts:create\" authorization."),
+				message = Contains('"service_accounts.create" permission'),
 				path = {
 					"createServiceAccount",
 				},
@@ -138,7 +138,7 @@ Test.gql("Update service account as non-admin", function(t)
 		errors = {
 			{
 				locations = NotNull(),
-				message = Contains("Specifically, you need the \"service_accounts:update\" authorization."),
+				message = Contains('"service_accounts.update" permission'),
 				path = {
 					"updateServiceAccount",
 				},
@@ -201,7 +201,7 @@ Test.gql("Assign role to service account as non-admin", function(t)
 		errors = {
 			{
 				locations = NotNull(),
-				message = Contains("Specifically, you need the \"service_accounts:update\" authorization."),
+				message = Contains('"service_accounts.roles.manage" permission'),
 				path = {
 					"assignRoleToServiceAccount",
 				},
@@ -248,7 +248,7 @@ Test.gql("Assign role to service account as admin", function(t)
 			assignRoleToServiceAccount(
 				input: {
 					serviceAccountID: "%s"
-					roleName: "Team owner"
+					roleName: "Service account owner"
 				}
 			) {
 				serviceAccount {
@@ -271,7 +271,7 @@ Test.gql("Assign role to service account as admin", function(t)
 					roles = {
 						nodes = {
 							{
-								name = "Team owner",
+								name = "Service account owner",
 							},
 						},
 					},
@@ -289,7 +289,7 @@ Test.gql("Assign duplicate role to service account as admin", function(t)
 			assignRoleToServiceAccount(
 				input: {
 					serviceAccountID: "%s"
-					roleName: "Team owner"
+					roleName: "Service account owner"
 				}
 			) {
 				serviceAccount {
@@ -308,7 +308,7 @@ Test.gql("Assign duplicate role to service account as admin", function(t)
 		errors = {
 			{
 				locations = NotNull(),
-				message = Contains("has already been assigned the \"Team owner\" role"),
+				message = Contains("has already been assigned the \"Service account owner\" role"),
 				path = {
 					"assignRoleToServiceAccount",
 				},
@@ -349,10 +349,10 @@ Test.gql("Assign another role to service account as admin", function(t)
 					roles = {
 						nodes = {
 							{
-								name = "Team creator",
+								name = "Service account owner",
 							},
 							{
-								name = "Team owner",
+								name = "Team creator",
 							},
 						},
 					},
@@ -385,7 +385,7 @@ Test.gql("Revoke role from service account as non-admin", function(t)
 		errors = {
 			{
 				locations = NotNull(),
-				message = Contains("Specifically, you need the \"service_accounts:update\" authorization."),
+				message = Contains('"service_accounts.roles.manage" permission'),
 				path = {
 					"revokeRoleFromServiceAccount",
 				},
@@ -425,7 +425,7 @@ Test.gql("Revoke role from service account as admin", function(t)
 					roles = {
 						nodes = {
 							{
-								name = "Team owner",
+								name = "Service account owner",
 							},
 						},
 					},
@@ -492,7 +492,7 @@ Test.gql("Delete service account as non-admin", function(t)
 		errors = {
 			{
 				locations = NotNull(),
-				message = Contains("Specifically, you need the \"service_accounts:delete\" authorization."),
+				message = Contains('"service_accounts.delete" permission'),
 				path = {
 					"deleteServiceAccount",
 				},

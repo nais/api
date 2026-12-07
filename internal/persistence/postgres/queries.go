@@ -220,13 +220,6 @@ func GetPostgresAccessConnection(ctx context.Context, input PostgresAccessConnec
 }
 
 func getAuthorizedPostgresAccess(ctx context.Context, name string, teamSlug slug.Slug, environmentName string) (*unstructured.Unstructured, error) {
-	enforce := iam.IsEnforcing(ctx)
-	if !enforce {
-		if err := authz.CanGrantPostgresAccess(ctx, teamSlug); err != nil {
-			return nil, err
-		}
-	}
-
 	accessClient, err := fromContext(ctx).postgresWatcher.SystemAuthenticatedClient(ctx, environmentName, watcher.WithImpersonatedClientGVR(postgresAccessGVR()))
 	if err != nil {
 		return nil, fmt.Errorf("creating postgresaccess client: %w", err)
@@ -234,10 +227,7 @@ func getAuthorizedPostgresAccess(ctx context.Context, name string, teamSlug slug
 	u, err := accessClient.Namespace(teamSlug.String()).Get(ctx, name, metav1.GetOptions{})
 	if err != nil {
 		if k8serrors.IsNotFound(err) {
-			if enforce {
-				return nil, apierror.ErrNotFound
-			}
-			return nil, apierror.Errorf("PostgresAccess %q not found", name)
+			return nil, apierror.ErrNotFound
 		}
 		return nil, fmt.Errorf("getting PostgresAccess %q: %w", name, err)
 	}
@@ -245,17 +235,13 @@ func getAuthorizedPostgresAccess(ctx context.Context, name string, teamSlug slug
 	// Match the database named in the stored request, not the opaque access ID.
 	databaseName, _, err := unstructured.NestedString(u.Object, "spec", "postgres")
 	if err != nil || databaseName == "" {
-		if enforce {
-			return nil, apierror.ErrNotFound
-		}
-		return u, nil
+		return nil, apierror.ErrNotFound
 	}
 	req, err := AccessCheck(teamSlug, environmentName, databaseName)
 	if err != nil {
 		return nil, err
 	}
-	// Legacy authorization was checked before the lookup.
-	if _, err := iam.CheckOrLegacy(ctx, req, func(context.Context) error { return nil }); err != nil {
+	if _, err := iam.Check(ctx, req); err != nil {
 		if errors.Is(err, iam.ErrPermissionDenied) || errors.Is(err, iam.ErrUnresolvedTarget) {
 			return nil, apierror.ErrNotFound
 		}
@@ -421,20 +407,14 @@ const (
 )
 
 func CreatePostgresAccess(ctx context.Context, input CreatePostgresAccessInput) (*CreatePostgresAccessPayload, error) {
-	legacy := func(ctx context.Context) error { return authz.CanGrantPostgresAccess(ctx, input.TeamSlug) }
 	req, err := AccessCheck(input.TeamSlug, input.EnvironmentName, input.Postgres)
 	if err != nil {
-		if !iam.IsEnforcing(ctx) {
-			if legacyErr := legacy(ctx); legacyErr != nil {
-				return nil, legacyErr
-			}
-		}
 		if validationErr := input.Validate(ctx); validationErr != nil {
 			return nil, validationErr
 		}
 		return nil, err
 	}
-	ctx, err = iam.CheckOrLegacy(ctx, req, legacy)
+	ctx, err = iam.Check(ctx, req)
 	if errors.Is(err, iam.ErrUnresolvedTarget) {
 		return nil, &iam.AuthorizationError{Permission: PermissionAccessGrant, Cause: err}
 	}
@@ -679,6 +659,13 @@ func Create(ctx context.Context, input CreatePostgresInput) (*CreatePostgresPayl
 	if err := input.Validate(ctx); err != nil {
 		return nil, err
 	}
+	req, err := iam.CreateResourceCheck(PermissionCreate, input.TeamSlug, input.EnvironmentName, TargetKindPostgres, input.Name, input.Labels)
+	if err != nil {
+		return nil, err
+	}
+	if _, err := iam.Check(ctx, req); err != nil {
+		return nil, err
+	}
 
 	client, err := postgresClient(ctx, input.EnvironmentName, input.TeamSlug)
 	if err != nil {
@@ -789,6 +776,9 @@ func Update(ctx context.Context, input UpdatePostgresInput) (*UpdatePostgresPayl
 		return nil, err
 	}
 
+	if _, err := iam.CheckResourceUpdate(ctx, PermissionUpdate, input.TeamSlug, input.EnvironmentName, TargetKindPostgres, existing.GetName(), existing.GetLabels(), input.Labels, existing.GetResourceVersion()); err != nil {
+		return nil, err
+	}
 	pg, err := kubernetes.ToConcrete[nais_io_v1.Postgres](existing)
 	if err != nil {
 		return nil, err

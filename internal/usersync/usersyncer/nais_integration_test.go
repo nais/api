@@ -10,10 +10,12 @@ import (
 	"testing"
 
 	"github.com/google/uuid"
-	"github.com/nais/api/internal/auth/authz"
+	"github.com/nais/api/internal/auth/iam"
 	"github.com/nais/api/internal/database"
+	"github.com/nais/api/internal/team"
 	"github.com/nais/api/internal/test"
 	"github.com/nais/api/internal/user"
+	"github.com/nais/api/internal/usersync"
 	"github.com/nais/api/internal/usersync/usersyncer"
 	"github.com/nais/api/internal/usersync/usersyncsql"
 	logrustest "github.com/sirupsen/logrus/hooks/test"
@@ -60,7 +62,7 @@ func TestSyncNaisUsers(t *testing.T) {
 
 	t.Run("lifecycle preserves tenant users and grants only viewer access", func(t *testing.T) {
 		pool := getConnection(ctx, t, container, dsn, log)
-		ctx := database.NewLoaderContext(t.Context(), pool)
+		ctx := iam.NewContext(database.NewLoaderContext(t.Context(), pool), pool)
 		q := usersyncsql.New(pool)
 		outdated, err := q.Create(ctx, usersyncsql.CreateParams{Name: "Old name", Email: "old@nais.io", ExternalID: "nais-1"})
 		if err != nil {
@@ -91,9 +93,13 @@ func TestSyncNaisUsers(t *testing.T) {
 		}
 		// The same tenant snapshot is returned on every sync; its admin role and
 		// normal default role must be unchanged by the additional user source.
+		isDirectoryAdmin := true
 		httpClient := &http.Client{Transport: directoryTransport(func(req *http.Request) *http.Response {
 			if req.URL.Path == "/admin/directory/v1/users" {
 				return test.Response("200 OK", `{"users":[{"id":"tenant-1","primaryEmail":"tenant@example.com","name":{"fullName":"Tenant user"}}]}`)
+			}
+			if !isDirectoryAdmin {
+				return test.Response("200 OK", `{"members":[]}`)
 			}
 			return test.Response("200 OK", `{"members":[{"id":"tenant-1","email":"tenant@example.com","type":"USER","status":"ACTIVE"}]}`)
 		})}
@@ -136,14 +142,12 @@ func TestSyncNaisUsers(t *testing.T) {
 			if u.ExternalID == "nais-1" && (u.ID != outdated.ID || u.Name != "Updated name" || u.Email != "updated@nais.io") {
 				t.Fatalf("existing nais.io identity was not updated in place: %v", u)
 			}
-			viewerCtx := user.NewLoaderContext(ctx, pool)
-			viewerCtx = authz.NewLoaderContext(viewerCtx, pool)
-			viewerCtx = authz.ContextWithActor(viewerCtx, &user.User{UUID: u.ID, Email: u.Email}, nil)
-			if err := authz.CanCreateTeam(viewerCtx); err == nil {
-				t.Fatal("nais.io viewer must not be able to create teams")
+			principal := iam.UserPrincipal(u.ID, u.Email)
+			if err := iam.AuthorizePrincipal(ctx, principal, iam.TenantTargetCheck(team.PermissionCreate)); !errors.Is(err, iam.ErrPermissionDenied) {
+				t.Fatalf("nais.io viewer must not be able to create teams: %v", err)
 			}
-			if err := authz.RequireGlobalAdmin(viewerCtx); err == nil {
-				t.Fatal("nais.io viewer must not be a global admin")
+			if err := iam.AuthorizePrincipal(ctx, principal, iam.TenantTargetCheck(usersync.PermissionRead)); !errors.Is(err, iam.ErrPermissionDenied) {
+				t.Fatalf("nais.io viewer must not have tenant admin access: %v", err)
 			}
 		}
 		if tenant == nil || !tenant.Admin {
@@ -151,6 +155,11 @@ func TestSyncNaisUsers(t *testing.T) {
 		}
 		if tenant.Source == nil || *tenant.Source != string(user.UserSourceTenant) {
 			t.Error("expected the tenant admin to have a TENANT source")
+		}
+		admin := iam.UserPrincipal(tenant.ID, tenant.Email)
+		logRead := iam.TenantTargetCheck(usersync.PermissionRead)
+		if err := iam.AuthorizePrincipal(ctx, admin, logRead); err != nil {
+			t.Fatalf("directory administrator must receive an IAM grant: %v", err)
 		}
 		roles, err := q.ListRoles(ctx)
 		if err != nil || len(roles) != 1 || roles[0].UserID != tenant.ID || roles[0].RoleName != "Team creator" {
@@ -177,6 +186,17 @@ func TestSyncNaisUsers(t *testing.T) {
 		}
 		if err := pool.QueryRow(ctx, "SELECT COUNT(*) FROM sessions").Scan(&sessions); err != nil || sessions != 0 {
 			t.Fatalf("inactive/deleted users' sessions remain: %d, %v", sessions, err)
+		}
+
+		isDirectoryAdmin = false
+		if _, err := syncer.Sync(ctx); err != nil {
+			t.Fatal(err)
+		}
+		if err := iam.AuthorizePrincipal(ctx, admin, logRead); !errors.Is(err, iam.ErrPermissionDenied) {
+			t.Fatalf("directory admin removal must revoke IAM access immediately: %v", err)
+		}
+		if err := iam.AuthorizePrincipal(ctx, admin, iam.TenantTargetCheck(team.PermissionCreate)); err != nil {
+			t.Fatalf("directory admin removal must preserve default team creation access: %v", err)
 		}
 	})
 

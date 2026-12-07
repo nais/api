@@ -592,18 +592,16 @@ func Update(ctx context.Context, input UpdateConfigInput) (*Config, error) {
 		return nil, err
 	}
 
-	if iam.IsEnforcing(ctx) {
-		var desired *[]*model.ResourceLabel
-		if input.Labels != nil {
-			desired = &input.Labels
-		}
-		liveReq, err := iam.UpdateResourceCheck(PermissionUpdate, input.TeamSlug, input.EnvironmentName, TargetKindConfig, input.Name, obj.GetLabels(), desired, obj.GetResourceVersion())
-		if err != nil {
-			return nil, err
-		}
-		if _, err := iam.CheckOrLegacy(ctx, liveReq, func(context.Context) error { return nil }); err != nil {
-			return nil, err
-		}
+	var desired *[]*model.ResourceLabel
+	if input.Labels != nil {
+		desired = &input.Labels
+	}
+	liveReq, err := iam.UpdateResourceCheck(PermissionUpdate, input.TeamSlug, input.EnvironmentName, TargetKindConfig, input.Name, obj.GetLabels(), desired, obj.GetResourceVersion())
+	if err != nil {
+		return nil, err
+	}
+	if _, err := iam.Check(ctx, liveReq); err != nil {
+		return nil, err
 	}
 
 	if !configIsManagedByConsole(obj) {

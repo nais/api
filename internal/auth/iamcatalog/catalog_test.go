@@ -123,6 +123,7 @@ func TestPermissionCatalogIntegrity(t *testing.T) {
 		postgres.PermissionBackupsRead,
 		postgres.PermissionBackupsCreate,
 		postgres.PermissionBackupsDelete,
+		postgres.PermissionBackupsDownload,
 	}
 	for _, perm := range sensitiveTeamOnly {
 		spec, ok := iam.LookupPermission(perm)

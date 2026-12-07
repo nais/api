@@ -23,7 +23,7 @@ Test.gql("Assessment writes reject callers without owning-team authorization", f
 	t.addHeader("x-user-email", outsider:email())
 	for _, query in ipairs({ set("assessed"), delete }) do
 		t.query(query)
-		t.check { data = Null, errors = { { locations = NotNull(), message = Contains('you need the "vulnerability:update" authorization'), path = NotNull() } } }
+		t.check { data = Null, errors = { { locations = NotNull(), message = Contains('"vulnerabilities.update" permission'), path = NotNull() } } }
 	end
 end)
 

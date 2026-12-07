@@ -10,6 +10,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/nais/api/internal/activitylog"
 	"github.com/nais/api/internal/auth/authz"
+	"github.com/nais/api/internal/auth/iam"
 	"github.com/nais/api/internal/database"
 	"github.com/nais/api/internal/graph/apierror"
 	"github.com/nais/api/internal/graph/ident"
@@ -69,7 +70,7 @@ func GetTokenByIdent(ctx context.Context, ident ident.Ident) (*ServiceAccountTok
 }
 
 func Create(ctx context.Context, input CreateServiceAccountInput) (*ServiceAccount, error) {
-	if err := authz.CanCreateServiceAccounts(ctx, input.TeamSlug); err != nil {
+	if err := iam.CheckScope(ctx, PermissionCreate, input.TeamSlug, input.Name); err != nil {
 		return nil, err
 	}
 
@@ -110,7 +111,7 @@ func Update(ctx context.Context, input UpdateServiceAccountInput) (*ServiceAccou
 		return nil, err
 	}
 
-	if err := authz.CanUpdateServiceAccounts(ctx, existingSA.TeamSlug); err != nil {
+	if err := iam.CheckScope(ctx, PermissionUpdate, existingSA.TeamSlug, existingSA.Name); err != nil {
 		return nil, err
 	}
 
@@ -164,7 +165,7 @@ func Delete(ctx context.Context, input DeleteServiceAccountInput) error {
 		return err
 	}
 
-	if err := authz.CanDeleteServiceAccounts(ctx, existingSA.TeamSlug); err != nil {
+	if err := iam.CheckScope(ctx, PermissionDelete, existingSA.TeamSlug, existingSA.Name); err != nil {
 		return err
 	}
 
@@ -189,7 +190,7 @@ func CreateToken(ctx context.Context, input CreateServiceAccountTokenInput) (*Se
 		return nil, nil, nil, err
 	}
 
-	if err := authz.CanUpdateServiceAccounts(ctx, sa.TeamSlug); err != nil {
+	if err := iam.CheckScope(ctx, PermissionTokensManage, sa.TeamSlug, sa.Name); err != nil {
 		return nil, nil, nil, err
 	}
 
@@ -252,7 +253,7 @@ func UpdateToken(ctx context.Context, input UpdateServiceAccountTokenInput) (*Se
 		return nil, nil, err
 	}
 
-	if err := authz.CanUpdateServiceAccounts(ctx, sa.TeamSlug); err != nil {
+	if err := iam.CheckScope(ctx, PermissionTokensManage, sa.TeamSlug, sa.Name); err != nil {
 		return nil, nil, err
 	}
 
@@ -314,7 +315,7 @@ func DeleteToken(ctx context.Context, input DeleteServiceAccountTokenInput) (*Se
 		return nil, err
 	}
 
-	if err := authz.CanUpdateServiceAccounts(ctx, sa.TeamSlug); err != nil {
+	if err := iam.CheckScope(ctx, PermissionTokensManage, sa.TeamSlug, sa.Name); err != nil {
 		return nil, err
 	}
 
@@ -409,19 +410,13 @@ func AssignRole(ctx context.Context, input AssignRoleToServiceAccountInput) (*Se
 		return nil, err
 	}
 
-	if err := authz.CanUpdateServiceAccounts(ctx, sa.TeamSlug); err != nil {
+	if err := iam.CheckScope(ctx, PermissionRolesManage, sa.TeamSlug, sa.Name); err != nil {
 		return nil, err
 	}
 
 	role, err := authz.GetRole(ctx, input.RoleName)
 	if err != nil {
 		return nil, err
-	}
-
-	if ok, err := authz.CanAssignRole(ctx, input.RoleName, sa.TeamSlug); err != nil {
-		return nil, err
-	} else if !ok {
-		return nil, apierror.Errorf("User does not have permission to assign the %q role.", role.Name)
 	}
 
 	if hasRole, err := authz.ServiceAccountHasRole(ctx, sa.UUID, role.Name); err != nil {
@@ -435,6 +430,12 @@ func AssignRole(ctx context.Context, input AssignRoleToServiceAccountInput) (*Se
 	}
 
 	err = database.Transaction(ctx, func(ctx context.Context) error {
+		if err := iam.LockLegacyGrantSources(ctx); err != nil {
+			return err
+		}
+		if err := iam.SetLegacyServiceAccountRole(ctx, sa.UUID, sa.TeamSlug, role.Name, true); err != nil {
+			return err
+		}
 		if err := authz.AssignRoleToServiceAccount(ctx, sa.UUID, role.Name); err != nil {
 			return err
 		}
@@ -463,19 +464,13 @@ func RevokeRole(ctx context.Context, input RevokeRoleFromServiceAccountInput) (*
 		return nil, err
 	}
 
-	if err := authz.CanUpdateServiceAccounts(ctx, sa.TeamSlug); err != nil {
+	if err := iam.CheckScope(ctx, PermissionRolesManage, sa.TeamSlug, sa.Name); err != nil {
 		return nil, err
 	}
 
 	role, err := authz.GetRole(ctx, input.RoleName)
 	if err != nil {
 		return nil, err
-	}
-
-	if ok, err := authz.CanAssignRole(ctx, input.RoleName, sa.TeamSlug); err != nil {
-		return nil, err
-	} else if !ok {
-		return nil, apierror.Errorf("User does not have permission to revoke the %q role.", role.Name)
 	}
 
 	if hasRole, err := authz.ServiceAccountHasRole(ctx, sa.UUID, role.Name); err != nil {
@@ -485,6 +480,12 @@ func RevokeRole(ctx context.Context, input RevokeRoleFromServiceAccountInput) (*
 	}
 
 	err = database.Transaction(ctx, func(ctx context.Context) error {
+		if err := iam.LockLegacyGrantSources(ctx); err != nil {
+			return err
+		}
+		if err := iam.SetLegacyServiceAccountRole(ctx, sa.UUID, sa.TeamSlug, role.Name, false); err != nil {
+			return err
+		}
 		if err := authz.RevokeRoleFromServiceAccount(ctx, sa.UUID, role.Name); err != nil {
 			return err
 		}

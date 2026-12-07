@@ -2,12 +2,18 @@ package v0s
 
 import (
 	"context"
+	"errors"
 	"strings"
 
 	"github.com/nais/api/internal/activitylog"
 	"github.com/nais/api/internal/auth/authz"
+	"github.com/nais/api/internal/auth/iam"
 	"github.com/nais/api/internal/graph/apierror"
+	"github.com/nais/api/internal/kubernetes/watcher"
 	"github.com/nais/api/internal/slug"
+	"github.com/nais/api/internal/vulnerability"
+	"github.com/nais/api/internal/workload/application"
+	"github.com/nais/api/internal/workload/job"
 	protoapi "github.com/nais/v0s/api/v0s/v1"
 )
 
@@ -22,10 +28,36 @@ func writeManager(ctx context.Context, team slug.Slug) (*Manager, error) {
 	if m == nil || m.Suppressions == nil {
 		return nil, apierror.Errorf("Assessment writes are not configured.")
 	}
-	if err := authz.CanUpdateVulnerability(ctx, team); err != nil {
-		return nil, err
-	}
 	return m, nil
+}
+
+func SuppressionAccessCheck(ctx context.Context, team slug.Slug, env, name string) (iam.CheckRequest, error) {
+	app, err := application.Get(ctx, team, env, name)
+	if err != nil && !errors.Is(err, &watcher.ErrorNotFound{}) {
+		return iam.CheckRequest{}, err
+	}
+	j, err := job.Get(ctx, team, env, name)
+	if err != nil && !errors.Is(err, &watcher.ErrorNotFound{}) {
+		return iam.CheckRequest{}, err
+	}
+	// Suppression keys do not distinguish applications from jobs.
+	switch {
+	case app != nil && j == nil:
+		return iam.ExistingResourceCheck(vulnerability.PermissionUpdate, team, env, vulnerability.TargetKindVulnerability, name, iam.LabelsMap(app.Labels), "")
+	case j != nil && app == nil:
+		return iam.ExistingResourceCheck(vulnerability.PermissionUpdate, team, env, vulnerability.TargetKindVulnerability, name, iam.LabelsMap(j.Labels), "")
+	default:
+		return iam.UnresolvedLabelsCheck(vulnerability.PermissionUpdate, team, env, vulnerability.TargetKindVulnerability, name)
+	}
+}
+
+func checkSuppressionAccess(ctx context.Context, team slug.Slug, key *protoapi.SuppressionKey) error {
+	req, err := SuppressionAccessCheck(ctx, team, key.GetEnvironment(), key.GetWorkload())
+	if err != nil {
+		return err
+	}
+	_, err = iam.Check(ctx, req)
+	return err
 }
 
 func suppressionKey(input *VulnerabilitySuppressionKeyInput) (*protoapi.SuppressionKey, error) {
@@ -60,6 +92,9 @@ func SetSuppressions(ctx context.Context, input SetVulnerabilitySuppressionsInpu
 		}
 		key, err := suppressionKey(item.Key)
 		if err != nil {
+			return nil, err
+		}
+		if err := checkSuppressionAccess(ctx, input.Team, key); err != nil {
 			return nil, err
 		}
 		var state protoapi.SuppressionState
@@ -114,9 +149,12 @@ func DeleteSuppressions(ctx context.Context, input DeleteVulnerabilitySuppressio
 		return nil, err
 	}
 	req := &protoapi.DeleteSuppressionsRequest{Team: input.Team.String()}
-	for _, input := range input.Keys {
-		key, err := suppressionKey(input)
+	for _, item := range input.Keys {
+		key, err := suppressionKey(item)
 		if err != nil {
+			return nil, err
+		}
+		if err := checkSuppressionAccess(ctx, input.Team, key); err != nil {
 			return nil, err
 		}
 		req.Keys = append(req.Keys, key)

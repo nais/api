@@ -4,7 +4,6 @@ import (
 	"context"
 	"strings"
 
-	"github.com/nais/api/internal/auth/authz"
 	"github.com/nais/api/internal/graph/gengql"
 	"github.com/nais/api/internal/graph/pagination"
 	"github.com/nais/api/internal/issue"
@@ -24,30 +23,18 @@ func (r *jobResolver) OpenSearch(ctx context.Context, obj *job.Job) (*opensearch
 }
 
 func (r *mutationResolver) CreateOpenSearch(ctx context.Context, input opensearch.CreateOpenSearchInput) (*opensearch.CreateOpenSearchPayload, error) {
-	if err := authz.CanCreateOpenSearch(ctx, input.TeamSlug); err != nil {
-		return nil, err
-	}
 	return opensearch.Create(ctx, input)
 }
 
 func (r *mutationResolver) UpdateOpenSearch(ctx context.Context, input opensearch.UpdateOpenSearchInput) (*opensearch.UpdateOpenSearchPayload, error) {
-	if err := authz.CanUpdateOpenSearch(ctx, input.TeamSlug); err != nil {
-		return nil, err
-	}
 	return opensearch.Update(ctx, input)
 }
 
 func (r *mutationResolver) DeleteOpenSearch(ctx context.Context, input opensearch.DeleteOpenSearchInput) (*opensearch.DeleteOpenSearchPayload, error) {
-	if err := authz.CanDeleteOpenSearch(ctx, input.TeamSlug); err != nil {
-		return nil, err
-	}
 	return opensearch.Delete(ctx, input)
 }
 
 func (r *mutationResolver) CreateOpenSearchCredentials(ctx context.Context, input opensearch.CreateOpenSearchCredentialsInput) (*opensearch.CreateOpenSearchCredentialsPayload, error) {
-	if err := authz.CanCreateOpenSearchCredentials(ctx, input.TeamSlug); err != nil {
-		return nil, err
-	}
 	return opensearch.CreateOpenSearchCredentials(ctx, input)
 }
 

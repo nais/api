@@ -43,13 +43,6 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	teamSlug := slug.Slug(r.PathValue("teamSlug"))
 	environmentName := r.PathValue("environment")
 
-	if !iam.IsEnforcing(ctx) {
-		if err := authz.CanApplyKubernetesResource(ctx, teamSlug); err != nil {
-			writeError(w, http.StatusForbidden, fmt.Sprintf("authorization failed: %s", err))
-			return
-		}
-	}
-
 	body, err := io.ReadAll(io.LimitReader(r.Body, maxBodySize+1))
 	if err != nil {
 		writeError(w, http.StatusBadRequest, "unable to read request body")
@@ -99,7 +92,7 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		results = append(results, result)
 	}
 
-	if iam.IsEnforcing(ctx) && deniedCount == len(req.Resources) {
+	if deniedCount == len(req.Resources) {
 		writeError(w, http.StatusForbidden, results[0].Error)
 		return
 	}
@@ -152,7 +145,7 @@ func (h *Handler) applyOne(
 		if err != nil {
 			return err
 		}
-		_, err = iam.CheckOrLegacy(ctx, checkReq, func(context.Context) error { return nil })
+		_, err = iam.Check(ctx, checkReq)
 		return err
 	}
 

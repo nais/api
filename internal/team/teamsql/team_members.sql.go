@@ -278,21 +278,26 @@ func (q *Queries) ListMembers(ctx context.Context, arg ListMembersParams) ([]*Li
 	return items, nil
 }
 
-const removeMember = `-- name: RemoveMember :exec
+const removeMember = `-- name: RemoveMember :execrows
 DELETE FROM user_roles
 WHERE
 	user_id = $1
 	AND target_team_slug = $2::slug
+	AND role_name = $3
 `
 
 type RemoveMemberParams struct {
 	UserID   uuid.UUID
 	TeamSlug slug.Slug
+	RoleName string
 }
 
-func (q *Queries) RemoveMember(ctx context.Context, arg RemoveMemberParams) error {
-	_, err := q.db.Exec(ctx, removeMember, arg.UserID, arg.TeamSlug)
-	return err
+func (q *Queries) RemoveMember(ctx context.Context, arg RemoveMemberParams) (int64, error) {
+	result, err := q.db.Exec(ctx, removeMember, arg.UserID, arg.TeamSlug, arg.RoleName)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const updateMemberRole = `-- name: UpdateMemberRole :execrows

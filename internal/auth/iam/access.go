@@ -23,12 +23,14 @@ const (
 	accessPermissionIdent accessIdent = iota
 	accessRoleIdent
 	accessGrantIdent
+	accessGrantSubjectIdent
 )
 
 func init() {
 	ident.RegisterIdentType(accessPermissionIdent, "IAP", getAccessPermission)
 	ident.RegisterIdentType(accessRoleIdent, "IAR", GetAccessRole)
 	ident.RegisterIdentType(accessGrantIdent, "IAG", GetAccessGrant)
+	ident.RegisterIdentType(accessGrantSubjectIdent, "IAS", GetAccessGrantSubject)
 }
 
 type (

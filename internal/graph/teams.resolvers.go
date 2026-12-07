@@ -6,6 +6,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/nais/api/internal/auth/authz"
+	"github.com/nais/api/internal/auth/iam"
 	"github.com/nais/api/internal/graph/apierror"
 	"github.com/nais/api/internal/graph/gengql"
 	"github.com/nais/api/internal/graph/pagination"
@@ -17,7 +18,7 @@ import (
 func (r *mutationResolver) CreateTeam(ctx context.Context, input team.CreateTeamInput) (*team.CreateTeamPayload, error) {
 	actor := authz.ActorFromContext(ctx)
 
-	if err := authz.CanCreateTeam(ctx); err != nil {
+	if err := iam.CheckScope(ctx, team.PermissionCreate, nil, input.Slug.String()); err != nil {
 		return nil, err
 	}
 
@@ -57,7 +58,7 @@ func (r *mutationResolver) CreateTeam(ctx context.Context, input team.CreateTeam
 func (r *mutationResolver) UpdateTeam(ctx context.Context, input team.UpdateTeamInput) (*team.UpdateTeamPayload, error) {
 	actor := authz.ActorFromContext(ctx)
 
-	if err := authz.CanUpdateTeamMetadata(ctx, input.Slug); err != nil {
+	if err := iam.CheckScope(ctx, team.PermissionUpdate, &input.Slug, input.Slug.String()); err != nil {
 		return nil, err
 	}
 
@@ -77,7 +78,7 @@ func (r *mutationResolver) UpdateTeam(ctx context.Context, input team.UpdateTeam
 func (r *mutationResolver) UpdateTeamEnvironment(ctx context.Context, input team.UpdateTeamEnvironmentInput) (*team.UpdateTeamEnvironmentPayload, error) {
 	actor := authz.ActorFromContext(ctx)
 
-	if err := authz.CanUpdateTeamMetadata(ctx, input.Slug); err != nil {
+	if err := iam.CheckCoordinates(ctx, team.PermissionUpdate, input.Slug, input.EnvironmentName, input.Slug.String(), nil); err != nil {
 		return nil, err
 	}
 
@@ -97,7 +98,7 @@ func (r *mutationResolver) UpdateTeamEnvironment(ctx context.Context, input team
 func (r *mutationResolver) RequestTeamDeletion(ctx context.Context, input team.RequestTeamDeletionInput) (*team.RequestTeamDeletionPayload, error) {
 	actor := authz.ActorFromContext(ctx)
 
-	if err := authz.CanDeleteTeam(ctx, input.Slug); err != nil {
+	if err := iam.CheckScope(ctx, team.PermissionDelete, &input.Slug, input.Slug.String()); err != nil {
 		return nil, err
 	}
 
@@ -127,7 +128,7 @@ func (r *mutationResolver) ConfirmTeamDeletion(ctx context.Context, input team.C
 	}
 
 	actor := authz.ActorFromContext(ctx)
-	if err := authz.CanDeleteTeam(ctx, deleteKey.TeamSlug); err != nil {
+	if err := iam.CheckScope(ctx, team.PermissionDelete, &deleteKey.TeamSlug, deleteKey.TeamSlug.String()); err != nil {
 		return nil, err
 	}
 
@@ -158,7 +159,7 @@ func (r *mutationResolver) ConfirmTeamDeletion(ctx context.Context, input team.C
 func (r *mutationResolver) AddTeamMember(ctx context.Context, input team.AddTeamMemberInput) (*team.AddTeamMemberPayload, error) {
 	actor := authz.ActorFromContext(ctx)
 
-	if err := authz.CanManageTeamMembers(ctx, input.TeamSlug); err != nil {
+	if err := iam.CheckScope(ctx, team.PermissionMembersManage, &input.TeamSlug, input.TeamSlug.String()); err != nil {
 		return nil, err
 	}
 
@@ -191,7 +192,7 @@ func (r *mutationResolver) AddTeamMember(ctx context.Context, input team.AddTeam
 func (r *mutationResolver) RemoveTeamMember(ctx context.Context, input team.RemoveTeamMemberInput) (*team.RemoveTeamMemberPayload, error) {
 	actor := authz.ActorFromContext(ctx)
 
-	if err := authz.CanManageTeamMembers(ctx, input.TeamSlug); err != nil {
+	if err := iam.CheckScope(ctx, team.PermissionMembersManage, &input.TeamSlug, input.TeamSlug.String()); err != nil {
 		return nil, err
 	}
 
@@ -221,7 +222,7 @@ func (r *mutationResolver) RemoveTeamMember(ctx context.Context, input team.Remo
 func (r *mutationResolver) SetTeamMemberRole(ctx context.Context, input team.SetTeamMemberRoleInput) (*team.SetTeamMemberRolePayload, error) {
 	actor := authz.ActorFromContext(ctx)
 
-	if err := authz.CanManageTeamMembers(ctx, input.TeamSlug); err != nil {
+	if err := iam.CheckScope(ctx, team.PermissionMembersManage, &input.TeamSlug, input.TeamSlug.String()); err != nil {
 		return nil, err
 	}
 
@@ -313,7 +314,7 @@ func (r *teamResolver) Environment(ctx context.Context, obj *team.Team, name str
 }
 
 func (r *teamResolver) DeleteKey(ctx context.Context, obj *team.Team, key string) (*team.TeamDeleteKey, error) {
-	if err := authz.CanDeleteTeam(ctx, obj.Slug); err != nil {
+	if err := iam.CheckScope(ctx, team.PermissionDelete, &obj.Slug, obj.Slug.String()); err != nil {
 		return nil, err
 	}
 

@@ -98,7 +98,6 @@ func TestVerticalSliceEndToEndRESTAndGraphQL(t *testing.T) {
 			ctx,
 			pool,
 			iam.WithClock(func() time.Time { return currentNow }),
-			iam.WithEnforcementMode(iam.ModeEnforce),
 			iam.WithTeamGroupResolver(team.ListGoogleGroupByTeamSlugs),
 		)
 		ctx = authz.ContextWithActor(ctx, actorUser, nil)
@@ -268,7 +267,7 @@ func TestVerticalSliceEndToEndRESTAndGraphQL(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	updCtx, err := iam.CheckOrLegacy(devCtx, updCheck, func(context.Context) error { return nil })
+	updCtx, err := iam.Check(devCtx, updCheck)
 	if err != nil {
 		t.Fatalf("expected GraphQL updateApplication check allowed in dev: %v", err)
 	}
@@ -283,7 +282,7 @@ func TestVerticalSliceEndToEndRESTAndGraphQL(t *testing.T) {
 
 	// Secret mutations in payments/dev must be denied for devWriter!
 	secCreateCheck, _ := iam.CreateResourceCheck(secret.PermissionCreate, payments, "dev", secret.TargetKindSecret, "s1", nil)
-	if _, err := iam.CheckOrLegacy(devCtx, secCreateCheck, func(context.Context) error { return nil }); err == nil {
+	if _, err := iam.Check(devCtx, secCreateCheck); err == nil {
 		t.Error("expected devWriter to be denied secret.PermissionCreate")
 	}
 
@@ -369,7 +368,7 @@ func TestVerticalSliceEndToEndRESTAndGraphQL(t *testing.T) {
 	}
 	expiredCtx := makeCtx(devWriterActor)
 	var authErr *iam.AuthorizationError
-	if _, err := iam.CheckOrLegacy(expiredCtx, updCheck, func(context.Context) error { return nil }); !errors.As(err, &authErr) {
+	if _, err := iam.Check(expiredCtx, updCheck); !errors.As(err, &authErr) {
 		t.Errorf("expected AuthorizationError at deadline T, got %v", err)
 	}
 	if ok, err := iam.IsDirectTeamMember(expiredCtx, devWriter, payments); err != nil || ok {

@@ -85,12 +85,12 @@ Test.gql("list reconcilers with config as non-admin", function(t)
 		errors = {
 			{
 				locations = NotNull(),
-				message = "You are authenticated, but your account is not authorized to perform this action.",
+				message = Contains('"reconcilers.read_admin" permission'),
 				path = { "reconcilers", "nodes", Ignore(), "config" },
 			},
 			{
 				locations = NotNull(),
-				message = "You are authenticated, but your account is not authorized to perform this action.",
+				message = Contains('"reconcilers.read_admin" permission'),
 				path = { "reconcilers", "nodes", Ignore(), "config" },
 			},
 		},
@@ -113,7 +113,7 @@ Test.gql("enable reconciler as non-admin", function(t)
 		errors = {
 			{
 				locations = NotNull(),
-				message = "You are authenticated, but your account is not authorized to perform this action.",
+				message = Contains('"reconcilers.manage" permission'),
 				path = { "enableReconciler" },
 			},
 		},
@@ -136,7 +136,7 @@ Test.gql("disable reconciler as non-admin", function(t)
 		errors = {
 			{
 				locations = NotNull(),
-				message = "You are authenticated, but your account is not authorized to perform this action.",
+				message = Contains('"reconcilers.manage" permission'),
 				path = { "disableReconciler" },
 			},
 		},

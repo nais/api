@@ -22,7 +22,7 @@ Test.gql("Service accounts cannot request personal maintain access", function(t)
 		data = Null,
 		errors = { {
 			locations = NotNull(),
-			message = "You are authenticated, but your account is not authorized to perform this action.",
+			message = Contains('"postgres.access.grant" permission'),
 			path = { "createPostgresAccess" },
 		} },
 	}
@@ -35,7 +35,7 @@ Test.gql("Personal maintain access requires team authorization", function(t)
 		data = Null,
 		errors = { {
 			locations = NotNull(),
-			message = Contains('you need the "postgres:access:grant" authorization.'),
+			message = Contains('"postgres.access.grant" permission'),
 			path = { "createPostgresAccess" },
 		} },
 	}

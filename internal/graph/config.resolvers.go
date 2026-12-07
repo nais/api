@@ -6,7 +6,6 @@ import (
 	"slices"
 
 	"github.com/nais/api/internal/activitylog"
-	"github.com/nais/api/internal/auth/authz"
 	"github.com/nais/api/internal/auth/iam"
 	"github.com/nais/api/internal/environmentmapper"
 	"github.com/nais/api/internal/graph/gengql"
@@ -165,9 +164,7 @@ func (r *mutationResolver) CreateConfig(ctx context.Context, input config.Create
 	if err != nil {
 		return nil, err
 	}
-	ctx, err = iam.CheckOrLegacy(ctx, req, func(ctx context.Context) error {
-		return authz.CanCreateConfigs(ctx, input.TeamSlug)
-	})
+	ctx, err = iam.Check(ctx, req)
 	if err != nil {
 		return nil, err
 	}
@@ -187,7 +184,7 @@ func (r *mutationResolver) UpdateConfig(ctx context.Context, input config.Update
 	if input.Labels != nil {
 		desiredLabels = &input.Labels
 	}
-	ctx, err := iam.CheckExistingResourceOrLegacy(
+	ctx, err := iam.CheckExistingResource(
 		ctx,
 		config.PermissionUpdate,
 		input.TeamSlug,
@@ -205,7 +202,6 @@ func (r *mutationResolver) UpdateConfig(ctx context.Context, input config.Update
 			}
 			return iam.LabelsMap(cfg.Labels), "", true, nil
 		},
-		func(ctx context.Context) error { return authz.CanUpdateConfigs(ctx, input.TeamSlug) },
 	)
 	if err != nil {
 		return nil, err
@@ -222,7 +218,7 @@ func (r *mutationResolver) UpdateConfig(ctx context.Context, input config.Update
 }
 
 func (r *mutationResolver) AddConfigValue(ctx context.Context, input config.AddConfigValueInput) (*config.AddConfigValuePayload, error) {
-	ctx, err := iam.CheckExistingResourceOrLegacy(
+	ctx, err := iam.CheckExistingResource(
 		ctx,
 		config.PermissionUpdate,
 		input.TeamSlug,
@@ -240,7 +236,6 @@ func (r *mutationResolver) AddConfigValue(ctx context.Context, input config.AddC
 			}
 			return iam.LabelsMap(cfg.Labels), "", true, nil
 		},
-		func(ctx context.Context) error { return authz.CanUpdateConfigs(ctx, input.TeamSlug) },
 	)
 	if err != nil {
 		return nil, err
@@ -257,7 +252,7 @@ func (r *mutationResolver) AddConfigValue(ctx context.Context, input config.AddC
 }
 
 func (r *mutationResolver) UpdateConfigValue(ctx context.Context, input config.UpdateConfigValueInput) (*config.UpdateConfigValuePayload, error) {
-	ctx, err := iam.CheckExistingResourceOrLegacy(
+	ctx, err := iam.CheckExistingResource(
 		ctx,
 		config.PermissionUpdate,
 		input.TeamSlug,
@@ -275,7 +270,6 @@ func (r *mutationResolver) UpdateConfigValue(ctx context.Context, input config.U
 			}
 			return iam.LabelsMap(cfg.Labels), "", true, nil
 		},
-		func(ctx context.Context) error { return authz.CanUpdateConfigs(ctx, input.TeamSlug) },
 	)
 	if err != nil {
 		return nil, err
@@ -292,7 +286,7 @@ func (r *mutationResolver) UpdateConfigValue(ctx context.Context, input config.U
 }
 
 func (r *mutationResolver) RemoveConfigValue(ctx context.Context, input config.RemoveConfigValueInput) (*config.RemoveConfigValuePayload, error) {
-	ctx, err := iam.CheckExistingResourceOrLegacy(
+	ctx, err := iam.CheckExistingResource(
 		ctx,
 		config.PermissionUpdate,
 		input.TeamSlug,
@@ -310,7 +304,6 @@ func (r *mutationResolver) RemoveConfigValue(ctx context.Context, input config.R
 			}
 			return iam.LabelsMap(cfg.Labels), "", true, nil
 		},
-		func(ctx context.Context) error { return authz.CanUpdateConfigs(ctx, input.TeamSlug) },
 	)
 	if err != nil {
 		return nil, err
@@ -327,7 +320,7 @@ func (r *mutationResolver) RemoveConfigValue(ctx context.Context, input config.R
 }
 
 func (r *mutationResolver) DeleteConfig(ctx context.Context, input config.DeleteConfigInput) (*config.DeleteConfigPayload, error) {
-	ctx, err := iam.CheckExistingResourceOrLegacy(
+	ctx, err := iam.CheckExistingResource(
 		ctx,
 		config.PermissionDelete,
 		input.TeamSlug,
@@ -345,7 +338,6 @@ func (r *mutationResolver) DeleteConfig(ctx context.Context, input config.Delete
 			}
 			return iam.LabelsMap(cfg.Labels), "", true, nil
 		},
-		func(ctx context.Context) error { return authz.CanDeleteConfigs(ctx, input.TeamSlug) },
 	)
 	if err != nil {
 		return nil, err

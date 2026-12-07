@@ -741,6 +741,22 @@ func authorizeBindingManagement(ctx context.Context, actor Principal, check bind
 	return authorizeBindingManagementWithPolicy(ctx, actor, check, nil)
 }
 
+// AuthorizeOwnerRosterChange applies the same authority as a direct Owner grant.
+func AuthorizeOwnerRosterChange(ctx context.Context, teamSlug slug.Slug, userID uuid.UUID, adding bool) error {
+	actor, err := PrincipalFromContext(ctx)
+	if err != nil {
+		return err
+	}
+	err = authorizeBindingManagement(ctx, actor, bindingManagementCheck{
+		scope: ScopeTeam, team: &teamSlug, roleID: RoleIDTeamOwner,
+		self: actor.Kind == PrincipalUser && actor.UserID == userID, issuing: adding,
+	})
+	if errors.Is(err, ErrGrantManagementDenied) {
+		return &AuthorizationError{Permission: PermissionIAMGrantAdminsManage, Cause: err}
+	}
+	return err
+}
+
 func authorizeBindingManagementWithPolicy(ctx context.Context, actor Principal, check bindingManagementCheck, policy *loadedPolicySnapshot) error {
 	permission := PermissionIAMBindingsManage
 	requiresTeamScope := slices.ContainsFunc(check.permissions, func(name string) bool {

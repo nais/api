@@ -6,7 +6,6 @@ import (
 	"slices"
 
 	"github.com/nais/api/internal/activitylog"
-	"github.com/nais/api/internal/auth/authz"
 	"github.com/nais/api/internal/auth/iam"
 	"github.com/nais/api/internal/environmentmapper"
 	"github.com/nais/api/internal/graph/gengql"
@@ -44,9 +43,7 @@ func (r *mutationResolver) CreateSecret(ctx context.Context, input secret.Create
 	if err != nil {
 		return nil, err
 	}
-	ctx, err = iam.CheckOrLegacy(ctx, req, func(ctx context.Context) error {
-		return authz.CanCreateSecrets(ctx, input.Team)
-	})
+	ctx, err = iam.Check(ctx, req)
 	if err != nil {
 		return nil, err
 	}
@@ -62,12 +59,6 @@ func (r *mutationResolver) CreateSecret(ctx context.Context, input secret.Create
 }
 
 func (r *mutationResolver) UpdateSecret(ctx context.Context, input secret.UpdateSecretInput) (*secret.UpdateSecretPayload, error) {
-	if !iam.IsEnforcing(ctx) {
-		if err := authz.CanUpdateSecrets(ctx, input.TeamSlug); err != nil {
-			return nil, err
-		}
-	}
-
 	s, err := secret.UpdateLabels(ctx, input.TeamSlug, input.EnvironmentName, input.Name, input.Labels)
 	if err != nil {
 		return nil, err
@@ -79,12 +70,6 @@ func (r *mutationResolver) UpdateSecret(ctx context.Context, input secret.Update
 }
 
 func (r *mutationResolver) AddSecretValue(ctx context.Context, input secret.AddSecretValueInput) (*secret.AddSecretValuePayload, error) {
-	if !iam.IsEnforcing(ctx) {
-		if err := authz.CanUpdateSecrets(ctx, input.Team); err != nil {
-			return nil, err
-		}
-	}
-
 	s, err := secret.AddSecretValue(ctx, input.Team, input.Environment, input.Name, input.Value)
 	if err != nil {
 		return nil, err
@@ -96,12 +81,6 @@ func (r *mutationResolver) AddSecretValue(ctx context.Context, input secret.AddS
 }
 
 func (r *mutationResolver) UpdateSecretValue(ctx context.Context, input secret.UpdateSecretValueInput) (*secret.UpdateSecretValuePayload, error) {
-	if !iam.IsEnforcing(ctx) {
-		if err := authz.CanUpdateSecrets(ctx, input.Team); err != nil {
-			return nil, err
-		}
-	}
-
 	s, err := secret.UpdateSecretValue(ctx, input.Team, input.Environment, input.Name, input.Value)
 	if err != nil {
 		return nil, err
@@ -113,12 +92,6 @@ func (r *mutationResolver) UpdateSecretValue(ctx context.Context, input secret.U
 }
 
 func (r *mutationResolver) RemoveSecretValue(ctx context.Context, input secret.RemoveSecretValueInput) (*secret.RemoveSecretValuePayload, error) {
-	if !iam.IsEnforcing(ctx) {
-		if err := authz.CanUpdateSecrets(ctx, input.Team); err != nil {
-			return nil, err
-		}
-	}
-
 	s, err := secret.RemoveSecretValue(ctx, input.Team, input.Environment, input.SecretName, input.ValueName)
 	if err != nil {
 		return nil, err
@@ -130,12 +103,6 @@ func (r *mutationResolver) RemoveSecretValue(ctx context.Context, input secret.R
 }
 
 func (r *mutationResolver) DeleteSecret(ctx context.Context, input secret.DeleteSecretInput) (*secret.DeleteSecretPayload, error) {
-	if !iam.IsEnforcing(ctx) {
-		if err := authz.CanDeleteSecrets(ctx, input.Team); err != nil {
-			return nil, err
-		}
-	}
-
 	if err := secret.Delete(ctx, input.Team, input.Environment, input.Name); err != nil {
 		return nil, err
 	}

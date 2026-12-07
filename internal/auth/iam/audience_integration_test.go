@@ -151,7 +151,7 @@ func TestRosterGrantMigrationPreservesExistingSecretAccess(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer db.Close()
-	if err := goose.DownToContext(ctx, db, "migrations", 87); err != nil {
+	if err := goose.DownToContext(ctx, db, "migrations", 89); err != nil {
 		t.Fatal(err)
 	}
 	payments := slug.Slug("payments")

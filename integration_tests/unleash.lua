@@ -463,7 +463,7 @@ Test.gql("Attempt to delete unleash instance as non-member", function(t)
 		errors = {
 			{
 				locations = NotNull(),
-				message = Contains("You are authenticated"),
+				message = Contains('"unleash.delete" permission'),
 				path = {
 					"deleteUnleashInstance",
 				},

@@ -11,6 +11,8 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/nais/api/internal/auth/iam"
+	"github.com/nais/api/internal/database"
 	"github.com/nais/api/internal/user"
 	"github.com/nais/api/internal/usersync/usersyncsql"
 	"github.com/sirupsen/logrus"
@@ -174,6 +176,10 @@ func (s *Usersynchronizer) Sync(ctx context.Context) (result SyncResult, err err
 			s.log.WithError(err).Errorf("rollback transaction")
 		}
 	}()
+	ctx = iam.NewContext(database.ContextWithTransaction(ctx, tx), s.pool)
+	if err := iam.LockLegacyGrantSources(ctx); err != nil {
+		return result, fmt.Errorf("lock legacy grant sources: %w", err)
+	}
 	querier := s.querier.WithTx(tx)
 
 	users, err := getUsers(ctx, querier)
@@ -234,6 +240,9 @@ func (s *Usersynchronizer) Sync(ctx context.Context) (result SyncResult, err err
 
 	if err := assignAdmins(ctx, querier, s.service.Members, s.adminGroupPrefix, s.tenantDomain, googleUserMap, s.log); err != nil {
 		return result, err
+	}
+	if _, _, err := iam.ReconcileLegacyDirectoryAdmins(ctx); err != nil {
+		return result, fmt.Errorf("synchronize IAM administrator grants: %w", err)
 	}
 
 	if err := tx.Commit(ctx); err != nil {
@@ -409,7 +418,7 @@ func AssignDefaultPermissionsToUser(ctx context.Context, querier usersyncsql.Que
 			return err
 		}
 	}
-	return nil
+	return iam.EnsureDefaultUserGrant(ctx, userID)
 }
 
 // deleteUnknownUsers deletes API users absent from the complete source snapshots.

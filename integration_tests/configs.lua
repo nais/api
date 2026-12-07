@@ -27,7 +27,7 @@ Test.gql("Create config for team that does not exist", function(t)
 		errors = {
 			{
 				locations = NotNull(),
-				message = Contains("You are authenticated"),
+				message = Contains('"configs.create" permission'),
 				path = {
 					"createConfig",
 				},
@@ -482,7 +482,7 @@ Test.gql("Create config as non-team member", function(t)
 		errors = {
 			{
 				locations = NotNull(),
-				message = Contains("You are authenticated"),
+				message = Contains('"configs.create" permission'),
 				path = {
 					"createConfig",
 				},
@@ -517,7 +517,7 @@ Test.gql("Update config as non-team member", function(t)
 		errors = {
 			{
 				locations = NotNull(),
-				message = Contains("You are authenticated"),
+				message = Contains('"configs.update" permission'),
 				path = {
 					"updateConfigValue",
 				},
@@ -546,7 +546,7 @@ Test.gql("Delete config as non-team member", function(t)
 		errors = {
 			{
 				locations = NotNull(),
-				message = Contains("You are authenticated"),
+				message = Contains('"configs.delete" permission'),
 				path = {
 					"deleteConfig",
 				},
