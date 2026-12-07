@@ -2,6 +2,7 @@ package watcher
 
 import (
 	"context"
+	"fmt"
 	"slices"
 	"strings"
 
@@ -304,6 +305,14 @@ func (w *Watcher[T]) GetByCluster(cluster string, filter ...Filter) []*Environme
 }
 
 func (w *Watcher[T]) GetByNamespace(namespace string, filter ...Filter) []*EnvironmentWrapper[T] {
+	return w.getByNamespace(namespace, nil, filter...)
+}
+
+func (w *Watcher[T]) GetByNamespaceWithFields(namespace string, fields ...[]string) []*EnvironmentWrapper[T] {
+	return w.getByNamespace(namespace, fields)
+}
+
+func (w *Watcher[T]) getByNamespace(namespace string, fields [][]string, filter ...Filter) []*EnvironmentWrapper[T] {
 	opts := &filterOptions{
 		labels: labels.Everything(),
 	}
@@ -326,6 +335,14 @@ func (w *Watcher[T]) GetByNamespace(namespace string, filter ...Filter) []*Envir
 
 		for _, obj := range objs {
 			uo := obj.(*unstructured.Unstructured)
+			if len(fields) > 0 {
+				projected, err := projectFields(uo, fields)
+				if err != nil {
+					w.log.WithError(err).WithField("name", uo.GetName()).Error("projecting object fields")
+					continue
+				}
+				uo = projected
+			}
 			if o, ok := wat.convert(uo); ok {
 				if opts.withoutDeleted && uo.GetDeletionTimestamp() != nil {
 					continue
@@ -343,6 +360,25 @@ func (w *Watcher[T]) GetByNamespace(namespace string, filter ...Filter) []*Envir
 	})
 
 	return ret
+}
+
+func projectFields(obj *unstructured.Unstructured, fields [][]string) (*unstructured.Unstructured, error) {
+	projected := &unstructured.Unstructured{Object: map[string]any{}}
+	projected.SetName(obj.GetName())
+	projected.SetNamespace(obj.GetNamespace())
+	for _, field := range fields {
+		value, found, err := unstructured.NestedFieldNoCopy(obj.Object, field...)
+		if err != nil {
+			return nil, fmt.Errorf("read %s: %w", strings.Join(field, "."), err)
+		}
+		if !found {
+			continue
+		}
+		if err := unstructured.SetNestedField(projected.Object, value, field...); err != nil {
+			return nil, fmt.Errorf("copy %s: %w", strings.Join(field, "."), err)
+		}
+	}
+	return projected, nil
 }
 
 // Delete will delete the resource using an imperonated client.

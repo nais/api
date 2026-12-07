@@ -71,6 +71,10 @@ func selectTeamWorkloads(ctx context.Context, team slug.Slug, filter *workload.T
 }
 
 func selectVulnerabilityWorkloads(ctx context.Context, filter *v0s.VulnerabilityWorkloadFilter) ([]workload.Workload, error) {
+	return selectVulnerabilityWorkloadSelection(ctx, filter, false)
+}
+
+func selectVulnerabilityWorkloadSelection(ctx context.Context, filter *v0s.VulnerabilityWorkloadFilter, summaryOnly bool) ([]workload.Workload, error) {
 	var slugs []slug.Slug
 	metadata := &workload.TeamWorkloadsFilter{}
 	if filter != nil {
@@ -86,7 +90,19 @@ func selectVulnerabilityWorkloads(ctx context.Context, filter *v0s.Vulnerability
 	}
 	selected := make([]workload.Workload, 0)
 	for _, team := range slugs {
-		selected = append(selected, selectTeamWorkloads(ctx, team, metadata)...)
+		if !summaryOnly {
+			selected = append(selected, selectTeamWorkloads(ctx, team, metadata)...)
+			continue
+		}
+		for _, app := range application.ListForVulnerabilitySummary(ctx, team) {
+			selected = append(selected, app)
+		}
+		for _, j := range job.ListForVulnerabilitySummary(ctx, team) {
+			selected = append(selected, j)
+		}
+	}
+	if summaryOnly {
+		selected = workload.SortFilter.Filter(ctx, selected, metadata)
 	}
 	return selected, nil
 }

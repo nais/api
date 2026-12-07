@@ -24,6 +24,7 @@ import (
 	"github.com/nais/api/internal/kubernetes/watcher"
 	"github.com/nais/api/internal/slug"
 	"github.com/nais/api/internal/team"
+	"github.com/nais/api/internal/team/teamscope"
 	"github.com/nais/api/internal/v0s"
 	"github.com/nais/api/internal/workload"
 	"github.com/nais/api/internal/workload/application"
@@ -44,7 +45,8 @@ type findingSelectionActor struct{ authz.AuthenticatedUser }
 
 type findingSelectionClient struct {
 	protoapi.VulnerabilityServiceClient
-	t                    *testing.T
+	t                    testing.TB
+	workloadContext      context.Context
 	manager              *v0s.Manager
 	findings, groups     atomic.Int32
 	summaries, workloads atomic.Int32
@@ -52,6 +54,8 @@ type findingSelectionClient struct {
 	overviews, counts    atomic.Int32
 	facetCount           func(*protoapi.Workload, *protoapi.FindingFilter) int64
 	summaryError         error
+	summaryCheck         func(*protoapi.GetSummaryRequest)
+	additionalSelection  []*protoapi.WorkloadRef
 }
 
 func (c *findingSelectionClient) checkSelector(selector *protoapi.WorkloadSelector) {
@@ -61,6 +65,9 @@ func (c *findingSelectionClient) checkSelector(selector *protoapi.WorkloadSelect
 	}
 	for _, ref := range selector.GetWorkloads() {
 		allowed := false
+		for _, selected := range c.additionalSelection {
+			allowed = allowed || proto.Equal(ref, selected)
+		}
 		for _, row := range c.extraWorkloads {
 			allowed = allowed || row.Environment == ref.Environment && row.Team == ref.Team && row.Name == ref.Name
 		}
@@ -176,6 +183,9 @@ func (c *findingSelectionClient) CountFindings(_ context.Context, req *protoapi.
 func (c *findingSelectionClient) GetSummary(_ context.Context, req *protoapi.GetSummaryRequest, _ ...grpc.CallOption) (*protoapi.GetSummaryResponse, error) {
 	c.summaries.Add(1)
 	c.checkSelector(req.WorkloadSelector)
+	if c.summaryCheck != nil {
+		c.summaryCheck(req)
+	}
 	if c.summaryError != nil {
 		return nil, c.summaryError
 	}
@@ -279,12 +289,12 @@ func (findingSelectionTeamResolver) Environment(_ context.Context, obj *team.Tea
 	return &team.TeamEnvironment{TeamSlug: obj.Slug, EnvironmentName: name}, nil
 }
 
-func newFindingSelectionQueryWithFixtures(t *testing.T, extraFixtures fstest.MapFS) (*findingSelectionClient, func(string, map[string]any) findingSelectionResponse) {
+func newFindingSelectionQueryWithFixtures(t testing.TB, extraFixtures fstest.MapFS) (*findingSelectionClient, func(string, map[string]any) findingSelectionResponse) {
 	t.Helper()
 	return newFindingSelectionQueryWithActor(t, extraFixtures, findingSelectionActor{})
 }
 
-func newFindingSelectionQueryWithActor(t *testing.T, extraFixtures fstest.MapFS, actor authz.AuthenticatedUser, metrics ...*Metrics) (*findingSelectionClient, func(string, map[string]any) findingSelectionResponse) {
+func newFindingSelectionQueryWithActor(t testing.TB, extraFixtures fstest.MapFS, actor authz.AuthenticatedUser, metrics ...*Metrics) (*findingSelectionClient, func(string, map[string]any) findingSelectionResponse) {
 	t.Helper()
 	log, _ := logrustest.NewNullLogger()
 	scheme, err := kubernetes.NewScheme()
@@ -321,7 +331,7 @@ spec:
 	ctx = application.NewLoaderContext(ctx, apps, nil, nil, log)
 	ctx = job.NewLoaderContext(ctx, jobs, nil)
 	ctx = authz.ContextWithActor(ctx, actor, nil)
-	c := &findingSelectionClient{t: t}
+	c := &findingSelectionClient{t: t, workloadContext: ctx}
 	c.manager = &v0s.Manager{Vulnerabilities: c, LiveSelectionEnabled: true}
 	ctx = v0s.WithManager(ctx, c.manager)
 	server := handler.New(gengql.NewExecutableSchema(gengql.Config{Resolvers: findingSelectionResolvers{NewResolver("test", nil)}}))
@@ -565,6 +575,256 @@ spec:
 				})
 			}
 		}
+	}
+}
+
+func summarySelectionFixtures(perKind int) fstest.MapFS {
+	fixtures := make(fstest.MapFS)
+	var env strings.Builder
+	for i := range 50 {
+		fmt.Fprintf(&env, "    - name: CONFIG_%d\n      value: example-configuration-value-%d\n", i, i)
+	}
+	for _, environment := range []string{"dev", "prod"} {
+		for _, team := range []string{"team", "other"} {
+			for _, kind := range []struct{ apiVersion, kind string }{
+				{"nais.io/v1alpha1", "Application"}, {"nais.io/v1", "Naisjob"},
+			} {
+				for i := range perKind {
+					name := fmt.Sprintf("%s-%d", strings.ToLower(kind.kind), i)
+					image, effectiveImage := "repo/app:spec", ""
+					if i%2 == 0 {
+						effectiveImage = "repo/app:effective"
+					}
+					if i == 2 {
+						image, effectiveImage = "", ""
+					}
+					deletion := ""
+					if i == 3 {
+						deletion = "  deletionTimestamp: \"2026-01-01T00:00:00Z\"\n  finalizers: [example.com/cleanup]\n"
+					}
+					fixtures[fmt.Sprintf("%s/%s/%s.yaml", environment, team, name)] = &fstest.MapFile{Data: fmt.Appendf(nil, `apiVersion: %s
+kind: %s
+metadata:
+  name: %s
+  namespace: %s
+%s  labels:
+    component: backend
+    version: "%d"
+    team: hidden-team
+    app.kubernetes.io/managed-by: console
+spec:
+  image: "%s"
+  env:
+%sstatus:
+  effectiveImage: "%s"
+`, kind.apiVersion, kind.kind, name, team, deletion, i%2, image, env.String(), effectiveImage)}
+				}
+			}
+		}
+	}
+	return fixtures
+}
+
+func TestSummaryWorkloadSelectionMatchesFullSelection(t *testing.T) {
+	c, _ := newFindingSelectionQueryWithFixtures(t, summarySelectionFixtures(4))
+	type selectedWorkload struct {
+		Image  string
+		Labels []*model.ResourceLabel
+	}
+	view := func(items []workload.Workload) map[string]selectedWorkload {
+		ret := make(map[string]selectedWorkload, len(items))
+		for _, item := range items {
+			key := fmt.Sprintf("%s/%s/%s/%s", item.GetEnvironmentName(), item.GetTeamSlug(), item.GetType(), item.GetName())
+			ret[key] = selectedWorkload{Image: item.GetImageString(), Labels: item.GetLabels()}
+		}
+		if len(ret) != len(items) {
+			t.Fatal("duplicate workload identity")
+		}
+		return ret
+	}
+	for _, tt := range []struct {
+		name         string
+		teams        []slug.Slug
+		environments []string
+		labels       []*model.LabelFilter
+		wantCount    int
+	}{
+		{name: "both teams and kinds", teams: []slug.Slug{"team", "other"}, wantCount: 33},
+		{name: "team and environment", teams: []slug.Slug{"team"}, environments: []string{"prod"}, wantCount: 8},
+		{name: "label equality", teams: []slug.Slug{"team"}, labels: []*model.LabelFilter{{Key: "version", Value: new("0")}}, wantCount: 8},
+		{name: "label existence", teams: []slug.Slug{"other"}, labels: []*model.LabelFilter{{Key: "component"}}, wantCount: 16},
+		{name: "hidden label", teams: []slug.Slug{"team"}, labels: []*model.LabelFilter{{Key: "team"}}, wantCount: 0},
+		{name: "empty teams", teams: []slug.Slug{}, wantCount: 0},
+		{name: "missing environment", teams: []slug.Slug{"team"}, environments: []string{"missing"}, wantCount: 0},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			filter := &v0s.VulnerabilityWorkloadFilter{
+				TeamScope:    &teamscope.TeamScopeInput{TeamSlugs: tt.teams},
+				Environments: tt.environments, Labels: tt.labels,
+			}
+			full, err := selectVulnerabilityWorkloads(c.workloadContext, filter)
+			if err != nil {
+				t.Fatal(err)
+			}
+			projected, err := selectVulnerabilityWorkloadSelection(c.workloadContext, filter, true)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(projected) != tt.wantCount {
+				t.Errorf("selected %d workloads, want %d", len(projected), tt.wantCount)
+			}
+			if diff := cmp.Diff(view(full), view(projected)); diff != "" {
+				t.Errorf("summary workload selection (-full +projected):\n%s", diff)
+			}
+			for _, item := range projected {
+				switch w := item.(type) {
+				case *application.Application:
+					if len(w.Spec.Env) != 0 {
+						t.Error("summary selection retained application environment configuration")
+					}
+				case *job.Job:
+					if len(w.Spec.Env) != 0 {
+						t.Error("summary selection retained job environment configuration")
+					}
+				}
+			}
+		})
+	}
+}
+
+func TestSummaryOnlySelectionPreservesCoverageFiltersAndCursors(t *testing.T) {
+	fixtures := make(fstest.MapFS)
+	for _, w := range []struct {
+		environment, team, name, image, effectiveImage string
+		job                                            bool
+	}{
+		{"dev", "team", "app", "repo/app:old", "repo/app:2", false},
+		{"dev", "team", "worker", "repo/job:old", "repo/job:new", true},
+		{"dev", "team", "no-image", "", "", false},
+		{"dev", "team", "absent", "repo/absent:1", "", true},
+		{"dev", "team", "stale", "repo/stale:new", "", false},
+		{"dev", "team", "unresolved", "repo/unresolved:1", "", false},
+		{"prod", "team", "excluded", "repo/excluded:1", "", false},
+		{"dev", "other", "outsider", "repo/outsider:1", "", false},
+	} {
+		apiVersion, kind := "nais.io/v1alpha1", "Application"
+		if w.job {
+			apiVersion, kind = "nais.io/v1", "Naisjob"
+		}
+		fixtures[fmt.Sprintf("%s/%s/%s.yaml", w.environment, w.team, w.name)] = &fstest.MapFile{Data: fmt.Appendf(nil, `apiVersion: %s
+kind: %s
+metadata:
+  name: %s
+  namespace: %s
+  labels:
+    component: backend
+spec:
+  image: "%s"
+status:
+  effectiveImage: "%s"
+`, apiVersion, kind, w.name, w.team, w.image, w.effectiveImage)}
+	}
+	for _, live := range []bool{false, true} {
+		t.Run(fmt.Sprintf("live=%t", live), func(t *testing.T) {
+			c, query := newFindingSelectionQueryWithFixtures(t, fixtures)
+			c.manager.LiveSelectionEnabled = live
+			c.extraWorkloads = []*protoapi.Workload{
+				{Environment: "dev", Team: "team", Name: "worker", ImageReference: "repo/job:new", Image: selectionImage()},
+				{Environment: "dev", Team: "team", Name: "stale", ImageReference: "repo/stale:old", Image: selectionImage()},
+				{Environment: "dev", Team: "team", Name: "unresolved", ImageReference: "repo/unresolved:1", ResolveError: "unresolved image"},
+			}
+			c.additionalSelection = []*protoapi.WorkloadRef{
+				{Environment: "dev", Team: "team", Name: "absent"},
+				{Environment: "dev", Team: "team", Name: "no-image"},
+			}
+			c.summaryCheck = func(req *protoapi.GetSummaryRequest) {
+				t.Helper()
+				wantFilter := &protoapi.FindingFilter{
+					VulnerabilityIds: []string{"CVE-A"}, Package: "pkg:npm/example@1", PackageType: "npm",
+					HasFix: true, OnlyKnownExploited: true,
+					Severities: []protoapi.Severity{protoapi.Severity_SEVERITY_HIGH},
+					Suppressed: protoapi.SuppressedFilter_SUPPRESSED_FILTER_ONLY,
+				}
+				if !proto.Equal(wantFilter, req.FindingFilter) {
+					t.Errorf("summary filter changed: want %v, got %v", wantFilter, req.FindingFilter)
+				}
+				var names []string
+				for _, ref := range req.GetWorkloadSelector().GetWorkloads() {
+					names = append(names, ref.Name)
+					if ref.Team != "team" || ref.Environment != "dev" {
+						t.Errorf("summary escaped workload selection: %v", ref)
+					}
+				}
+				if diff := cmp.Diff([]string{"app", "unresolved", "worker"}, names); diff != "" {
+					t.Errorf("summary selector (-want +got):\n%s", diff)
+				}
+			}
+			text := `query($after: Cursor, $rows: Boolean!) {
+				selection: vulnerabilityFindings(first: 1, after: $after, filter: {
+					teamScope: {teamSlugs: ["team"]}, environments: ["dev"],
+					labels: [{key: "component", value: "backend"}],
+					vulnerabilityIdentifiers: ["CVE-A"], package: "pkg:npm/example@1",
+					packageType: "npm", onlyWithFix: true, onlyKnownExploited: true,
+					severities: [HIGH], suppressed: ONLY
+				}) {
+					...Summary
+					nodes @include(if: $rows) { vulnerabilityIdentifier }
+					pageInfo @include(if: $rows) { endCursor }
+				}
+			}
+			fragment Summary on VulnerabilityFindingConnection {
+				summary {
+					findingCount
+					countsBySeverity { critical high medium low unknown }
+					knownExploitedVulnerabilityCount knownExploitedWorkloadCount
+					coverage { totalWorkloads scanned noSbom pending failed unresolvedImage }
+				}
+			}`
+			mixed := query(text, map[string]any{"rows": true})
+			if len(mixed.Errors) != 0 || mixed.Data.Selection.PageInfo.EndCursor == "" {
+				t.Fatalf("mixed query failed: %+v", mixed)
+			}
+			for _, after := range []any{nil, mixed.Data.Selection.PageInfo.EndCursor} {
+				aggregate := query(text, map[string]any{"rows": false, "after": after})
+				if len(aggregate.Errors) != 0 {
+					t.Fatalf("summary-only query failed: %s", aggregate.Errors)
+				}
+				if diff := cmp.Diff(mixed.Data.Selection.Summary, aggregate.Data.Selection.Summary); diff != "" {
+					t.Errorf("summary changed (-mixed +summary-only):\n%s", diff)
+				}
+				want := workload.VulnerabilityCoverageCounts{TotalWorkloads: 6, Scanned: 2, Pending: 3, UnresolvedImage: 1}
+				if diff := cmp.Diff(want, aggregate.Data.Selection.Summary.Coverage); diff != "" {
+					t.Errorf("coverage (-want +got):\n%s", diff)
+				}
+			}
+			if c.findings.Load() != 1 || c.summaries.Load() != 3 || c.workloads.Load() != 3 ||
+				c.groups.Load() != 0 || c.counts.Load() != 0 || c.overviews.Load() != 0 {
+				t.Fatalf("unexpected RPCs: findings=%d summaries=%d workloads=%d groups=%d counts=%d overviews=%d",
+					c.findings.Load(), c.summaries.Load(), c.workloads.Load(), c.groups.Load(), c.counts.Load(), c.overviews.Load())
+			}
+		})
+	}
+}
+
+func BenchmarkVulnerabilityWorkloadSelection(b *testing.B) {
+	c, _ := newFindingSelectionQueryWithFixtures(b, summarySelectionFixtures(20))
+	filter := &v0s.VulnerabilityWorkloadFilter{TeamScope: &teamscope.TeamScopeInput{TeamSlugs: []slug.Slug{"team", "other"}}}
+	for _, tt := range []struct {
+		name        string
+		summaryOnly bool
+	}{{"full", false}, {"summary_only", true}} {
+		b.Run(tt.name, func(b *testing.B) {
+			b.ReportAllocs()
+			for b.Loop() {
+				selected, err := selectVulnerabilityWorkloadSelection(c.workloadContext, filter, tt.summaryOnly)
+				if err != nil {
+					b.Fatal(err)
+				}
+				if len(selected) != 161 {
+					b.Fatalf("selected %d workloads, want 161", len(selected))
+				}
+			}
+		})
 	}
 }
 

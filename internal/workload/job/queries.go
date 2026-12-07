@@ -51,6 +51,17 @@ func ListAllForTeam(ctx context.Context, teamSlug slug.Slug, orderBy *JobOrder, 
 	return ret
 }
 
+func ListForVulnerabilitySummary(ctx context.Context, teamSlug slug.Slug) []*Job {
+	objects := fromContext(ctx).jobWatcher.GetByNamespaceWithFields(teamSlug.String(),
+		[]string{"metadata", "labels"}, []string{"spec", "image"}, []string{"status", "effectiveImage"},
+	)
+	ret := make([]*Job, len(objects))
+	for i, obj := range objects {
+		ret[i] = toGraphJob(obj.Obj, obj.Cluster)
+	}
+	return ret
+}
+
 func ListAllInEnvironment(ctx context.Context, environment string) []*Job {
 	jobs := fromContext(ctx).jobWatcher.GetByCluster(environment)
 	ret := make([]*Job, len(jobs))

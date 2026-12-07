@@ -52,7 +52,7 @@ func (r *queryResolver) VulnerabilityFindings(ctx context.Context, filter *v0s.V
 		findings = &filter.VulnerabilityFindingFilter
 	}
 	endSelection := v0s.StartQueryPhase(ctx, "workload_selection")
-	selected, err := selectVulnerabilityWorkloads(ctx, metadata)
+	selected, err := selectVulnerabilityWorkloadSelection(ctx, metadata, vulnerabilitySummaryOnly(ctx))
 	endSelection()
 	if err != nil {
 		return nil, err

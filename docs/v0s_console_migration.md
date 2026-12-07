@@ -450,6 +450,22 @@ TeamEnvironment, Application and Job. Selecting only `summary`, `vulnerabilities
 Parent pagination arguments are optional: `first: 1` is not necessary for
 aggregate-only queries, and omitting it does not fetch a default findings page.
 
+Global queries selecting only `summary` (and optionally `__typename`) project
+workload name, namespace, labels, `spec.image` and `status.effectiveImage` from
+the watcher cache before converting applications and jobs. They do not decode
+the rest of each workload's specification. Effective images still take
+precedence over spec images, user-label/environment/team filters are unchanged,
+and terminating workloads remain included. The projection is request-local and
+does not mutate or replace cached Kubernetes objects. Queries selecting other
+connection fields retain full workload conversion.
+
+This removes unnecessary object decoding, not the current-image reconciliation:
+the selected workloads still go through `ListWorkloads` before `GetSummary`.
+Missing or stale backend images still contribute PENDING coverage, unresolved
+images remain in the summary selector, and parent cursor validation still runs.
+Local selection benchmarks are not an end-to-end latency guarantee; compare the
+existing phase histograms and client TTFB before and after deployment.
+
 Selecting parent `nodes`, `edges`, `pageInfo` or `facets` retains findings-page
 loading. In particular, package-type facets need `PackageTypeCounts` from
 `ListFindings`; they are not replaced with empty facets. CLI team summaries

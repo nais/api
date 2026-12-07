@@ -77,16 +77,7 @@ func (a *Metrics) InterceptField(ctx context.Context, next graphql.Resolver) (an
 		return next(ctx)
 	}
 	if fc.Field.ObjectDefinition.Name == "Query" && fc.Field.Name == "vulnerabilityFindings" {
-		summaryOnly := false
-		for _, field := range graphql.CollectFieldsCtx(ctx, nil) {
-			if field.Name == "summary" {
-				summaryOnly = true
-			} else if field.Name != "__typename" {
-				summaryOnly = false
-				break
-			}
-		}
-		ctx = v0s.WithQueryPhaseMetrics(ctx, a.vulnerabilityPhaseDuration, summaryOnly)
+		ctx = v0s.WithQueryPhaseMetrics(ctx, a.vulnerabilityPhaseDuration, vulnerabilitySummaryOnly(ctx))
 	}
 
 	start := time.Now()
