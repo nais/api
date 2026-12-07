@@ -482,6 +482,35 @@ Fewer RPCs alone do not prove lower end-to-end latency. Do not promise a fixed
 reduction or treat this as an optimization of `ListVulnerabilities` or inventory
 lookups.
 
+Global `Query.vulnerabilityFindings` also records
+`gql_v0s_phase_duration_seconds` histograms on the API's `/metrics` endpoint.
+The labels are `phase` and `summary_only`; no workload identities or filters
+are recorded. `summary_only="true"` means that the effective selection contains
+`summary` and no other connection fields except `__typename`. Aliases, fragments
+and directives are respected.
+
+The phases are `workload_selection` (team lookup and watcher-backed workload
+selection), `connection_setup` (the finding connection's full setup),
+`reconciliation` (the workload/image reconciliation inside that setup), and
+`summary` (the full summary load, including the gRPC call, validation and local
+coverage conversion). `reconciliation` is included in `connection_setup`, so do
+not add those durations together. For summary-only queries, the difference
+between them measures the rest of connection setup, including selection/cursor
+preparation. Failed phases are recorded too; a setup failure may mean that later
+phases do not run. Mixed queries use `summary_only="false"` and may also record
+phases from nested finding connections.
+
+To isolate a query without tracing, scrape the same API pod before and after a
+GraphiQL request through the normal proxy. Inspect
+`gql_v0s_phase_duration_seconds_sum` and
+`gql_v0s_phase_duration_seconds_count`, filtering on `summary_only="true"`.
+For a successful isolated request each phase count should increase by one, and
+the corresponding sum delta is its duration in seconds. If counters do not
+increase, the request may have reached another replica. Background requests can
+also contribute, and counter resets invalidate simple subtraction. These phases
+do not include authentication before the resolver, proxy/ingress time, or the
+entire HTTP response; they are not a replacement for end-to-end timing.
+
 Console can use `endCursor` for Next and `startCursor` for Previous with the same
 filter and order:
 

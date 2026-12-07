@@ -30,7 +30,10 @@ import (
 	"github.com/nais/api/internal/workload/job"
 	inventoryapi "github.com/nais/api/pkg/apiclient/protoapi"
 	protoapi "github.com/nais/v0s/api/v0s/v1"
+	"github.com/prometheus/client_golang/prometheus"
 	logrustest "github.com/sirupsen/logrus/hooks/test"
+	otelprom "go.opentelemetry.io/otel/exporters/prometheus"
+	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
@@ -48,6 +51,7 @@ type findingSelectionClient struct {
 	extraWorkloads       []*protoapi.Workload
 	overviews, counts    atomic.Int32
 	facetCount           func(*protoapi.Workload, *protoapi.FindingFilter) int64
+	summaryError         error
 }
 
 func (c *findingSelectionClient) checkSelector(selector *protoapi.WorkloadSelector) {
@@ -172,6 +176,9 @@ func (c *findingSelectionClient) CountFindings(_ context.Context, req *protoapi.
 func (c *findingSelectionClient) GetSummary(_ context.Context, req *protoapi.GetSummaryRequest, _ ...grpc.CallOption) (*protoapi.GetSummaryResponse, error) {
 	c.summaries.Add(1)
 	c.checkSelector(req.WorkloadSelector)
+	if c.summaryError != nil {
+		return nil, c.summaryError
+	}
 	count := int64(len(req.WorkloadSelector.Workloads))
 	return &protoapi.GetSummaryResponse{
 		FindingCount: count, UniqueVulnerabilityCount: count,
@@ -195,8 +202,11 @@ type findingSelectionFields struct {
 		AssessmentStatus             v0s.VulnerabilityAssessmentCounts
 	}
 	Summary struct {
-		FindingCount int64
-		Coverage     struct{ TotalWorkloads, Scanned, Pending int }
+		FindingCount                     int64
+		CountsBySeverity                 v0s.VulnerabilitySeverityCounts
+		KnownExploitedVulnerabilityCount int64
+		KnownExploitedWorkloadCount      int64
+		Coverage                         workload.VulnerabilityCoverageCounts
 	}
 	Vulnerabilities struct {
 		Nodes    []struct{ VulnerabilityIdentifier string }
@@ -274,7 +284,7 @@ func newFindingSelectionQueryWithFixtures(t *testing.T, extraFixtures fstest.Map
 	return newFindingSelectionQueryWithActor(t, extraFixtures, findingSelectionActor{})
 }
 
-func newFindingSelectionQueryWithActor(t *testing.T, extraFixtures fstest.MapFS, actor authz.AuthenticatedUser) (*findingSelectionClient, func(string, map[string]any) findingSelectionResponse) {
+func newFindingSelectionQueryWithActor(t *testing.T, extraFixtures fstest.MapFS, actor authz.AuthenticatedUser, metrics ...*Metrics) (*findingSelectionClient, func(string, map[string]any) findingSelectionResponse) {
 	t.Helper()
 	log, _ := logrustest.NewNullLogger()
 	scheme, err := kubernetes.NewScheme()
@@ -316,6 +326,9 @@ spec:
 	ctx = v0s.WithManager(ctx, c.manager)
 	server := handler.New(gengql.NewExecutableSchema(gengql.Config{Resolvers: findingSelectionResolvers{NewResolver("test", nil)}}))
 	server.AddTransport(transport.POST{})
+	for _, m := range metrics {
+		server.Use(m)
+	}
 	return c, func(query string, variables map[string]any) findingSelectionResponse {
 		t.Helper()
 		body, err := json.Marshal(map[string]any{"query": query, "variables": variables})
@@ -552,6 +565,112 @@ spec:
 				})
 			}
 		}
+	}
+}
+
+func TestVulnerabilityQueryPhaseMetrics(t *testing.T) {
+	summary := `summary {
+		countsBySeverity { critical high medium low unknown }
+		knownExploitedVulnerabilityCount knownExploitedWorkloadCount
+		coverage { totalWorkloads scanned noSbom pending failed unresolvedImage }
+	}`
+	for _, tt := range []struct {
+		name, fields, fragments string
+		variables               map[string]any
+		summaryOnly             bool
+		findings                int32
+		summaryError            error
+	}{
+		{name: "summary only", fields: summary, summaryOnly: true},
+		{
+			name:   "aliases fragments and directives",
+			fields: `...Summary nodes @include(if: $include) { vulnerabilityIdentifier } __typename`,
+			fragments: `fragment Summary on VulnerabilityFindingConnection {
+				aggregate: summary { findingCount }
+			}`,
+			variables:   map[string]any{"include": false},
+			summaryOnly: true,
+		},
+		{name: "summary and findings", fields: summary + ` nodes { vulnerabilityIdentifier }`, findings: 1},
+		{
+			name: "summary failure", fields: summary, summaryOnly: true,
+			summaryError: status.Error(codes.Unavailable, "summary unavailable"),
+		},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			registry := prometheus.NewRegistry()
+			exporter, err := otelprom.New(otelprom.WithRegisterer(registry), otelprom.WithoutScopeInfo())
+			if err != nil {
+				t.Fatal(err)
+			}
+			provider := sdkmetric.NewMeterProvider(sdkmetric.WithReader(exporter))
+			t.Cleanup(func() {
+				if err := provider.Shutdown(context.Background()); err != nil {
+					t.Error(err)
+				}
+			})
+			metrics, err := NewMetrics(provider.Meter("graph"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			c, query := newFindingSelectionQueryWithActor(t, nil, findingSelectionActor{}, metrics)
+			c.summaryError = tt.summaryError
+			declaration := "query TenantV0sOverview"
+			if tt.variables != nil {
+				declaration += "($include: Boolean!)"
+			}
+			got := query(declaration+` {
+				selection: vulnerabilityFindings(first: 1, filter: {teamScope: {teamSlugs: ["team"]}}) {
+					`+tt.fields+`
+				}
+			} `+tt.fragments, tt.variables)
+			if (len(got.Errors) > 0) != (tt.summaryError != nil) {
+				t.Fatalf("unexpected GraphQL errors: %s", got.Errors)
+			}
+			if c.findings.Load() != tt.findings || c.summaries.Load() != 1 ||
+				c.workloads.Load() != 1 || c.groups.Load() != 0 || c.counts.Load() != 0 || c.overviews.Load() != 0 {
+				t.Fatalf("RPCs changed: findings=%d summaries=%d workloads=%d groups=%d counts=%d overviews=%d",
+					c.findings.Load(), c.summaries.Load(), c.workloads.Load(), c.groups.Load(), c.counts.Load(), c.overviews.Load())
+			}
+			if tt.name == "summary only" {
+				if diff := cmp.Diff(v0s.VulnerabilitySeverityCounts{High: 1}, got.Data.Selection.Summary.CountsBySeverity); diff != "" {
+					t.Errorf("severity counts (-want +got):\n%s", diff)
+				}
+				if diff := cmp.Diff(workload.VulnerabilityCoverageCounts{TotalWorkloads: 1, Scanned: 1}, got.Data.Selection.Summary.Coverage); diff != "" {
+					t.Errorf("coverage (-want +got):\n%s", diff)
+				}
+			}
+			families, err := registry.Gather()
+			if err != nil {
+				t.Fatal(err)
+			}
+			phases := make(map[string]uint64)
+			for _, family := range families {
+				if family.GetName() != "gql_v0s_phase_duration_seconds" {
+					continue
+				}
+				for _, point := range family.GetMetric() {
+					labels := make(map[string]string)
+					for _, label := range point.GetLabel() {
+						labels[label.GetName()] = label.GetValue()
+					}
+					if labels["summary_only"] != fmt.Sprint(tt.summaryOnly) {
+						t.Errorf("incorrect summary-only classification: %v", labels)
+					}
+					if len(labels) != 2 || labels["phase"] == "" {
+						t.Errorf("unexpected metric labels: %v", labels)
+					}
+					if point.GetHistogram() == nil {
+						t.Fatal("phase duration was not exported as a histogram")
+					}
+					phases[labels["phase"]] += point.GetHistogram().GetSampleCount()
+				}
+			}
+			want := map[string]uint64{"workload_selection": 1, "connection_setup": 1, "reconciliation": 1, "summary": 1}
+			if diff := cmp.Diff(want, phases); diff != "" {
+				t.Errorf("phase observations (-want +got):\n%s", diff)
+			}
+		})
 	}
 }
 
