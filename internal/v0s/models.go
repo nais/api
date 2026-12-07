@@ -90,6 +90,7 @@ func (c *VulnerabilityFindingConnection) AffectedWorkloads(ctx context.Context, 
 }
 
 func (c *VulnerabilityFindingConnection) Summary(ctx context.Context) (*VulnerabilitySelectionSummary, error) {
+	defer StartQueryPhase(ctx, "summary")()
 	return c.loadSummary(ctx)
 }
 

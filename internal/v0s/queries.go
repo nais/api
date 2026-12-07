@@ -171,11 +171,13 @@ func findings(ctx context.Context, input Scope, selected []workload.Workload, wo
 		return nil, err
 	}
 	var current map[workloadKey]*protoapi.Workload
+	endReconciliation := StartQueryPhase(ctx, "reconciliation")
 	if selected != nil {
 		current, err = l.reconcileSelectedWorkloads(ctx, s, selected)
 	} else {
 		current, err = l.currentWorkloads(ctx, s)
 	}
+	endReconciliation()
 	if err != nil {
 		return nil, err
 	}

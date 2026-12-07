@@ -51,11 +51,15 @@ func (r *queryResolver) VulnerabilityFindings(ctx context.Context, filter *v0s.V
 		metadata = &v0s.VulnerabilityWorkloadFilter{TeamScope: filter.TeamScope, Environments: filter.Environments, Labels: filter.Labels}
 		findings = &filter.VulnerabilityFindingFilter
 	}
+	endSelection := v0s.StartQueryPhase(ctx, "workload_selection")
 	selected, err := selectVulnerabilityWorkloads(ctx, metadata)
+	endSelection()
 	if err != nil {
 		return nil, err
 	}
+	endSetup := v0s.StartQueryPhase(ctx, "connection_setup")
 	connection, err := v0s.FindingsForSelection(ctx, v0s.Scope{}, selected, metadata, findings, first, after, last, before, orderBy, needsVulnerabilityFindingPage(ctx))
+	endSetup()
 	if err != nil {
 		return nil, err
 	}

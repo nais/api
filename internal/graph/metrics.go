@@ -7,13 +7,15 @@ import (
 
 	"github.com/99designs/gqlgen/graphql"
 	"github.com/99designs/gqlgen/graphql/handler/extension"
+	"github.com/nais/api/internal/v0s"
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/metric"
 )
 
 type Metrics struct {
-	resolverTime metric.Int64Histogram
-	complexity   metric.Int64Histogram
+	resolverTime               metric.Int64Histogram
+	complexity                 metric.Int64Histogram
+	vulnerabilityPhaseDuration metric.Float64Histogram
 }
 
 var _ interface {
@@ -31,10 +33,19 @@ func NewMetrics(meter metric.Meter) (*Metrics, error) {
 	if err != nil {
 		return nil, fmt.Errorf("failed to create gql_query_time histogram: %w", err)
 	}
+	phaseDuration, err := meter.Float64Histogram("gql_v0s_phase_duration",
+		metric.WithDescription("Time spent in phases of global vulnerability finding queries"),
+		metric.WithUnit("s"),
+		metric.WithExplicitBucketBoundaries(0.001, 0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2, 5, 10),
+	)
+	if err != nil {
+		return nil, fmt.Errorf("failed to create gql_v0s_phase_duration histogram: %w", err)
+	}
 
 	return &Metrics{
-		resolverTime: resTime,
-		complexity:   complexity,
+		resolverTime:               resTime,
+		complexity:                 complexity,
+		vulnerabilityPhaseDuration: phaseDuration,
 	}, nil
 }
 
@@ -64,6 +75,18 @@ func (a *Metrics) InterceptField(ctx context.Context, next graphql.Resolver) (an
 	fc := graphql.GetFieldContext(ctx)
 	if !fc.IsResolver {
 		return next(ctx)
+	}
+	if fc.Field.ObjectDefinition.Name == "Query" && fc.Field.Name == "vulnerabilityFindings" {
+		summaryOnly := false
+		for _, field := range graphql.CollectFieldsCtx(ctx, nil) {
+			if field.Name == "summary" {
+				summaryOnly = true
+			} else if field.Name != "__typename" {
+				summaryOnly = false
+				break
+			}
+		}
+		ctx = v0s.WithQueryPhaseMetrics(ctx, a.vulnerabilityPhaseDuration, summaryOnly)
 	}
 
 	start := time.Now()
