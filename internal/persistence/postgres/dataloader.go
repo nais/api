@@ -13,6 +13,14 @@ type ctxKey int
 
 const loadersKey ctxKey = iota
 
+type LoaderOption func(*loaders)
+
+func WithBackupArchiveStore(store BackupArchiveStore) LoaderOption {
+	return func(l *loaders) {
+		l.backupArchiveStore = store
+	}
+}
+
 func NewLoaderContext(
 	ctx context.Context,
 	postgresWatcher *watcher.Watcher[*Postgres],
@@ -21,13 +29,19 @@ func NewLoaderContext(
 	auditLogLocation string,
 	tenantName string,
 	clients map[string]dynamic.Interface,
+	opts ...LoaderOption,
 ) context.Context {
-	return context.WithValue(ctx, loadersKey, newLoaders(postgresWatcher, postgresBackupWatcher, auditLogProjectID, auditLogLocation, tenantName, clients))
+	l := newLoaders(postgresWatcher, postgresBackupWatcher, auditLogProjectID, auditLogLocation, tenantName, clients)
+	for _, opt := range opts {
+		opt(l)
+	}
+	return context.WithValue(ctx, loadersKey, l)
 }
 
 type loaders struct {
 	postgresWatcher       *watcher.Watcher[*Postgres]
 	postgresBackupWatcher *watcher.Watcher[*PostgresBackup]
+	backupArchiveStore    BackupArchiveStore
 	auditLogProjectID     string
 	auditLogLocation      string
 	tenantName            string

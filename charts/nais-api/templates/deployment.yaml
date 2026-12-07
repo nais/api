@@ -38,6 +38,8 @@ spec:
               value: "{{ .Values.tenant.domain }}"
             - name: GOOGLE_MANAGEMENT_PROJECT_ID
               value: "{{ .Values.google.managementProjectID }}"
+            - name: GOOGLE_SERVICE_ACCOUNT_EMAIL
+              value: {{ .Values.serviceaccount.email | quote }}
             - name: COST_DATA_IMPORT_ENABLED
               value: "true"
             - name: AIVEN_PROJECTS

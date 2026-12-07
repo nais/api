@@ -96,6 +96,10 @@ type PostgresBackupEdge {
 extend type Mutation {
 	"Request a standalone backup of a Postgres database in a team environment."
 	createPostgresBackup(input: CreatePostgresBackupInput!): CreatePostgresBackupPayload!
+	"Generate temporary signed download URLs for the files in a completed standalone Postgres backup."
+	createPostgresBackupDownload(
+		input: CreatePostgresBackupDownloadInput!
+	): CreatePostgresBackupDownloadPayload!
 	"Request deletion of a standalone backup. Cleanup is asynchronous."
 	deletePostgresBackup(input: DeletePostgresBackupInput!): DeletePostgresBackupPayload!
 }
@@ -120,6 +124,38 @@ type CreatePostgresBackupPayload {
 	backup: PostgresBackup!
 }
 
+"Identifies the standalone Postgres backup to generate temporary download URLs for."
+input CreatePostgresBackupDownloadInput {
+	"Name of the backup."
+	name: String!
+	"Team that owns the backup."
+	teamSlug: Slug!
+	"Environment containing the backup."
+	environmentName: String!
+}
+
+"Temporary signed download URLs and integrity metadata for a standalone Postgres backup."
+type CreatePostgresBackupDownloadPayload {
+	"The backup the download URLs belong to."
+	backup: PostgresBackup!
+	"When the generated download URLs expire."
+	expiresAt: Time!
+	"Files that make up the backup archive, including base backup files, required WAL files, and nais-backup.json."
+	files: [PostgresBackupDownloadFile!]!
+}
+
+"A temporary signed download URL and integrity metadata for one file in a standalone Postgres backup."
+type PostgresBackupDownloadFile {
+	"Path of the file relative to the backup archive root, e.g. `<serverName>/base/<backupID>/data.tar.gz`. Preserve this layout when restoring."
+	key: String!
+	"Temporary HTTPS GET URL for downloading the file directly from object storage."
+	url: String!
+	"Verified file size in bytes."
+	sizeBytes: Int!
+	"Hex-encoded SHA-256 checksum of the file."
+	sha256: String!
+}
+
 "Identifies the standalone Postgres backup to delete."
 input DeletePostgresBackupInput {
 	"Name of the backup."
@@ -141,6 +177,8 @@ extend enum ActivityLogActivityType {
 	POSTGRES_BACKUP_CREATED
 	"Deletion of a standalone Postgres backup was requested."
 	POSTGRES_BACKUP_DELETION_REQUESTED
+	"Temporary download URLs were generated for a standalone Postgres backup."
+	POSTGRES_BACKUP_DOWNLOAD_CREATED
 }
 
 extend enum ActivityLogEntryResourceType {

@@ -294,6 +294,7 @@ func newGQLRunner(
 		lokiClient,
 		"test-audit-project", // auditLogProjectID for testing
 		"test-location",      // auditLogLocation for testing
+		"",                   // googleServiceAccountEmail (unused with fake k8s)
 		webhookDispatcher,
 		log,
 	)
