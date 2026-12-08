@@ -28594,7 +28594,7 @@ input SetAccessGrantsInput {
 	expectedRevision: String!
 	"The grants to keep, update, or add. Omitted active editable grants are revoked. Managed and inherited grants are unchanged."
 	grants: [AccessGrantSelectionInput!]!
-	"The audit reason, required if any active editable grant is omitted."
+	"An optional audit reason for revoking omitted grants."
 	revokeReason: String
 }
 

@@ -184,9 +184,6 @@ func SetRecipientGrants(ctx context.Context, actor Principal, scope RecipientGra
 			}
 		}
 
-		if len(remaining) > 0 && strings.TrimSpace(revokeReason) == "" {
-			return fmt.Errorf("%w: a reason is required to revoke a grant", ErrInvalidTarget)
-		}
 		for _, binding := range current.Bindings {
 			if remaining[binding.ID] != nil {
 				if _, err := revokeBinding(ctx, actor, RevokeBindingInput{BindingID: binding.ID, Reason: revokeReason}, policy); err != nil {

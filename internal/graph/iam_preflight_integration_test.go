@@ -648,10 +648,10 @@ func TestViewerAccessPreflightBatchHiddenTargetsAndExpiryRace(t *testing.T) {
 		if same["id"] != binding["id"] || same["expiresAt"] != updatedDeadline || same["condition"] != nil {
 			t.Errorf("unexpected updated grant: %v", same)
 		}
-		save(vault, updated["revision"], []any{}, "test complete")
+		save(vault, updated["revision"], []any{}, "")
 		revoked := run(tadminActor, lookup, map[string]any{"id": binding["id"]})["node"].(map[string]any)
-		if revoked["revokedAt"] == nil || revoked["revokeReason"] != "test complete" {
-			t.Errorf("unexpected revocation result: %v", revoked)
+		if revoked["revokedAt"] == nil || revoked["revokeReason"] != nil {
+			t.Errorf("unexpected revocation result without a reason: %v", revoked)
 		}
 		if got := execGQL(devActor, lookup, map[string]any{"id": binding["id"]}); got["errors"] == nil {
 			t.Errorf("default team read should not resolve a revoked grant by ID: %v", got)
