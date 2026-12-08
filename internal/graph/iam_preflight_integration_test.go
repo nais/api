@@ -317,6 +317,88 @@ func TestViewerAccessPreflightBatchHiddenTargetsAndExpiryRace(t *testing.T) {
 		}
 	})
 
+	t.Run("grant recipient order across pages", func(t *testing.T) {
+		teamSlug := slug.Slug("recipient-sort")
+		if _, err := pool.Exec(baseCtx, `INSERT INTO teams (slug, purpose, slack_channel) VALUES ($1, 'recipient ordering', '#test')`, teamSlug); err != nil {
+			t.Fatal(err)
+		}
+		var serviceID, unnamedID uuid.UUID
+		if err := pool.QueryRow(baseCtx, `
+			INSERT INTO service_accounts (name, description, team_slug)
+			VALUES ('build-agent', 'Build agent', $1) RETURNING id`, teamSlug).Scan(&serviceID); err != nil {
+			t.Fatal(err)
+		}
+		const unnamedEmail = "ada@example.test"
+		if err := pool.QueryRow(baseCtx, `
+			INSERT INTO users (name, email, external_id)
+			VALUES ('', $1, 'test-unnamed-recipient') RETURNING id`, unnamedEmail).Scan(&unnamedID); err != nil {
+			t.Fatal(err)
+		}
+		for _, principal := range []iam.Principal{
+			devPrincipal,
+			iam.ServiceAccountPrincipal(serviceID, "build-agent"),
+			iam.UserPrincipal(unnamedID, unnamedEmail),
+		} {
+			if _, err := iam.GrantBinding(setupCtx, tadminPrincipal, iam.GrantBindingInput{
+				Principal: principal, RoleID: iam.RoleIDApplicationWriter, ScopeType: iam.ScopeTeam, TeamSlug: &teamSlug,
+			}); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if err := iam.SyncRepositoryLink(setupCtx, teamSlug, "charlie/repo", nil, true); err != nil {
+			t.Fatal(err)
+		}
+
+		const query = `query($after: Cursor, $filter: AccessGrantSubjectFilter) {
+			team(slug: "recipient-sort") {
+				accessGrantSubjects(first: 3, after: $after, filter: $filter) {
+					nodes { audience repositoryName recipient {
+						... on User { name email }
+						... on ServiceAccount { name }
+					} }
+					pageInfo { endCursor hasNextPage }
+				}
+			}
+		}`
+		readPage := func(vars map[string]any, want []string, hasNext bool) any {
+			t.Helper()
+			got := execGQL(tadminActor, query, vars)
+			if got["errors"] != nil {
+				t.Fatalf("grant recipient order: %v", got)
+			}
+			connection := got["data"].(map[string]any)["team"].(map[string]any)["accessGrantSubjects"].(map[string]any)
+			var order []string
+			for _, entry := range connection["nodes"].([]any) {
+				node := entry.(map[string]any)
+				switch {
+				case node["audience"] != nil:
+					order = append(order, node["audience"].(string))
+				case node["repositoryName"] != nil:
+					order = append(order, node["repositoryName"].(string))
+				case node["recipient"] != nil:
+					recipient := node["recipient"].(map[string]any)
+					name := recipient["name"].(string)
+					if name == "" {
+						name = recipient["email"].(string)
+					}
+					order = append(order, name)
+				}
+			}
+			if diff := cmp.Diff(want, order); diff != "" {
+				t.Errorf("grant recipient order (-want +got):\n%s", diff)
+			}
+			pageInfo := connection["pageInfo"].(map[string]any)
+			if pageInfo["hasNextPage"] != hasNext {
+				t.Errorf("hasNextPage = %v, want %v", pageInfo["hasNextPage"], hasNext)
+			}
+			return pageInfo["endCursor"]
+		}
+		after := readPage(nil, []string{"TEAM_OWNERS", "TEAM_MEMBERS", unnamedEmail}, true)
+		readPage(map[string]any{"after": after}, []string{"build-agent", "charlie/repo", "Dev"}, false)
+		readPage(map[string]any{"filter": map[string]any{"recipientTypes": []string{"USER", "SERVICE_ACCOUNT"}}},
+			[]string{unnamedEmail, "build-agent", "Dev"}, false)
+	})
+
 	t.Run("Valkey creation availability and exact authorization", func(t *testing.T) {
 		const availabilityQuery = `query($team: Slug!) {
 			viewerAccess(checks:[

@@ -562,6 +562,74 @@ func (q *Queries) InsertAuditEntry(ctx context.Context, arg InsertAuditEntryPara
 	return &i, err
 }
 
+const listAccessGrantRecipientLabels = `-- name: ListAccessGrantRecipientLabels :many
+SELECT
+	id,
+	'USER'::TEXT AS principal_kind,
+	COALESCE(NULLIF(name, ''), email)::TEXT AS label,
+	(
+		STRPOS(
+			LOWER(CONCAT_WS(' ', name, email)),
+			LOWER($1::TEXT)
+		) > 0
+	)::BOOLEAN AS matches_search
+FROM
+	users
+WHERE
+	id = ANY ($2::UUID[])
+UNION ALL
+SELECT
+	id,
+	'SERVICE_ACCOUNT'::TEXT AS principal_kind,
+	name AS label,
+	(STRPOS(LOWER(name), LOWER($1::TEXT)) > 0)::BOOLEAN AS matches_search
+FROM
+	service_accounts
+WHERE
+	id = ANY ($3::UUID[])
+ORDER BY
+	principal_kind,
+	id
+`
+
+type ListAccessGrantRecipientLabelsParams struct {
+	Search            string
+	UserIds           []uuid.UUID
+	ServiceAccountIds []uuid.UUID
+}
+
+type ListAccessGrantRecipientLabelsRow struct {
+	ID            uuid.UUID
+	PrincipalKind string
+	Label         string
+	MatchesSearch bool
+}
+
+func (q *Queries) ListAccessGrantRecipientLabels(ctx context.Context, arg ListAccessGrantRecipientLabelsParams) ([]*ListAccessGrantRecipientLabelsRow, error) {
+	rows, err := q.db.Query(ctx, listAccessGrantRecipientLabels, arg.Search, arg.UserIds, arg.ServiceAccountIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []*ListAccessGrantRecipientLabelsRow{}
+	for rows.Next() {
+		var i ListAccessGrantRecipientLabelsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.PrincipalKind,
+			&i.Label,
+			&i.MatchesSearch,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, &i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listAllActiveBindingsForServiceAccount = `-- name: ListAllActiveBindingsForServiceAccount :many
 SELECT
 	id, principal_kind, user_id, service_account_id, github_repository_name, github_repository_id, role_id, granted_permissions, scope_type, scope_team_slug, scope_resource_kind, scope_resource_uid, condition_cel, expires_at, sync_external, source, source_key, issued_by_kind, issued_by_identity, issued_by_user_id, revoked_at, revoked_by_kind, revoked_by_identity, revoke_reason, revision, created_at, updated_at
@@ -1220,63 +1288,6 @@ SELECT
 func (q *Queries) LockRecipientGrants(ctx context.Context, lockKey string) error {
 	_, err := q.db.Exec(ctx, lockRecipientGrants, lockKey)
 	return err
-}
-
-const matchAccessGrantRecipientSearch = `-- name: MatchAccessGrantRecipientSearch :many
-SELECT
-	id,
-	'USER'::TEXT AS principal_kind
-FROM
-	users
-WHERE
-	id = ANY ($1::UUID[])
-	AND STRPOS(
-		LOWER(CONCAT_WS(' ', name, email)),
-		LOWER($2::TEXT)
-	) > 0
-UNION ALL
-SELECT
-	id,
-	'SERVICE_ACCOUNT'::TEXT AS principal_kind
-FROM
-	service_accounts
-WHERE
-	id = ANY ($3::UUID[])
-	AND STRPOS(LOWER(name), LOWER($2::TEXT)) > 0
-ORDER BY
-	principal_kind,
-	id
-`
-
-type MatchAccessGrantRecipientSearchParams struct {
-	UserIds           []uuid.UUID
-	Search            string
-	ServiceAccountIds []uuid.UUID
-}
-
-type MatchAccessGrantRecipientSearchRow struct {
-	ID            uuid.UUID
-	PrincipalKind string
-}
-
-func (q *Queries) MatchAccessGrantRecipientSearch(ctx context.Context, arg MatchAccessGrantRecipientSearchParams) ([]*MatchAccessGrantRecipientSearchRow, error) {
-	rows, err := q.db.Query(ctx, matchAccessGrantRecipientSearch, arg.UserIds, arg.Search, arg.ServiceAccountIds)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []*MatchAccessGrantRecipientSearchRow{}
-	for rows.Next() {
-		var i MatchAccessGrantRecipientSearchRow
-		if err := rows.Scan(&i.ID, &i.PrincipalKind); err != nil {
-			return nil, err
-		}
-		items = append(items, &i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
 }
 
 const pinRepositoryIDOnBindings = `-- name: PinRepositoryIDOnBindings :exec

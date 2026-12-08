@@ -28303,7 +28303,7 @@ extend type Mutation {
 }
 
 extend type Team {
-	"Recipients with active grants issued directly on this team, ordered by most recent grant."
+	"Recipients with active grants issued directly on this team. Team owners and team members come first, in that order, followed by other recipients alphabetically."
 	accessGrantSubjects(
 		"Filter recipients and the grants they hold directly on this team."
 		filter: AccessGrantSubjectFilter

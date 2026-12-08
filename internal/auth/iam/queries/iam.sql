@@ -519,27 +519,31 @@ ORDER BY
 	id ASC
 ;
 
--- name: MatchAccessGrantRecipientSearch :many
+-- name: ListAccessGrantRecipientLabels :many
 SELECT
 	id,
-	'USER'::TEXT AS principal_kind
+	'USER'::TEXT AS principal_kind,
+	COALESCE(NULLIF(name, ''), email)::TEXT AS label,
+	(
+		STRPOS(
+			LOWER(CONCAT_WS(' ', name, email)),
+			LOWER(@search::TEXT)
+		) > 0
+	)::BOOLEAN AS matches_search
 FROM
 	users
 WHERE
 	id = ANY (@user_ids::UUID[])
-	AND STRPOS(
-		LOWER(CONCAT_WS(' ', name, email)),
-		LOWER(@search::TEXT)
-	) > 0
 UNION ALL
 SELECT
 	id,
-	'SERVICE_ACCOUNT'::TEXT AS principal_kind
+	'SERVICE_ACCOUNT'::TEXT AS principal_kind,
+	name AS label,
+	(STRPOS(LOWER(name), LOWER(@search::TEXT)) > 0)::BOOLEAN AS matches_search
 FROM
 	service_accounts
 WHERE
 	id = ANY (@service_account_ids::UUID[])
-	AND STRPOS(LOWER(name), LOWER(@search::TEXT)) > 0
 ORDER BY
 	principal_kind,
 	id

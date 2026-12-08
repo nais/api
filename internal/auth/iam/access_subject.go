@@ -1,10 +1,13 @@
 package iam
 
 import (
+	"cmp"
 	"context"
 	"errors"
+	"slices"
 	"strings"
 
+	"github.com/nais/api/internal/auth/iam/iamsql"
 	"github.com/nais/api/internal/graph/apierror"
 	"github.com/nais/api/internal/graph/ident"
 	"github.com/nais/api/internal/graph/pagination"
@@ -48,11 +51,85 @@ func ListAccessGrantSubjects(ctx context.Context, actor Principal, team slug.Slu
 		return nil, err
 	}
 	subjects := groupAccessGrantSubjects(team, bindings)
-	filter, err := prepareAccessGrantSubjectFilter(ctx, team, subjects, input)
+	filter, err := prepareAccessGrantSubjectFilter(input)
+	if err != nil {
+		return nil, err
+	}
+	var search string
+	if filter.Search != nil {
+		search = strings.TrimSpace(*filter.Search)
+	}
+	filter.excluded, err = prepareAccessGrantSubjectRecipients(ctx, team, subjects, search)
 	if err != nil {
 		return nil, err
 	}
 	return accessGrantSubjectConnection(team, subjects, filter, page), nil
+}
+
+func prepareAccessGrantSubjectRecipients(ctx context.Context, team slug.Slug, subjects []*AccessGrantSubject, search string) (map[ident.Ident]bool, error) {
+	params := iamsql.ListAccessGrantRecipientLabelsParams{Search: search}
+	for _, subject := range subjects {
+		binding := subject.bindings[0]
+		if binding.UserID != nil {
+			params.UserIds = append(params.UserIds, *binding.UserID)
+		} else if binding.ServiceAccountID != nil {
+			params.ServiceAccountIds = append(params.ServiceAccountIds, *binding.ServiceAccountID)
+		}
+	}
+	labels := make(map[ident.Ident]*iamsql.ListAccessGrantRecipientLabelsRow)
+	if len(params.UserIds)+len(params.ServiceAccountIds) > 0 {
+		q, err := db(ctx)
+		if err != nil {
+			return nil, err
+		}
+		rows, err := q.ListAccessGrantRecipientLabels(ctx, params)
+		if err != nil {
+			return nil, err
+		}
+		for _, row := range rows {
+			labels[ident.NewIdent(accessGrantSubjectIdent, team.String(), row.PrincipalKind, row.ID.String())] = row
+		}
+	}
+
+	type sortKey struct {
+		priority int
+		label    string
+	}
+	keys := make(map[ident.Ident]sortKey, len(subjects))
+	excluded := make(map[ident.Ident]bool)
+	for _, subject := range subjects {
+		key := sortKey{priority: 2}
+		var matches bool
+		switch row, audience, repository := labels[subject.id], subject.Audience(), subject.RepositoryName(); {
+		case row != nil:
+			key.label, matches = row.Label, row.MatchesSearch
+		case audience != nil:
+			switch *audience {
+			case AudienceTeamOwners:
+				key.priority = 0
+			case AudienceTeamMembers:
+				key.priority = 1
+			}
+			key.label = audience.label()
+			matches = containsFold(key.label, search)
+		case repository != nil:
+			key.label = *repository
+			matches = containsFold(key.label, search)
+		}
+		if search != "" && !matches {
+			excluded[subject.id] = true
+		}
+		if key.label == "" {
+			key.label = "Recipient unavailable"
+		}
+		key.label = strings.ToLower(key.label)
+		keys[subject.id] = key
+	}
+	slices.SortFunc(subjects, func(a, b *AccessGrantSubject) int {
+		ka, kb := keys[a.id], keys[b.id]
+		return cmp.Or(cmp.Compare(ka.priority, kb.priority), strings.Compare(ka.label, kb.label), strings.Compare(a.id.ID, b.id.ID))
+	})
+	return excluded, nil
 }
 
 func GetAccessGrantSubject(ctx context.Context, id ident.Ident) (*AccessGrantSubject, error) {

@@ -10,7 +10,6 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	"github.com/nais/api/internal/auth/iam/iamsql"
 	"github.com/nais/api/internal/graph/ident"
 	"github.com/nais/api/internal/graph/model"
 	"github.com/nais/api/internal/graph/pagination"
@@ -72,7 +71,7 @@ type accessGrantSubjectFilter struct {
 	excluded     map[ident.Ident]bool
 }
 
-func prepareAccessGrantSubjectFilter(ctx context.Context, team slug.Slug, subjects []*AccessGrantSubject, input *AccessGrantSubjectFilter) (accessGrantSubjectFilter, error) {
+func prepareAccessGrantSubjectFilter(input *AccessGrantSubjectFilter) (accessGrantSubjectFilter, error) {
 	var filter accessGrantSubjectFilter
 	if input == nil {
 		return filter, nil
@@ -94,56 +93,7 @@ func prepareAccessGrantSubjectFilter(ctx context.Context, team slug.Slug, subjec
 		filter.roleIDs[roleID] = struct{}{}
 		filter.legacyRoleID = &roleID
 	}
-	if input.Search != nil {
-		search := strings.TrimSpace(*input.Search)
-		if search != "" {
-			excluded, err := recipientsExcludedBySearch(ctx, team, subjects, search)
-			if err != nil {
-				return filter, err
-			}
-			filter.excluded = excluded
-		}
-	}
 	return filter, nil
-}
-
-func recipientsExcludedBySearch(ctx context.Context, team slug.Slug, subjects []*AccessGrantSubject, search string) (map[ident.Ident]bool, error) {
-	params := iamsql.MatchAccessGrantRecipientSearchParams{Search: search}
-	excluded := make(map[ident.Ident]bool)
-	for _, subject := range subjects {
-		binding := subject.bindings[0]
-		switch {
-		case binding.UserID != nil:
-			params.UserIds = append(params.UserIds, *binding.UserID)
-			excluded[subject.id] = true
-		case binding.ServiceAccountID != nil:
-			params.ServiceAccountIds = append(params.ServiceAccountIds, *binding.ServiceAccountID)
-			excluded[subject.id] = true
-		default:
-			var name string
-			if audience := subject.Audience(); audience != nil {
-				name = audience.label()
-			} else if repository := subject.RepositoryName(); repository != nil {
-				name = *repository
-			}
-			excluded[subject.id] = !containsFold(name, search)
-		}
-	}
-	if len(params.UserIds)+len(params.ServiceAccountIds) == 0 {
-		return excluded, nil
-	}
-	q, err := db(ctx)
-	if err != nil {
-		return nil, err
-	}
-	rows, err := q.MatchAccessGrantRecipientSearch(ctx, params)
-	if err != nil {
-		return nil, err
-	}
-	for _, row := range rows {
-		delete(excluded, ident.NewIdent(accessGrantSubjectIdent, team.String(), row.PrincipalKind, row.ID.String()))
-	}
-	return excluded, nil
 }
 
 func containsFold(value, needle string) bool {
