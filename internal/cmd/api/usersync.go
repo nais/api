@@ -17,32 +17,29 @@ import (
 	"github.com/zitadel/zitadel-go/v3/pkg/client/zitadel"
 )
 
-const (
-	usersyncInterval = time.Minute * 15
-	usersyncTimeout  = time.Minute * 5
-)
+const usersyncInterval = 15 * time.Minute
 
-func runUsersync(ctx context.Context, pool *pgxpool.Pool, cfg *Config, log logrus.FieldLogger) error {
+func newUsersyncer(ctx context.Context, pool *pgxpool.Pool, cfg *Config, log logrus.FieldLogger) (*usersyncer.Usersynchronizer, error) {
 	if !cfg.Usersync.Enabled {
 		log.Warningf("usersync is not enabled")
-		return nil
+		return nil, nil
 	}
 
 	var zw *usersyncer.ZitadelWrapper
 	if cfg.Zitadel.NaisOrganizationID != "" && (cfg.Zitadel.Domain == "" || cfg.Zitadel.Key == "" || cfg.Zitadel.IDPID == "") {
-		return fmt.Errorf("nais.io user sync requires Zitadel domain, key and IDP ID")
+		return nil, fmt.Errorf("nais.io user sync requires Zitadel domain, key and IDP ID")
 	}
 	if cfg.Zitadel.Domain != "" && cfg.Zitadel.Key != "" && cfg.Zitadel.IDPID != "" {
 		key, err := base64.StdEncoding.DecodeString(cfg.Zitadel.Key)
 		if err != nil {
-			return err
+			return nil, err
 		}
 
 		zc, err := zitadeluser.NewClient(ctx, "https://"+cfg.Zitadel.Domain, cfg.Zitadel.Domain+":443",
 			[]string{oidc.ScopeOpenID, client.ScopeZitadelAPI()},
 			zitadel.WithJWTProfileTokenSource(middleware.JWTProfileFromFileData(ctx, key)))
 		if err != nil {
-			return err
+			return nil, err
 		}
 
 		zw = &usersyncer.ZitadelWrapper{
@@ -53,12 +50,10 @@ func runUsersync(ctx context.Context, pool *pgxpool.Pool, cfg *Config, log logru
 		}
 	}
 
-	us, err := usersyncer.NewFromConfig(ctx, pool, cfg.Usersync.ServiceAccount, cfg.Usersync.SubjectEmail, cfg.TenantDomain, cfg.Usersync.AdminGroupPrefix, cfg.Usersync.UserGroupPrefix, zw, log)
-	if err != nil {
-		log.WithError(err).Errorf("unable to set up usersyncer")
-		return err
-	}
+	return usersyncer.NewFromConfig(ctx, pool, cfg.Usersync.ServiceAccount, cfg.Usersync.SubjectEmail, cfg.TenantDomain, cfg.Usersync.AdminGroupPrefix, cfg.Usersync.UserGroupPrefix, zw, log)
+}
 
+func runUsersync(ctx context.Context, us *usersyncer.Usersynchronizer, log logrus.FieldLogger) error {
 	for {
 		func() {
 			if !leaderelection.IsLeader() {
@@ -68,7 +63,7 @@ func runUsersync(ctx context.Context, pool *pgxpool.Pool, cfg *Config, log logru
 
 			log.Debugf("starting usersync...")
 
-			ctx, cancel := context.WithTimeout(ctx, usersyncTimeout)
+			ctx, cancel := context.WithTimeout(ctx, usersyncer.SyncTimeout)
 			defer cancel()
 
 			start := time.Now()

@@ -20,8 +20,10 @@ type Querier interface {
 	ListLogEntries(ctx context.Context, arg ListLogEntriesParams) ([]*UsersyncLogEntry, error)
 	ListLogEntriesByIDs(ctx context.Context, ids []uuid.UUID) ([]*UsersyncLogEntry, error)
 	ListRoles(ctx context.Context) ([]*UserRole, error)
+	LockAdminUpdates(ctx context.Context) error
 	RevokeGlobalAdmin(ctx context.Context, id uuid.UUID) error
 	RevokeGlobalRole(ctx context.Context, arg RevokeGlobalRoleParams) error
+	SetGlobalAdmin(ctx context.Context, arg SetGlobalAdminParams) (int64, error)
 	Update(ctx context.Context, arg UpdateParams) error
 }
 

@@ -19,6 +19,22 @@ type (
 	UserEdge       = pagination.Edge[*User]
 )
 
+type GrantUserAdminInput struct {
+	UserEmail string `json:"userEmail"`
+}
+
+type GrantUserAdminPayload struct {
+	User *User `json:"user"`
+}
+
+type RevokeUserAdminInput struct {
+	UserEmail string `json:"userEmail"`
+}
+
+type RevokeUserAdminPayload struct {
+	User *User `json:"user"`
+}
+
 type User struct {
 	UUID       uuid.UUID   `json:"-"`
 	Email      string      `json:"email"`

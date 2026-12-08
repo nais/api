@@ -45,6 +45,41 @@ extend type Query {
 	me: AuthenticatedUser!
 }
 
+extend type Mutation {
+	"Grants a user global admin access. Requires a global admin."
+	grantUserAdmin("The user to grant access to." input: GrantUserAdminInput!): GrantUserAdminPayload!
+
+	"Revokes a user's global admin access. Requires a global admin."
+	revokeUserAdmin(
+		"The user to revoke access from."
+		input: RevokeUserAdminInput!
+	): RevokeUserAdminPayload!
+}
+
+"Input for granting a user global admin access."
+input GrantUserAdminInput {
+	"The email address of the user."
+	userEmail: String!
+}
+
+"Result of granting global admin access."
+type GrantUserAdminPayload {
+	"The user after the grant."
+	user: User!
+}
+
+"Input for revoking a user's global admin access."
+input RevokeUserAdminInput {
+	"The email address of the user."
+	userEmail: String!
+}
+
+"Result of revoking global admin access."
+type RevokeUserAdminPayload {
+	"The user after the revocation."
+	user: User!
+}
+
 """
 The user type represents a user of the Nais platform and the Nais GraphQL API.
 """

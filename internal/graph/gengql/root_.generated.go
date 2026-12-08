@@ -1070,6 +1070,10 @@ type ComplexityRoot struct {
 		WorkflowSha          func(childComplexity int) int
 	}
 
+	GrantUserAdminPayload struct {
+		User func(childComplexity int) int
+	}
+
 	IDPortenAuthIntegration struct {
 		Name func(childComplexity int) int
 	}
@@ -1612,6 +1616,7 @@ type ComplexityRoot struct {
 		DeleteWebhook                    func(childComplexity int, input webhook.DeleteWebhookInput) int
 		DisableReconciler                func(childComplexity int, input reconciler.DisableReconcilerInput) int
 		EnableReconciler                 func(childComplexity int, input reconciler.EnableReconcilerInput) int
+		GrantUserAdmin                   func(childComplexity int, input user.GrantUserAdminInput) int
 		RemoveConfigValue                func(childComplexity int, input config.RemoveConfigValueInput) int
 		RemoveRepositoryFromTeam         func(childComplexity int, input repository.RemoveRepositoryFromTeamInput) int
 		RemoveSecretValue                func(childComplexity int, input secret.RemoveSecretValueInput) int
@@ -1621,6 +1626,7 @@ type ComplexityRoot struct {
 		RestartApplication               func(childComplexity int, input application.RestartApplicationInput) int
 		RevokeRoleFromServiceAccount     func(childComplexity int, input serviceaccount.RevokeRoleFromServiceAccountInput) int
 		RevokeTeamAccessToUnleash        func(childComplexity int, input unleash.RevokeTeamAccessToUnleashInput) int
+		RevokeUserAdmin                  func(childComplexity int, input user.RevokeUserAdminInput) int
 		SetTeamMemberRole                func(childComplexity int, input team.SetTeamMemberRoleInput) int
 		SetVulnerabilitySuppressions     func(childComplexity int, input v0s.SetVulnerabilitySuppressionsInput) int
 		StartOpenSearchMaintenance       func(childComplexity int, input servicemaintenance.StartOpenSearchMaintenanceInput) int
@@ -2359,6 +2365,10 @@ type ComplexityRoot struct {
 
 	RevokeTeamAccessToUnleashPayload struct {
 		Unleash func(childComplexity int) int
+	}
+
+	RevokeUserAdminPayload struct {
+		User func(childComplexity int) int
 	}
 
 	Role struct {
@@ -7942,6 +7952,13 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 
 		return e.ComplexityRoot.GitHubActorClaims.WorkflowSha(childComplexity), true
 
+	case "GrantUserAdminPayload.user":
+		if e.ComplexityRoot.GrantUserAdminPayload.User == nil {
+			break
+		}
+
+		return e.ComplexityRoot.GrantUserAdminPayload.User(childComplexity), true
+
 	case "IDPortenAuthIntegration.name":
 		if e.ComplexityRoot.IDPortenAuthIntegration.Name == nil {
 			break
@@ -10585,6 +10602,18 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 
 		return e.ComplexityRoot.Mutation.EnableReconciler(childComplexity, args["input"].(reconciler.EnableReconcilerInput)), true
 
+	case "Mutation.grantUserAdmin":
+		if e.ComplexityRoot.Mutation.GrantUserAdmin == nil {
+			break
+		}
+
+		args, err := ec.field_Mutation_grantUserAdmin_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Mutation.GrantUserAdmin(childComplexity, args["input"].(user.GrantUserAdminInput)), true
+
 	case "Mutation.removeConfigValue":
 		if e.ComplexityRoot.Mutation.RemoveConfigValue == nil {
 			break
@@ -10692,6 +10721,18 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Mutation.RevokeTeamAccessToUnleash(childComplexity, args["input"].(unleash.RevokeTeamAccessToUnleashInput)), true
+
+	case "Mutation.revokeUserAdmin":
+		if e.ComplexityRoot.Mutation.RevokeUserAdmin == nil {
+			break
+		}
+
+		args, err := ec.field_Mutation_revokeUserAdmin_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Mutation.RevokeUserAdmin(childComplexity, args["input"].(user.RevokeUserAdminInput)), true
 
 	case "Mutation.setTeamMemberRole":
 		if e.ComplexityRoot.Mutation.SetTeamMemberRole == nil {
@@ -14243,6 +14284,13 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.RevokeTeamAccessToUnleashPayload.Unleash(childComplexity), true
+
+	case "RevokeUserAdminPayload.user":
+		if e.ComplexityRoot.RevokeUserAdminPayload.User == nil {
+			break
+		}
+
+		return e.ComplexityRoot.RevokeUserAdminPayload.User(childComplexity), true
 
 	case "Role.description":
 		if e.ComplexityRoot.Role.Description == nil {
@@ -23222,6 +23270,7 @@ func (e *executableSchema) Exec(ctx context.Context) graphql.ResponseHandler {
 		ec.unmarshalInputEnableReconcilerInput,
 		ec.unmarshalInputEnvironmentOrder,
 		ec.unmarshalInputEnvironmentWorkloadOrder,
+		ec.unmarshalInputGrantUserAdminInput,
 		ec.unmarshalInputIssueFilter,
 		ec.unmarshalInputIssueOrder,
 		ec.unmarshalInputJobOrder,
@@ -23254,6 +23303,7 @@ func (e *executableSchema) Exec(ctx context.Context) graphql.ResponseHandler {
 		ec.unmarshalInputRestartApplicationInput,
 		ec.unmarshalInputRevokeRoleFromServiceAccountInput,
 		ec.unmarshalInputRevokeTeamAccessToUnleashInput,
+		ec.unmarshalInputRevokeUserAdminInput,
 		ec.unmarshalInputRoleFilter,
 		ec.unmarshalInputSearchFilter,
 		ec.unmarshalInputSecretFilter,
@@ -35798,6 +35848,41 @@ extend enum ActivityLogActivityType {
 	me: AuthenticatedUser!
 }
 
+extend type Mutation {
+	"Grants a user global admin access. Requires a global admin."
+	grantUserAdmin("The user to grant access to." input: GrantUserAdminInput!): GrantUserAdminPayload!
+
+	"Revokes a user's global admin access. Requires a global admin."
+	revokeUserAdmin(
+		"The user to revoke access from."
+		input: RevokeUserAdminInput!
+	): RevokeUserAdminPayload!
+}
+
+"Input for granting a user global admin access."
+input GrantUserAdminInput {
+	"The email address of the user."
+	userEmail: String!
+}
+
+"Result of granting global admin access."
+type GrantUserAdminPayload {
+	"The user after the grant."
+	user: User!
+}
+
+"Input for revoking a user's global admin access."
+input RevokeUserAdminInput {
+	"The email address of the user."
+	userEmail: String!
+}
+
+"Result of revoking global admin access."
+type RevokeUserAdminPayload {
+	"The user after the revocation."
+	user: User!
+}
+
 """
 The user type represents a user of the Nais platform and the Nais GraphQL API.
 """
@@ -40473,6 +40558,14 @@ func (ec *executionContext) childFields_GitHubActorClaims(ctx context.Context, f
 	return nil, fmt.Errorf("no field named %q was found under type GitHubActorClaims", field.Name)
 }
 
+func (ec *executionContext) childFields_GrantUserAdminPayload(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "user":
+		return ec.fieldContext_GrantUserAdminPayload_user(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type GrantUserAdminPayload", field.Name)
+}
+
 func (ec *executionContext) childFields_ImageVulnerabilitySuppression(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 	switch field.Name {
 	case "state":
@@ -42083,6 +42176,14 @@ func (ec *executionContext) childFields_RevokeTeamAccessToUnleashPayload(ctx con
 		return ec.fieldContext_RevokeTeamAccessToUnleashPayload_unleash(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type RevokeTeamAccessToUnleashPayload", field.Name)
+}
+
+func (ec *executionContext) childFields_RevokeUserAdminPayload(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "user":
+		return ec.fieldContext_RevokeUserAdminPayload_user(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type RevokeUserAdminPayload", field.Name)
 }
 
 func (ec *executionContext) childFields_Role(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {

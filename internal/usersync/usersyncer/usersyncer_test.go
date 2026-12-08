@@ -4,6 +4,7 @@ package usersyncer_test
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"testing"
@@ -263,6 +264,73 @@ func TestSync(t *testing.T) {
 
 		if !updatedUserWithIncorrectEmail.Admin {
 			t.Fatalf("expected user to be granted admin role, but doesn't have it")
+		}
+	})
+
+	t.Run("Direct admin membership changes update the local flag without syncing users", func(t *testing.T) {
+		ctx, pool := setup(t)
+		const profile = `{"id":"123","primaryEmail":"current@example.com","name":{"fullName":"Target"}}`
+		_, err := usersyncsql.New(pool).Create(ctx, usersyncsql.CreateParams{
+			Name: "Target", Email: "old@example.com", ExternalID: "123",
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		target, err := user.GetByEmail(ctx, "old@example.com")
+		if err != nil {
+			t.Fatal(err)
+		}
+		const usersPath = "/admin/directory/v1/users"
+		const membersPath = "/admin/directory/v1/groups/" + adminGroupPrefix + "@" + domain + "/members"
+		checkRequest := func(method, path, status, body string) test.RoundTripFunc {
+			return func(req *http.Request) *http.Response {
+				if req.Method != method || req.URL.Path != path {
+					t.Errorf("got %s %s, want %s %s", req.Method, req.URL.Path, method, path)
+				}
+				if method == http.MethodPost {
+					var member admindirectoryv1.Member
+					if err := json.NewDecoder(req.Body).Decode(&member); err != nil {
+						t.Error(err)
+					} else if member.Email != "current@example.com" || member.Role != "MEMBER" {
+						t.Errorf("unexpected inserted member: %+v", member)
+					}
+				}
+				return test.Response(status, body)
+			}
+		}
+
+		for _, tc := range []struct {
+			admin                bool
+			method, path, status string
+			body                 string
+			wantError            bool
+			wantAdmin            bool
+		}{
+			{true, http.MethodPost, membersPath, "200 OK", `{}`, false, true},
+			{true, http.MethodPost, membersPath, "409 Conflict", `{"error":{"code":409}}`, false, true},
+			{false, http.MethodDelete, membersPath + "/123", "403 Forbidden", `{"error":{"code":403}}`, true, true},
+			{false, http.MethodDelete, membersPath + "/123", "204 No Content", "", false, false},
+			{false, http.MethodDelete, membersPath + "/123", "404 Not Found", `{"error":{"code":404}}`, false, false},
+		} {
+			httpClient := test.NewTestHttpClient(
+				checkRequest(http.MethodGet, usersPath+"/123", "200 OK", profile),
+				checkRequest(tc.method, tc.path, tc.status, tc.body),
+			)
+			svc, err := admindirectoryv1.NewService(ctx, option.WithHTTPClient(httpClient))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := usersyncer.New(pool, adminGroupPrefix, "", domain, nil, svc, log).SetAdmin(ctx, target, tc.admin); (err != nil) != tc.wantError {
+				t.Fatalf("after %s (%s): got error %v, want error: %t", tc.method, tc.status, err, tc.wantError)
+			}
+			u, err := user.GetByExternalID(ctx, target.ExternalID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if u.Email != target.Email || u.IsAdmin() != tc.wantAdmin {
+				t.Errorf("after %s (%s): got %s with isAdmin=%t, want %s with isAdmin=%t", tc.method, tc.status, u.Email, u.IsAdmin(), target.Email, tc.wantAdmin)
+			}
 		}
 	})
 
