@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/http"
 	"strings"
 	"sync"
 	"time"
@@ -19,7 +20,6 @@ import (
 	zitadelgrpcuser "github.com/zitadel/zitadel-go/v3/pkg/client/zitadel/user/v2"
 	"go.opentelemetry.io/otel"
 	admindirectoryv1 "google.golang.org/api/admin/directory/v1"
-	"google.golang.org/api/googleapi"
 	"google.golang.org/api/impersonate"
 	"google.golang.org/api/option"
 )
@@ -119,8 +119,7 @@ func NewFromConfig(ctx context.Context, pool *pgxpool.Pool, serviceAccount, subj
 // the API database. Users are created or updated, and users absent from both
 // sources are removed. Only tenant users are synchronized into Zitadel.
 //
-// Synced users present in the admin group in the Google Directory will also be granted the admin role in Nais API, and
-// existing admins that no longer exist in the admin group will get the admin role revoked.
+// The admin group in Google Directory determines who has the admin role in Nais API.
 func (s *Usersynchronizer) Sync(ctx context.Context) (result SyncResult, err error) {
 	var export sync.WaitGroup
 	defer export.Wait()
@@ -168,13 +167,15 @@ func (s *Usersynchronizer) Sync(ctx context.Context) (result SyncResult, err err
 		return result, fmt.Errorf("begin transaction: %w", err)
 	}
 	defer func() {
-		if err := tx.Rollback(ctx); err == nil {
-			return
-		} else if !errors.Is(err, pgx.ErrTxClosed) {
-			s.log.WithError(err).Errorf("rollback transaction")
+		if err := tx.Rollback(ctx); err != nil && !errors.Is(err, pgx.ErrTxClosed) {
+			s.log.WithError(err).Error("roll back user sync")
 		}
 	}()
 	querier := s.querier.WithTx(tx)
+	// Serialize with mutations before taking any user row locks or reading the admin group.
+	if err := querier.LockAdminUpdates(ctx); err != nil {
+		return result, fmt.Errorf("lock admin updates: %w", err)
+	}
 
 	users, err := getUsers(ctx, querier)
 	if err != nil {
@@ -232,7 +233,7 @@ func (s *Usersynchronizer) Sync(ctx context.Context) (result SyncResult, err err
 	}
 	changes.Deleted = len(users.byID)
 
-	if err := assignAdmins(ctx, querier, s.service.Members, s.adminGroupPrefix, s.tenantDomain, googleUserMap, s.log); err != nil {
+	if err := assignAdmins(ctx, querier, s.service.Members, s.adminGroupEmail(), googleUserMap, s.log); err != nil {
 		return result, err
 	}
 
@@ -431,10 +432,9 @@ func deleteUnknownUsers(ctx context.Context, querier usersyncsql.Querier, unknow
 	return nil
 }
 
-// assignAdmins assigns the global admin role to members of the admin group in the Google Directory of the tenant.
-// Existing admins that is no longer a member of the admin group will have the admin role revoked.
-func assignAdmins(ctx context.Context, querier usersyncsql.Querier, membersService *admindirectoryv1.MembersService, adminGroupPrefix, tenantDomain string, googleUsers map[string]*usersyncsql.User, log logrus.FieldLogger) error {
-	admins, err := getAdminGroupMembers(ctx, membersService, adminGroupPrefix, tenantDomain, googleUsers, log)
+// assignAdmins reconciles admin access with the tenant's admin group.
+func assignAdmins(ctx context.Context, querier usersyncsql.Querier, membersService *admindirectoryv1.MembersService, adminGroup string, googleUsers map[string]*usersyncsql.User, log logrus.FieldLogger) error {
+	admins, err := getAdminGroupMembers(ctx, membersService, adminGroup, googleUsers, log)
 	if err != nil {
 		return err
 	}
@@ -464,21 +464,22 @@ func assignAdmins(ctx context.Context, querier usersyncsql.Querier, membersServi
 	}
 
 	for _, admin := range admins {
-		if !admin.Admin {
-			log.WithField("email", admin.Email).Infof("assign admin role")
-			if err := querier.AssignGlobalAdmin(ctx, admin.ID); err != nil {
-				return err
-			}
+		if admin.Admin {
+			continue
+		}
+		log.WithField("email", admin.Email).Infof("assign admin role")
+		if err := querier.AssignGlobalAdmin(ctx, admin.ID); err != nil {
+			return err
+		}
 
-			if err := querier.CreateLogEntry(ctx, usersyncsql.CreateLogEntryParams{
-				Action:    usersyncsql.UsersyncLogEntryActionAssignRole,
-				UserID:    admin.ID,
-				UserName:  admin.Name,
-				UserEmail: admin.Email,
-				RoleName:  new("Admin"),
-			}); err != nil {
-				log.WithError(err).Errorf("create user sync log entry")
-			}
+		if err := querier.CreateLogEntry(ctx, usersyncsql.CreateLogEntryParams{
+			Action:    usersyncsql.UsersyncLogEntryActionAssignRole,
+			UserID:    admin.ID,
+			UserName:  admin.Name,
+			UserEmail: admin.Email,
+			RoleName:  new("Admin"),
+		}); err != nil {
+			log.WithError(err).Errorf("create user sync log entry")
 		}
 	}
 
@@ -486,15 +487,12 @@ func assignAdmins(ctx context.Context, querier usersyncsql.Querier, membersServi
 }
 
 // getAdminGroupMembers fetches all users in the admin group from the Google Directory of the tenant.
-func getAdminGroupMembers(ctx context.Context, membersService *admindirectoryv1.MembersService, adminGroupPrefix, tenantDomain string, googleUsers map[string]*usersyncsql.User, log logrus.FieldLogger) (map[uuid.UUID]*usersyncsql.User, error) {
-	adminGroup := adminGroupPrefix + "@" + tenantDomain
+func getAdminGroupMembers(ctx context.Context, membersService *admindirectoryv1.MembersService, adminGroup string, googleUsers map[string]*usersyncsql.User, log logrus.FieldLogger) (map[uuid.UUID]*usersyncsql.User, error) {
 	admins := make(map[uuid.UUID]*usersyncsql.User)
 	groupMembers, err := listActiveGroupUsers(ctx, membersService, adminGroup)
 	if err != nil {
-		if googleError, ok := err.(*googleapi.Error); ok && googleError.Code == 404 {
-			// Special case: When the group does not exist we want to remove all existing admins. The group might have
-			// never been created by the tenant admins in the first place, or it might have been deleted. In any case,
-			// we want to treat this case as if the group exists, and that it is empty, effectively removing all admins.
+		if hasGoogleStatus(err, http.StatusNotFound) {
+			// Treat a missing group as empty, revoking admin access for all users.
 			log.WithField("group_name", adminGroup).Warnf("api admins group does not exist")
 			return admins, nil
 		}

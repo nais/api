@@ -354,6 +354,16 @@ func (q *Queries) ListRoles(ctx context.Context) ([]*UserRole, error) {
 	return items, nil
 }
 
+const lockAdminUpdates = `-- name: LockAdminUpdates :exec
+SELECT
+	PG_ADVISORY_XACT_LOCK(HASHTEXT ('nais-usersync'), 0)
+`
+
+func (q *Queries) LockAdminUpdates(ctx context.Context) error {
+	_, err := q.db.Exec(ctx, lockAdminUpdates)
+	return err
+}
+
 const revokeGlobalAdmin = `-- name: RevokeGlobalAdmin :exec
 UPDATE users
 SET
@@ -383,6 +393,29 @@ type RevokeGlobalRoleParams struct {
 func (q *Queries) RevokeGlobalRole(ctx context.Context, arg RevokeGlobalRoleParams) error {
 	_, err := q.db.Exec(ctx, revokeGlobalRole, arg.UserID, arg.RoleName)
 	return err
+}
+
+const setGlobalAdmin = `-- name: SetGlobalAdmin :execrows
+UPDATE users
+SET
+	admin = $1
+WHERE
+	id = $2
+	AND external_id = $3
+`
+
+type SetGlobalAdminParams struct {
+	Admin      bool
+	ID         uuid.UUID
+	ExternalID string
+}
+
+func (q *Queries) SetGlobalAdmin(ctx context.Context, arg SetGlobalAdminParams) (int64, error) {
+	result, err := q.db.Exec(ctx, setGlobalAdmin, arg.Admin, arg.ID, arg.ExternalID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const update = `-- name: Update :exec

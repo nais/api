@@ -84,6 +84,70 @@ func (ec *executionContext) field_User_teams_args(ctx context.Context, rawArgs m
 
 // region    **************************** field.gotpl *****************************
 
+func (ec *executionContext) _GrantUserAdminPayload_user(ctx context.Context, field graphql.CollectedField, obj *user.GrantUserAdminPayload) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_GrantUserAdminPayload_user(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.User, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *user.User) graphql.Marshaler {
+			return ec.marshalNUser2ᚖgithubᚗcomᚋnaisᚋapiᚋinternalᚋuserᚐUser(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_GrantUserAdminPayload_user(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "GrantUserAdminPayload",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_User(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _RevokeUserAdminPayload_user(ctx context.Context, field graphql.CollectedField, obj *user.RevokeUserAdminPayload) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_RevokeUserAdminPayload_user(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.User, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *user.User) graphql.Marshaler {
+			return ec.marshalNUser2ᚖgithubᚗcomᚋnaisᚋapiᚋinternalᚋuserᚐUser(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_RevokeUserAdminPayload_user(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "RevokeUserAdminPayload",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_User(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
 func (ec *executionContext) _User_id(ctx context.Context, field graphql.CollectedField, obj *user.User) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -421,6 +485,66 @@ func (ec *executionContext) fieldContext_UserEdge_node(_ context.Context, field 
 
 // region    **************************** input.gotpl *****************************
 
+func (ec *executionContext) unmarshalInputGrantUserAdminInput(ctx context.Context, obj any) (user.GrantUserAdminInput, error) {
+	var it user.GrantUserAdminInput
+	if obj == nil {
+		return it, nil
+	}
+
+	asMap := map[string]any{}
+	for k, v := range obj.(map[string]any) {
+		asMap[k] = v
+	}
+
+	fieldsInOrder := [...]string{"userEmail"}
+	for _, k := range fieldsInOrder {
+		v, ok := asMap[k]
+		if !ok {
+			continue
+		}
+		switch k {
+		case "userEmail":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("userEmail"))
+			data, err := ec.unmarshalNString2string(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.UserEmail = data
+		}
+	}
+	return it, nil
+}
+
+func (ec *executionContext) unmarshalInputRevokeUserAdminInput(ctx context.Context, obj any) (user.RevokeUserAdminInput, error) {
+	var it user.RevokeUserAdminInput
+	if obj == nil {
+		return it, nil
+	}
+
+	asMap := map[string]any{}
+	for k, v := range obj.(map[string]any) {
+		asMap[k] = v
+	}
+
+	fieldsInOrder := [...]string{"userEmail"}
+	for _, k := range fieldsInOrder {
+		v, ok := asMap[k]
+		if !ok {
+			continue
+		}
+		switch k {
+		case "userEmail":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("userEmail"))
+			data, err := ec.unmarshalNString2string(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.UserEmail = data
+		}
+	}
+	return it, nil
+}
+
 func (ec *executionContext) unmarshalInputUserFilter(ctx context.Context, obj any) (user.UserFilter, error) {
 	var it user.UserFilter
 	if obj == nil {
@@ -562,6 +686,84 @@ func (ec *executionContext) _AuthenticatedUser(ctx context.Context, sel ast.Sele
 // endregion ************************** interface.gotpl ***************************
 
 // region    **************************** object.gotpl ****************************
+
+var grantUserAdminPayloadImplementors = []string{"GrantUserAdminPayload"}
+
+func (ec *executionContext) _GrantUserAdminPayload(ctx context.Context, sel ast.SelectionSet, obj *user.GrantUserAdminPayload) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, grantUserAdminPayloadImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := make(map[string]*graphql.FieldSet)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("GrantUserAdminPayload")
+		case "user":
+			out.Values[i] = ec._GrantUserAdminPayload_user(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	atomic.AddInt32(&ec.Deferred, int32(min(len(deferred), math.MaxInt32)))
+
+	for label, dfs := range deferred {
+		ec.ProcessDeferredGroup(graphql.DeferredGroup{
+			Label:    label,
+			Path:     graphql.GetPath(ctx),
+			FieldSet: dfs,
+			Context:  ctx,
+		})
+	}
+
+	return out
+}
+
+var revokeUserAdminPayloadImplementors = []string{"RevokeUserAdminPayload"}
+
+func (ec *executionContext) _RevokeUserAdminPayload(ctx context.Context, sel ast.SelectionSet, obj *user.RevokeUserAdminPayload) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, revokeUserAdminPayloadImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := make(map[string]*graphql.FieldSet)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("RevokeUserAdminPayload")
+		case "user":
+			out.Values[i] = ec._RevokeUserAdminPayload_user(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	atomic.AddInt32(&ec.Deferred, int32(min(len(deferred), math.MaxInt32)))
+
+	for label, dfs := range deferred {
+		ec.ProcessDeferredGroup(graphql.DeferredGroup{
+			Label:    label,
+			Path:     graphql.GetPath(ctx),
+			FieldSet: dfs,
+			Context:  ctx,
+		})
+	}
+
+	return out
+}
 
 var userImplementors = []string{"User", "Node", "AuthenticatedUser"}
 
@@ -765,6 +967,44 @@ func (ec *executionContext) marshalNAuthenticatedUser2githubᚗcomᚋnaisᚋapi�
 		return graphql.Null
 	}
 	return ec._AuthenticatedUser(ctx, sel, v)
+}
+
+func (ec *executionContext) unmarshalNGrantUserAdminInput2githubᚗcomᚋnaisᚋapiᚋinternalᚋuserᚐGrantUserAdminInput(ctx context.Context, v any) (user.GrantUserAdminInput, error) {
+	res, err := ec.unmarshalInputGrantUserAdminInput(ctx, v)
+	return res, graphql.ErrorOnPath(ctx, err)
+}
+
+func (ec *executionContext) marshalNGrantUserAdminPayload2githubᚗcomᚋnaisᚋapiᚋinternalᚋuserᚐGrantUserAdminPayload(ctx context.Context, sel ast.SelectionSet, v user.GrantUserAdminPayload) graphql.Marshaler {
+	return ec._GrantUserAdminPayload(ctx, sel, &v)
+}
+
+func (ec *executionContext) marshalNGrantUserAdminPayload2ᚖgithubᚗcomᚋnaisᚋapiᚋinternalᚋuserᚐGrantUserAdminPayload(ctx context.Context, sel ast.SelectionSet, v *user.GrantUserAdminPayload) graphql.Marshaler {
+	if v == nil {
+		if !graphql.HasFieldError(ctx, graphql.GetFieldContext(ctx)) {
+			graphql.AddErrorf(ctx, "the requested element is null which the schema does not allow")
+		}
+		return graphql.Null
+	}
+	return ec._GrantUserAdminPayload(ctx, sel, v)
+}
+
+func (ec *executionContext) unmarshalNRevokeUserAdminInput2githubᚗcomᚋnaisᚋapiᚋinternalᚋuserᚐRevokeUserAdminInput(ctx context.Context, v any) (user.RevokeUserAdminInput, error) {
+	res, err := ec.unmarshalInputRevokeUserAdminInput(ctx, v)
+	return res, graphql.ErrorOnPath(ctx, err)
+}
+
+func (ec *executionContext) marshalNRevokeUserAdminPayload2githubᚗcomᚋnaisᚋapiᚋinternalᚋuserᚐRevokeUserAdminPayload(ctx context.Context, sel ast.SelectionSet, v user.RevokeUserAdminPayload) graphql.Marshaler {
+	return ec._RevokeUserAdminPayload(ctx, sel, &v)
+}
+
+func (ec *executionContext) marshalNRevokeUserAdminPayload2ᚖgithubᚗcomᚋnaisᚋapiᚋinternalᚋuserᚐRevokeUserAdminPayload(ctx context.Context, sel ast.SelectionSet, v *user.RevokeUserAdminPayload) graphql.Marshaler {
+	if v == nil {
+		if !graphql.HasFieldError(ctx, graphql.GetFieldContext(ctx)) {
+			graphql.AddErrorf(ctx, "the requested element is null which the schema does not allow")
+		}
+		return graphql.Null
+	}
+	return ec._RevokeUserAdminPayload(ctx, sel, v)
 }
 
 func (ec *executionContext) marshalNUser2githubᚗcomᚋnaisᚋapiᚋinternalᚋuserᚐUser(ctx context.Context, sel ast.SelectionSet, v user.User) graphql.Marshaler {

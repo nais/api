@@ -11,6 +11,22 @@ import (
 	"github.com/nais/api/internal/user"
 )
 
+func (r *mutationResolver) GrantUserAdmin(ctx context.Context, input user.GrantUserAdminInput) (*user.GrantUserAdminPayload, error) {
+	updated, err := r.setUserAdmin(ctx, input.UserEmail, true)
+	if err != nil {
+		return nil, err
+	}
+	return &user.GrantUserAdminPayload{User: updated}, nil
+}
+
+func (r *mutationResolver) RevokeUserAdmin(ctx context.Context, input user.RevokeUserAdminInput) (*user.RevokeUserAdminPayload, error) {
+	updated, err := r.setUserAdmin(ctx, input.UserEmail, false)
+	if err != nil {
+		return nil, err
+	}
+	return &user.RevokeUserAdminPayload{User: updated}, nil
+}
+
 func (r *queryResolver) Users(ctx context.Context, first *int, after *pagination.Cursor, last *int, before *pagination.Cursor, orderBy *user.UserOrder, filter *user.UserFilter) (*pagination.Connection[*user.User], error) {
 	page, err := pagination.ParsePage(first, after, last, before)
 	if err != nil {

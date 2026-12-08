@@ -142,6 +142,20 @@ WHERE
 	id = @id
 ;
 
+-- name: LockAdminUpdates :exec
+SELECT
+	PG_ADVISORY_XACT_LOCK(HASHTEXT ('nais-usersync'), 0)
+;
+
+-- name: SetGlobalAdmin :execrows
+UPDATE users
+SET
+	admin = @admin
+WHERE
+	id = @id
+	AND external_id = @external_id
+;
+
 -- name: RevokeGlobalAdmin :exec
 UPDATE users
 SET

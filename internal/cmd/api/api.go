@@ -174,11 +174,18 @@ func run(ctx context.Context, cfg *Config, log logrus.FieldLogger) error {
 	}
 	pubsubTopic := pubsubClient.Topic(cfg.PubSub.APITopic)
 
+	usersyncLog := log.WithField("subsystem", "usersync")
+	userSync, err := newUsersyncer(ctx, pool, cfg, usersyncLog)
+	if err != nil {
+		return fmt.Errorf("set up usersyncer: %w", err)
+	}
+
 	graphHandler, err := graph.NewHandler(gengql.Config{
 		Resolvers: graph.NewResolver(
 			cfg.Tenant,
 			&graph.TopicWrapper{Topic: pubsubTopic},
 			graph.WithLogger(log),
+			graph.WithUserSync(userSync),
 		),
 		Complexity: gengql.NewComplexityRoot(),
 	}, log.WithField("subsystem", "graph"))
@@ -420,9 +427,11 @@ func run(ctx context.Context, cfg *Config, log logrus.FieldLogger) error {
 		return nil
 	})
 
-	wg.Go(func() error {
-		return runUsersync(ctx, pool, cfg, log.WithField("subsystem", "usersync"))
-	})
+	if userSync != nil {
+		wg.Go(func() error {
+			return runUsersync(ctx, userSync, usersyncLog)
+		})
+	}
 
 	wg.Go(func() error {
 		return costUpdater(ctx, pool, cfg, log.WithField("subsystem", "cost_updater"))
