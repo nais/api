@@ -55,18 +55,21 @@ func (s *AccessGrantSubject) subjectType() AccessGrantSubjectType {
 }
 
 type AccessGrantSubjectFilter struct {
-	Search        *string
-	RecipientType *AccessGrantSubjectType
-	RoleID        *ident.Ident
-	Managed       *bool
-	Conditional   *bool
-	ExpiresBefore *time.Time
+	Search         *string
+	RecipientType  *AccessGrantSubjectType
+	RecipientTypes []AccessGrantSubjectType
+	RoleID         *ident.Ident
+	RoleIDs        []ident.Ident
+	Managed        *bool
+	Conditional    *bool
+	ExpiresBefore  *time.Time
 }
 
 type accessGrantSubjectFilter struct {
 	AccessGrantSubjectFilter
-	roleID   *uuid.UUID
-	excluded map[ident.Ident]bool
+	roleIDs      map[uuid.UUID]struct{}
+	legacyRoleID *uuid.UUID
+	excluded     map[ident.Ident]bool
 }
 
 func prepareAccessGrantSubjectFilter(ctx context.Context, team slug.Slug, subjects []*AccessGrantSubject, input *AccessGrantSubjectFilter) (accessGrantSubjectFilter, error) {
@@ -75,12 +78,21 @@ func prepareAccessGrantSubjectFilter(ctx context.Context, team slug.Slug, subjec
 		return filter, nil
 	}
 	filter.AccessGrantSubjectFilter = *input
+	filter.roleIDs = make(map[uuid.UUID]struct{}, len(input.RoleIDs))
+	for _, id := range input.RoleIDs {
+		roleID, err := parseAccessID(id, accessRoleIdent)
+		if err != nil {
+			return filter, err
+		}
+		filter.roleIDs[roleID] = struct{}{}
+	}
 	if input.RoleID != nil {
 		roleID, err := parseAccessID(*input.RoleID, accessRoleIdent)
 		if err != nil {
 			return filter, err
 		}
-		filter.roleID = &roleID
+		filter.roleIDs[roleID] = struct{}{}
+		filter.legacyRoleID = &roleID
 	}
 	if input.Search != nil {
 		search := strings.TrimSpace(*input.Search)
@@ -144,11 +156,15 @@ func (f accessGrantSubjectFilter) matchesTerms(binding *Binding) bool {
 }
 
 func (f accessGrantSubjectFilter) matchesType(kind AccessGrantSubjectType) bool {
-	return f.RecipientType == nil || *f.RecipientType == kind
+	if f.RecipientType != nil && *f.RecipientType == kind {
+		return true
+	}
+	return (f.RecipientType == nil && len(f.RecipientTypes) == 0) || slices.Contains(f.RecipientTypes, kind)
 }
 
 func (f accessGrantSubjectFilter) matchesRole(binding *Binding) bool {
-	return f.roleID == nil || *f.roleID == binding.RoleID
+	_, matches := f.roleIDs[binding.RoleID]
+	return len(f.roleIDs) == 0 || matches
 }
 
 func (f accessGrantSubjectFilter) matchesSource(binding *Binding) bool {
@@ -187,6 +203,7 @@ type AccessGrantSubjectFacets struct {
 	Managed        []model.BooleanFacetItem
 	SelectedRole   *AccessGrantRoleFacet
 	roles          []*AccessGrantRoleFacet
+	selectedRoles  []*AccessGrantRoleFacet
 }
 
 type AccessGrantSubjectTypeFacet struct {
@@ -201,7 +218,8 @@ type AccessGrantRoleFacet struct {
 }
 
 type AccessGrantRoleFacetFilter struct {
-	Search *string
+	Search       *string
+	SelectedOnly *bool
 }
 
 type (
@@ -215,11 +233,16 @@ func (f *AccessGrantSubjectFacets) Roles(filter *AccessGrantRoleFacetFilter, fir
 		return nil, err
 	}
 	options := f.roles
-	if filter != nil && filter.Search != nil {
-		if search := strings.TrimSpace(*filter.Search); search != "" {
-			options = slices.DeleteFunc(slices.Clone(options), func(role *AccessGrantRoleFacet) bool {
-				return !containsFold(role.Name, search)
-			})
+	if filter != nil {
+		if filter.SelectedOnly != nil && *filter.SelectedOnly {
+			options = f.selectedRoles
+		}
+		if filter.Search != nil {
+			if search := strings.TrimSpace(*filter.Search); search != "" {
+				options = slices.DeleteFunc(slices.Clone(options), func(role *AccessGrantRoleFacet) bool {
+					return !containsFold(role.Name, search)
+				})
+			}
 		}
 	}
 	return pagination.NewConnection(pagination.Slice(options, page), page, len(options)), nil
@@ -233,7 +256,7 @@ func (c *AccessGrantSubjectConnection) Facets(ctx context.Context) (*AccessGrant
 	for _, kind := range accessGrantSubjectTypes {
 		facets.RecipientTypes = append(facets.RecipientTypes, AccessGrantSubjectTypeFacet{Value: kind, Count: types[kind]})
 	}
-	if len(roleCounts) == 0 && c.filter.roleID == nil {
+	if len(roleCounts) == 0 && len(c.filter.roleIDs) == 0 {
 		return facets, nil
 	}
 
@@ -256,13 +279,18 @@ func (c *AccessGrantSubjectConnection) Facets(ctx context.Context) (*AccessGrant
 	for id, count := range roleCounts {
 		facets.roles = append(facets.roles, option(id, count))
 	}
-	slices.SortFunc(facets.roles, func(a, b *AccessGrantRoleFacet) int {
+	compare := func(a, b *AccessGrantRoleFacet) int {
 		if order := strings.Compare(strings.ToLower(a.Name), strings.ToLower(b.Name)); order != 0 {
 			return order
 		}
 		return strings.Compare(a.RoleID.ID, b.RoleID.ID)
-	})
-	if id := c.filter.roleID; id != nil {
+	}
+	slices.SortFunc(facets.roles, compare)
+	for id := range c.filter.roleIDs {
+		facets.selectedRoles = append(facets.selectedRoles, option(id, roleCounts[id]))
+	}
+	slices.SortFunc(facets.selectedRoles, compare)
+	if id := c.filter.legacyRoleID; id != nil {
 		facets.SelectedRole = option(*id, roleCounts[*id])
 	}
 	return facets, nil

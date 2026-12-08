@@ -2664,7 +2664,7 @@ func (ec *executionContext) unmarshalInputAccessGrantRoleFacetFilter(ctx context
 		asMap[k] = v
 	}
 
-	fieldsInOrder := [...]string{"search"}
+	fieldsInOrder := [...]string{"search", "selectedOnly"}
 	for _, k := range fieldsInOrder {
 		v, ok := asMap[k]
 		if !ok {
@@ -2678,6 +2678,13 @@ func (ec *executionContext) unmarshalInputAccessGrantRoleFacetFilter(ctx context
 				return it, err
 			}
 			it.Search = data
+		case "selectedOnly":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("selectedOnly"))
+			data, err := ec.unmarshalOBoolean2ᚖbool(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.SelectedOnly = data
 		}
 	}
 	return it, nil
@@ -2745,7 +2752,7 @@ func (ec *executionContext) unmarshalInputAccessGrantSubjectFilter(ctx context.C
 		asMap[k] = v
 	}
 
-	fieldsInOrder := [...]string{"search", "recipientType", "roleID", "managed", "conditional", "expiresBefore"}
+	fieldsInOrder := [...]string{"search", "recipientType", "recipientTypes", "roleID", "roleIDs", "managed", "conditional", "expiresBefore"}
 	for _, k := range fieldsInOrder {
 		v, ok := asMap[k]
 		if !ok {
@@ -2766,6 +2773,13 @@ func (ec *executionContext) unmarshalInputAccessGrantSubjectFilter(ctx context.C
 				return it, err
 			}
 			it.RecipientType = data
+		case "recipientTypes":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("recipientTypes"))
+			data, err := ec.unmarshalOAccessGrantSubjectType2ᚕgithubᚗcomᚋnaisᚋapiᚋinternalᚋauthᚋiamᚐAccessGrantSubjectTypeᚄ(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.RecipientTypes = data
 		case "roleID":
 			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("roleID"))
 			data, err := ec.unmarshalOID2ᚖgithubᚗcomᚋnaisᚋapiᚋinternalᚋgraphᚋidentᚐIdent(ctx, v)
@@ -2773,6 +2787,13 @@ func (ec *executionContext) unmarshalInputAccessGrantSubjectFilter(ctx context.C
 				return it, err
 			}
 			it.RoleID = data
+		case "roleIDs":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("roleIDs"))
+			data, err := ec.unmarshalOID2ᚕgithubᚗcomᚋnaisᚋapiᚋinternalᚋgraphᚋidentᚐIdentᚄ(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.RoleIDs = data
 		case "managed":
 			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("managed"))
 			data, err := ec.unmarshalOBoolean2ᚖbool(ctx, v)
@@ -5157,6 +5178,43 @@ func (ec *executionContext) unmarshalOAccessGrantSubjectFilter2ᚖgithubᚗcom�
 	}
 	res, err := ec.unmarshalInputAccessGrantSubjectFilter(ctx, v)
 	return &res, graphql.ErrorOnPath(ctx, err)
+}
+
+func (ec *executionContext) unmarshalOAccessGrantSubjectType2ᚕgithubᚗcomᚋnaisᚋapiᚋinternalᚋauthᚋiamᚐAccessGrantSubjectTypeᚄ(ctx context.Context, v any) ([]iam.AccessGrantSubjectType, error) {
+	if v == nil {
+		return nil, nil
+	}
+	var vSlice []any
+	vSlice = graphql.CoerceList(v)
+	var err error
+	res := make([]iam.AccessGrantSubjectType, len(vSlice))
+	for i := range vSlice {
+		ctx := graphql.WithPathContext(ctx, graphql.NewPathWithIndex(i))
+		res[i], err = ec.unmarshalNAccessGrantSubjectType2githubᚗcomᚋnaisᚋapiᚋinternalᚋauthᚋiamᚐAccessGrantSubjectType(ctx, vSlice[i])
+		if err != nil {
+			return nil, err
+		}
+	}
+	return res, nil
+}
+
+func (ec *executionContext) marshalOAccessGrantSubjectType2ᚕgithubᚗcomᚋnaisᚋapiᚋinternalᚋauthᚋiamᚐAccessGrantSubjectTypeᚄ(ctx context.Context, sel ast.SelectionSet, v []iam.AccessGrantSubjectType) graphql.Marshaler {
+	if v == nil {
+		return graphql.Null
+	}
+	ret := graphql.MarshalSliceConcurrently(ctx, len(v), 0, false, func(ctx context.Context, i int) graphql.Marshaler {
+		fc := graphql.GetFieldContext(ctx)
+		fc.Result = &v[i]
+		return ec.marshalNAccessGrantSubjectType2githubᚗcomᚋnaisᚋapiᚋinternalᚋauthᚋiamᚐAccessGrantSubjectType(ctx, sel, v[i])
+	})
+
+	for _, e := range ret {
+		if e == graphql.Null {
+			return graphql.Null
+		}
+	}
+
+	return ret
 }
 
 func (ec *executionContext) unmarshalOAccessGrantSubjectType2ᚖgithubᚗcomᚋnaisᚋapiᚋinternalᚋauthᚋiamᚐAccessGrantSubjectType(ctx context.Context, v any) (*iam.AccessGrantSubjectType, error) {

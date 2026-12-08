@@ -28641,10 +28641,14 @@ type AccessGrantEdge {
 input AccessGrantSubjectFilter {
 	"Match a recipient's name, email, group name, or repository name, ignoring case."
 	search: String
-	"Only include recipients of this type."
+	"Include recipients of this type. Use recipientTypes to select multiple types."
 	recipientType: AccessGrantSubjectType
-	"Only include recipients with this role."
+	"Include recipients of any of these types or the type supplied as recipientType."
+	recipientTypes: [AccessGrantSubjectType!]
+	"Include recipients with this role. Use roleIDs to select multiple roles."
 	roleID: ID
+	"Include recipients with any of these roles or the role supplied as roleID."
+	roleIDs: [ID!]
 	"True for managed grants, false for manually assigned grants."
 	managed: Boolean
 	"True for grants with a condition, false for grants without one."
@@ -28735,6 +28739,8 @@ type AccessGrantSubjectTypeFacet {
 input AccessGrantRoleFacetFilter {
 	"Match a role name, ignoring case."
 	search: String
+	"Only list roles selected in the recipient filter, including ones no longer granted on the team."
+	selectedOnly: Boolean
 }
 
 "A role that can be used to filter grant recipients."

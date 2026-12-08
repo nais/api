@@ -634,6 +634,10 @@ func TestViewerAccessPreflightBatchHiddenTargetsAndExpiryRace(t *testing.T) {
 					pageInfo { totalCount }
 					facets {
 						selectedRole { roleID name count }
+						selectedRoles: roles(filter: {selectedOnly: true}, first: 1) {
+							nodes { roleID name count }
+							pageInfo { totalCount hasNextPage }
+						}
 						roles(filter: $roleFilter, first: 1) { nodes { roleID name count } }
 					}
 				}
@@ -654,7 +658,14 @@ func TestViewerAccessPreflightBatchHiddenTargetsAndExpiryRace(t *testing.T) {
 		wantFacet := map[string]any{"roleID": role["id"], "name": role["name"], "count": float64(1)}
 		wantMatches := map[string]any{
 			"nodes": []any{map[string]any{"recipientID": recipientID}}, "pageInfo": map[string]any{"totalCount": float64(1)},
-			"facets": map[string]any{"selectedRole": wantFacet, "roles": map[string]any{"nodes": []any{wantFacet}}},
+			"facets": map[string]any{
+				"selectedRole": wantFacet,
+				"selectedRoles": map[string]any{
+					"nodes":    []any{wantFacet},
+					"pageInfo": map[string]any{"totalCount": float64(1), "hasNextPage": false},
+				},
+				"roles": map[string]any{"nodes": []any{wantFacet}},
+			},
 		}
 		if diff := cmp.Diff(wantMatches, matches); diff != "" {
 			t.Errorf("filtered user recipients and role facets (-want +got):\n%s", diff)
@@ -838,6 +849,17 @@ func TestViewerAccessPreflightBatchHiddenTargetsAndExpiryRace(t *testing.T) {
 		gotAccounts := search(tadminActor, map[string]any{"search": "VAULT-AGENT", "recipientType": "SERVICE_ACCOUNT"}, "")
 		if diff := cmp.Diff([]any{map[string]any{"recipientID": accountID}}, gotAccounts["nodes"]); diff != "" {
 			t.Errorf("filtered service account recipients (-want +got):\n%s", diff)
+		}
+		multiple := search(tadminActor, map[string]any{
+			"recipientTypes": []any{"SERVICE_ACCOUNT", "GROUP"},
+			"roleIDs":        []any{role["id"], findRole("tenant", "Owner")["id"], role["id"]},
+		}, "JOB EDITOR")
+		if got := multiple["pageInfo"].(map[string]any)["totalCount"]; got != float64(2) {
+			t.Errorf("expected a service account and a group matching either selected role, got %v", multiple)
+		}
+		selectedRoles := multiple["facets"].(map[string]any)["selectedRoles"].(map[string]any)
+		if diff := cmp.Diff(map[string]any{"totalCount": float64(2), "hasNextPage": true}, selectedRoles["pageInfo"]); diff != "" {
+			t.Errorf("selected roles should paginate independently of the role search, without duplicates (-want +got):\n%s", diff)
 		}
 		if got := execGQL(accountActor, subjectLookup, map[string]any{"id": accountSubjectID}); got["errors"] == nil {
 			t.Errorf("subject node lookups should require the same IAM read permission: %v", got)

@@ -104,7 +104,7 @@ func TestAccessGrantSubjectFiltersMatchOneGrantAndCountRecipients(t *testing.T) 
 		AccessGrantSubjectFilter: AccessGrantSubjectFilter{
 			RecipientType: new(SubjectUser), Managed: new(false), Conditional: new(true), ExpiresBefore: &until,
 		},
-		roleID: &editor,
+		roleIDs: map[uuid.UUID]struct{}{editor: {}},
 	}
 	subjects := groupAccessGrantSubjects("payments", bindings)
 	page, err := pagination.ParsePage(new(1), nil, nil, nil)
@@ -128,5 +128,14 @@ func TestAccessGrantSubjectFiltersMatchOneGrantAndCountRecipients(t *testing.T) 
 	}
 	if diff := cmp.Diff(map[uuid.UUID]int{editor: 1, viewer: 1}, roles); diff != "" {
 		t.Errorf("role counts (-want +got):\n%s", diff)
+	}
+
+	filter.RecipientTypes = []AccessGrantSubjectType{SubjectUser, SubjectServiceAccount}
+	filter.RecipientType = nil
+	filter.roleIDs[viewer] = struct{}{}
+	multiple := accessGrantSubjectConnection("payments", subjects, filter, page)
+	if multiple.PageInfo.TotalCount != 3 || !multiple.PageInfo.HasNextPage ||
+		multiple.Nodes()[0].bindings[0].UserID != &user1 {
+		t.Errorf("expected either selected role and recipient type to match: %v", multiple.PageInfo)
 	}
 }
