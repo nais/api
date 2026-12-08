@@ -218,6 +218,23 @@ type ComplexityRoot struct {
 		Node   func(childComplexity int) int
 	}
 
+	AccessGrantRoleFacet struct {
+		Count  func(childComplexity int) int
+		Name   func(childComplexity int) int
+		RoleID func(childComplexity int) int
+	}
+
+	AccessGrantRoleFacetConnection struct {
+		Edges    func(childComplexity int) int
+		Nodes    func(childComplexity int) int
+		PageInfo func(childComplexity int) int
+	}
+
+	AccessGrantRoleFacetEdge struct {
+		Cursor func(childComplexity int) int
+		Node   func(childComplexity int) int
+	}
+
 	AccessGrantSubject struct {
 		Audience       func(childComplexity int) int
 		Grants         func(childComplexity int, first *int, after *pagination.Cursor, last *int, before *pagination.Cursor) int
@@ -228,6 +245,7 @@ type ComplexityRoot struct {
 
 	AccessGrantSubjectConnection struct {
 		Edges    func(childComplexity int) int
+		Facets   func(childComplexity int) int
 		Nodes    func(childComplexity int) int
 		PageInfo func(childComplexity int) int
 	}
@@ -235,6 +253,18 @@ type ComplexityRoot struct {
 	AccessGrantSubjectEdge struct {
 		Cursor func(childComplexity int) int
 		Node   func(childComplexity int) int
+	}
+
+	AccessGrantSubjectFacets struct {
+		Managed        func(childComplexity int) int
+		RecipientTypes func(childComplexity int) int
+		Roles          func(childComplexity int, filter *iam.AccessGrantRoleFacetFilter, first *int, after *pagination.Cursor, last *int, before *pagination.Cursor) int
+		SelectedRole   func(childComplexity int) int
+	}
+
+	AccessGrantSubjectTypeFacet struct {
+		Count func(childComplexity int) int
+		Value func(childComplexity int) int
 	}
 
 	AccessPermission struct {
@@ -3138,7 +3168,7 @@ type ComplexityRoot struct {
 	}
 
 	Team struct {
-		AccessGrantSubjects       func(childComplexity int, first *int, after *pagination.Cursor, last *int, before *pagination.Cursor) int
+		AccessGrantSubjects       func(childComplexity int, filter *iam.AccessGrantSubjectFilter, first *int, after *pagination.Cursor, last *int, before *pagination.Cursor) int
 		ActivityLog               func(childComplexity int, first *int, after *pagination.Cursor, last *int, before *pagination.Cursor, filter *activitylog.ActivityLogFilter) int
 		Alerts                    func(childComplexity int, first *int, after *pagination.Cursor, last *int, before *pagination.Cursor, orderBy *alerts.AlertOrder, filter *alerts.TeamAlertsFilter) int
 		Applications              func(childComplexity int, first *int, after *pagination.Cursor, last *int, before *pagination.Cursor, orderBy *application.ApplicationOrder, filter *application.TeamApplicationsFilter) int
@@ -4747,6 +4777,62 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 
 		return e.ComplexityRoot.AccessGrantEdge.Node(childComplexity), true
 
+	case "AccessGrantRoleFacet.count":
+		if e.ComplexityRoot.AccessGrantRoleFacet.Count == nil {
+			break
+		}
+
+		return e.ComplexityRoot.AccessGrantRoleFacet.Count(childComplexity), true
+
+	case "AccessGrantRoleFacet.name":
+		if e.ComplexityRoot.AccessGrantRoleFacet.Name == nil {
+			break
+		}
+
+		return e.ComplexityRoot.AccessGrantRoleFacet.Name(childComplexity), true
+
+	case "AccessGrantRoleFacet.roleID":
+		if e.ComplexityRoot.AccessGrantRoleFacet.RoleID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.AccessGrantRoleFacet.RoleID(childComplexity), true
+
+	case "AccessGrantRoleFacetConnection.edges":
+		if e.ComplexityRoot.AccessGrantRoleFacetConnection.Edges == nil {
+			break
+		}
+
+		return e.ComplexityRoot.AccessGrantRoleFacetConnection.Edges(childComplexity), true
+
+	case "AccessGrantRoleFacetConnection.nodes":
+		if e.ComplexityRoot.AccessGrantRoleFacetConnection.Nodes == nil {
+			break
+		}
+
+		return e.ComplexityRoot.AccessGrantRoleFacetConnection.Nodes(childComplexity), true
+
+	case "AccessGrantRoleFacetConnection.pageInfo":
+		if e.ComplexityRoot.AccessGrantRoleFacetConnection.PageInfo == nil {
+			break
+		}
+
+		return e.ComplexityRoot.AccessGrantRoleFacetConnection.PageInfo(childComplexity), true
+
+	case "AccessGrantRoleFacetEdge.cursor":
+		if e.ComplexityRoot.AccessGrantRoleFacetEdge.Cursor == nil {
+			break
+		}
+
+		return e.ComplexityRoot.AccessGrantRoleFacetEdge.Cursor(childComplexity), true
+
+	case "AccessGrantRoleFacetEdge.node":
+		if e.ComplexityRoot.AccessGrantRoleFacetEdge.Node == nil {
+			break
+		}
+
+		return e.ComplexityRoot.AccessGrantRoleFacetEdge.Node(childComplexity), true
+
 	case "AccessGrantSubject.audience":
 		if e.ComplexityRoot.AccessGrantSubject.Audience == nil {
 			break
@@ -4794,6 +4880,13 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 
 		return e.ComplexityRoot.AccessGrantSubjectConnection.Edges(childComplexity), true
 
+	case "AccessGrantSubjectConnection.facets":
+		if e.ComplexityRoot.AccessGrantSubjectConnection.Facets == nil {
+			break
+		}
+
+		return e.ComplexityRoot.AccessGrantSubjectConnection.Facets(childComplexity), true
+
 	case "AccessGrantSubjectConnection.nodes":
 		if e.ComplexityRoot.AccessGrantSubjectConnection.Nodes == nil {
 			break
@@ -4821,6 +4914,53 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.AccessGrantSubjectEdge.Node(childComplexity), true
+
+	case "AccessGrantSubjectFacets.managed":
+		if e.ComplexityRoot.AccessGrantSubjectFacets.Managed == nil {
+			break
+		}
+
+		return e.ComplexityRoot.AccessGrantSubjectFacets.Managed(childComplexity), true
+
+	case "AccessGrantSubjectFacets.recipientTypes":
+		if e.ComplexityRoot.AccessGrantSubjectFacets.RecipientTypes == nil {
+			break
+		}
+
+		return e.ComplexityRoot.AccessGrantSubjectFacets.RecipientTypes(childComplexity), true
+
+	case "AccessGrantSubjectFacets.roles":
+		if e.ComplexityRoot.AccessGrantSubjectFacets.Roles == nil {
+			break
+		}
+
+		args, err := ec.field_AccessGrantSubjectFacets_roles_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.AccessGrantSubjectFacets.Roles(childComplexity, args["filter"].(*iam.AccessGrantRoleFacetFilter), args["first"].(*int), args["after"].(*pagination.Cursor), args["last"].(*int), args["before"].(*pagination.Cursor)), true
+
+	case "AccessGrantSubjectFacets.selectedRole":
+		if e.ComplexityRoot.AccessGrantSubjectFacets.SelectedRole == nil {
+			break
+		}
+
+		return e.ComplexityRoot.AccessGrantSubjectFacets.SelectedRole(childComplexity), true
+
+	case "AccessGrantSubjectTypeFacet.count":
+		if e.ComplexityRoot.AccessGrantSubjectTypeFacet.Count == nil {
+			break
+		}
+
+		return e.ComplexityRoot.AccessGrantSubjectTypeFacet.Count(childComplexity), true
+
+	case "AccessGrantSubjectTypeFacet.value":
+		if e.ComplexityRoot.AccessGrantSubjectTypeFacet.Value == nil {
+			break
+		}
+
+		return e.ComplexityRoot.AccessGrantSubjectTypeFacet.Value(childComplexity), true
 
 	case "AccessPermission.customRoleAllowed":
 		if e.ComplexityRoot.AccessPermission.CustomRoleAllowed == nil {
@@ -17833,7 +17973,7 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 			return 0, false
 		}
 
-		return e.ComplexityRoot.Team.AccessGrantSubjects(childComplexity, args["first"].(*int), args["after"].(*pagination.Cursor), args["last"].(*int), args["before"].(*pagination.Cursor)), true
+		return e.ComplexityRoot.Team.AccessGrantSubjects(childComplexity, args["filter"].(*iam.AccessGrantSubjectFilter), args["first"].(*int), args["after"].(*pagination.Cursor), args["last"].(*int), args["before"].(*pagination.Cursor)), true
 
 	case "Team.activityLog":
 		if e.ComplexityRoot.Team.ActivityLog == nil {
@@ -23993,7 +24133,9 @@ func (e *executableSchema) Exec(ctx context.Context) graphql.ResponseHandler {
 	ec := newExecutionContext(opCtx, e, make(chan graphql.DeferredResult))
 	inputUnmarshalMap := graphql.BuildUnmarshalerMap(
 		ec.unmarshalInputAccessGrantFilter,
+		ec.unmarshalInputAccessGrantRoleFacetFilter,
 		ec.unmarshalInputAccessGrantSelectionInput,
+		ec.unmarshalInputAccessGrantSubjectFilter,
 		ec.unmarshalInputAccessRoleFilter,
 		ec.unmarshalInputActivityLogFilter,
 		ec.unmarshalInputAddConfigValueInput,
@@ -28161,6 +28303,8 @@ extend type Mutation {
 extend type Team {
 	"Recipients with active grants issued directly on this team, ordered by most recent grant."
 	accessGrantSubjects(
+		"Filter recipients and the grants they hold directly on this team."
+		filter: AccessGrantSubjectFilter
 		"Return the first recipients in the list."
 		first: Int
 		"Continue after this cursor."
@@ -28493,6 +28637,34 @@ type AccessGrantEdge {
 	cursor: Cursor!
 }
 
+"Select recipients with an active grant matching all supplied grant criteria."
+input AccessGrantSubjectFilter {
+	"Match a recipient's name, email, group name, or repository name, ignoring case."
+	search: String
+	"Only include recipients of this type."
+	recipientType: AccessGrantSubjectType
+	"Only include recipients with this role."
+	roleID: ID
+	"True for managed grants, false for manually assigned grants."
+	managed: Boolean
+	"True for grants with a condition, false for grants without one."
+	conditional: Boolean
+	"Only include grants that expire on or before this instant."
+	expiresBefore: Time
+}
+
+"The type of recipient receiving an access grant."
+enum AccessGrantSubjectType {
+	"An individual user."
+	USER
+	"A service account."
+	SERVICE_ACCOUNT
+	"A group such as team owners or team members."
+	GROUP
+	"A repository."
+	REPOSITORY
+}
+
 "A recipient with one or more active grants issued directly on a team."
 type AccessGrantSubject implements Node {
 	"The global identifier of this recipient's grant group on this team."
@@ -28524,6 +28696,73 @@ type AccessGrantSubjectConnection {
 	edges: [AccessGrantSubjectEdge!]!
 	"Pagination information."
 	pageInfo: PageInfo!
+	"Distinct recipient counts across all pages. Each facet ignores its own filter."
+	facets: AccessGrantSubjectFacets!
+}
+
+"Filter options and recipient counts for active team grants."
+type AccessGrantSubjectFacets {
+	"Counts by recipient type."
+	recipientTypes: [AccessGrantSubjectTypeFacet!]!
+	"Counts by whether the grant is managed."
+	managed: [BooleanFacetItem!]!
+	"Role options, ordered by name."
+	roles(
+		"Filter the role options by name."
+		filter: AccessGrantRoleFacetFilter
+		"Return the first roles in the list."
+		first: Int
+		"Continue after this cursor."
+		after: Cursor
+		"Return the last roles in the list."
+		last: Int
+		"Return roles before this cursor."
+		before: Cursor
+	): AccessGrantRoleFacetConnection!
+	"The selected role and its count, even if it is not on the current page of role options."
+	selectedRole: AccessGrantRoleFacet
+}
+
+"A count for one type of recipient."
+type AccessGrantSubjectTypeFacet {
+	"The type of recipient."
+	value: AccessGrantSubjectType!
+	"Number of matching recipients."
+	count: Int!
+}
+
+"Selects which role options to list."
+input AccessGrantRoleFacetFilter {
+	"Match a role name, ignoring case."
+	search: String
+}
+
+"A role that can be used to filter grant recipients."
+type AccessGrantRoleFacet {
+	"The identifier of the role."
+	roleID: ID!
+	"The name of the role."
+	name: String!
+	"Number of matching recipients."
+	count: Int!
+}
+
+"A page of role options for filtering grant recipients."
+type AccessGrantRoleFacetConnection {
+	"The roles on this page."
+	nodes: [AccessGrantRoleFacet!]!
+	"The roles and their cursors."
+	edges: [AccessGrantRoleFacetEdge!]!
+	"Pagination information."
+	pageInfo: PageInfo!
+}
+
+"A role option and its cursor."
+type AccessGrantRoleFacetEdge {
+	"The role option."
+	node: AccessGrantRoleFacet!
+	"The cursor for the role option."
+	cursor: Cursor!
 }
 
 "A recipient and its cursor."
@@ -40585,6 +40824,40 @@ func (ec *executionContext) childFields_AccessGrantEdge(ctx context.Context, fie
 	return nil, fmt.Errorf("no field named %q was found under type AccessGrantEdge", field.Name)
 }
 
+func (ec *executionContext) childFields_AccessGrantRoleFacet(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "roleID":
+		return ec.fieldContext_AccessGrantRoleFacet_roleID(ctx, field)
+	case "name":
+		return ec.fieldContext_AccessGrantRoleFacet_name(ctx, field)
+	case "count":
+		return ec.fieldContext_AccessGrantRoleFacet_count(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type AccessGrantRoleFacet", field.Name)
+}
+
+func (ec *executionContext) childFields_AccessGrantRoleFacetConnection(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "nodes":
+		return ec.fieldContext_AccessGrantRoleFacetConnection_nodes(ctx, field)
+	case "edges":
+		return ec.fieldContext_AccessGrantRoleFacetConnection_edges(ctx, field)
+	case "pageInfo":
+		return ec.fieldContext_AccessGrantRoleFacetConnection_pageInfo(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type AccessGrantRoleFacetConnection", field.Name)
+}
+
+func (ec *executionContext) childFields_AccessGrantRoleFacetEdge(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "node":
+		return ec.fieldContext_AccessGrantRoleFacetEdge_node(ctx, field)
+	case "cursor":
+		return ec.fieldContext_AccessGrantRoleFacetEdge_cursor(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type AccessGrantRoleFacetEdge", field.Name)
+}
+
 func (ec *executionContext) childFields_AccessGrantSubject(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 	switch field.Name {
 	case "id":
@@ -40609,6 +40882,8 @@ func (ec *executionContext) childFields_AccessGrantSubjectConnection(ctx context
 		return ec.fieldContext_AccessGrantSubjectConnection_edges(ctx, field)
 	case "pageInfo":
 		return ec.fieldContext_AccessGrantSubjectConnection_pageInfo(ctx, field)
+	case "facets":
+		return ec.fieldContext_AccessGrantSubjectConnection_facets(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type AccessGrantSubjectConnection", field.Name)
 }
@@ -40621,6 +40896,30 @@ func (ec *executionContext) childFields_AccessGrantSubjectEdge(ctx context.Conte
 		return ec.fieldContext_AccessGrantSubjectEdge_cursor(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type AccessGrantSubjectEdge", field.Name)
+}
+
+func (ec *executionContext) childFields_AccessGrantSubjectFacets(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "recipientTypes":
+		return ec.fieldContext_AccessGrantSubjectFacets_recipientTypes(ctx, field)
+	case "managed":
+		return ec.fieldContext_AccessGrantSubjectFacets_managed(ctx, field)
+	case "roles":
+		return ec.fieldContext_AccessGrantSubjectFacets_roles(ctx, field)
+	case "selectedRole":
+		return ec.fieldContext_AccessGrantSubjectFacets_selectedRole(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type AccessGrantSubjectFacets", field.Name)
+}
+
+func (ec *executionContext) childFields_AccessGrantSubjectTypeFacet(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "value":
+		return ec.fieldContext_AccessGrantSubjectTypeFacet_value(ctx, field)
+	case "count":
+		return ec.fieldContext_AccessGrantSubjectTypeFacet_count(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type AccessGrantSubjectTypeFacet", field.Name)
 }
 
 func (ec *executionContext) childFields_AccessPermission(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {

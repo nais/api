@@ -59,6 +59,8 @@ extend type Mutation {
 extend type Team {
 	"Recipients with active grants issued directly on this team, ordered by most recent grant."
 	accessGrantSubjects(
+		"Filter recipients and the grants they hold directly on this team."
+		filter: AccessGrantSubjectFilter
 		"Return the first recipients in the list."
 		first: Int
 		"Continue after this cursor."
@@ -391,6 +393,34 @@ type AccessGrantEdge {
 	cursor: Cursor!
 }
 
+"Select recipients with an active grant matching all supplied grant criteria."
+input AccessGrantSubjectFilter {
+	"Match a recipient's name, email, group name, or repository name, ignoring case."
+	search: String
+	"Only include recipients of this type."
+	recipientType: AccessGrantSubjectType
+	"Only include recipients with this role."
+	roleID: ID
+	"True for managed grants, false for manually assigned grants."
+	managed: Boolean
+	"True for grants with a condition, false for grants without one."
+	conditional: Boolean
+	"Only include grants that expire on or before this instant."
+	expiresBefore: Time
+}
+
+"The type of recipient receiving an access grant."
+enum AccessGrantSubjectType {
+	"An individual user."
+	USER
+	"A service account."
+	SERVICE_ACCOUNT
+	"A group such as team owners or team members."
+	GROUP
+	"A repository."
+	REPOSITORY
+}
+
 "A recipient with one or more active grants issued directly on a team."
 type AccessGrantSubject implements Node {
 	"The global identifier of this recipient's grant group on this team."
@@ -422,6 +452,73 @@ type AccessGrantSubjectConnection {
 	edges: [AccessGrantSubjectEdge!]!
 	"Pagination information."
 	pageInfo: PageInfo!
+	"Distinct recipient counts across all pages. Each facet ignores its own filter."
+	facets: AccessGrantSubjectFacets!
+}
+
+"Filter options and recipient counts for active team grants."
+type AccessGrantSubjectFacets {
+	"Counts by recipient type."
+	recipientTypes: [AccessGrantSubjectTypeFacet!]!
+	"Counts by whether the grant is managed."
+	managed: [BooleanFacetItem!]!
+	"Role options, ordered by name."
+	roles(
+		"Filter the role options by name."
+		filter: AccessGrantRoleFacetFilter
+		"Return the first roles in the list."
+		first: Int
+		"Continue after this cursor."
+		after: Cursor
+		"Return the last roles in the list."
+		last: Int
+		"Return roles before this cursor."
+		before: Cursor
+	): AccessGrantRoleFacetConnection!
+	"The selected role and its count, even if it is not on the current page of role options."
+	selectedRole: AccessGrantRoleFacet
+}
+
+"A count for one type of recipient."
+type AccessGrantSubjectTypeFacet {
+	"The type of recipient."
+	value: AccessGrantSubjectType!
+	"Number of matching recipients."
+	count: Int!
+}
+
+"Selects which role options to list."
+input AccessGrantRoleFacetFilter {
+	"Match a role name, ignoring case."
+	search: String
+}
+
+"A role that can be used to filter grant recipients."
+type AccessGrantRoleFacet {
+	"The identifier of the role."
+	roleID: ID!
+	"The name of the role."
+	name: String!
+	"Number of matching recipients."
+	count: Int!
+}
+
+"A page of role options for filtering grant recipients."
+type AccessGrantRoleFacetConnection {
+	"The roles on this page."
+	nodes: [AccessGrantRoleFacet!]!
+	"The roles and their cursors."
+	edges: [AccessGrantRoleFacetEdge!]!
+	"Pagination information."
+	pageInfo: PageInfo!
+}
+
+"A role option and its cursor."
+type AccessGrantRoleFacetEdge {
+	"The role option."
+	node: AccessGrantRoleFacet!
+	"The cursor for the role option."
+	cursor: Cursor!
 }
 
 "A recipient and its cursor."

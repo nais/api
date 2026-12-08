@@ -527,7 +527,7 @@ func TestViewerAccessPreflightBatchHiddenTargetsAndExpiryRace(t *testing.T) {
 		}
 		create := `mutation { createAccessRole(input: {
 			teamSlug: "vault-team", name: "Vault job editor", description: "Limited access", permissions: ["jobs.update"]
-		}) { role { id permissions category grantScopes } } }`
+		}) { role { id name permissions category grantScopes } } }`
 		set := `mutation($input: SetAccessGrantsInput!) {
 			setAccessGrants(input: $input) {
 				recipient { ... on User { id } ... on ServiceAccount { id } }
@@ -627,6 +627,38 @@ func TestViewerAccessPreflightBatchHiddenTargetsAndExpiryRace(t *testing.T) {
 			t.Fatalf("expected the user and team owners as separate subjects: %v", subjects)
 		}
 		subject := subjects[subjectIndex].(map[string]any)
+		const filteredSubjects = `query($filter: AccessGrantSubjectFilter!, $roleFilter: AccessGrantRoleFacetFilter) {
+			team(slug: "vault-team") {
+				accessGrantSubjects(filter: $filter, first: 1) {
+					nodes { recipientID }
+					pageInfo { totalCount }
+					facets {
+						selectedRole { roleID name count }
+						roles(filter: $roleFilter, first: 1) { nodes { roleID name count } }
+					}
+				}
+			}
+		}`
+		search := func(actor authz.AuthenticatedUser, filter map[string]any, roleSearch string) map[string]any {
+			t.Helper()
+			result := run(actor, filteredSubjects, map[string]any{
+				"filter": filter, "roleFilter": map[string]any{"search": roleSearch},
+			})
+			return result["team"].(map[string]any)["accessGrantSubjects"].(map[string]any)
+		}
+		matches := search(devActor, map[string]any{
+			"search": strings.ToUpper(devActor.Email), "recipientType": "USER",
+			"roleID": role["id"], "managed": false, "conditional": true,
+			"expiresBefore": deadline.Format(time.RFC3339),
+		}, "JOB EDITOR")
+		wantFacet := map[string]any{"roleID": role["id"], "name": role["name"], "count": float64(1)}
+		wantMatches := map[string]any{
+			"nodes": []any{map[string]any{"recipientID": recipientID}}, "pageInfo": map[string]any{"totalCount": float64(1)},
+			"facets": map[string]any{"selectedRole": wantFacet, "roles": map[string]any{"nodes": []any{wantFacet}}},
+		}
+		if diff := cmp.Diff(wantMatches, matches); diff != "" {
+			t.Errorf("filtered user recipients and role facets (-want +got):\n%s", diff)
+		}
 		subjectLookup := `query($id: ID!) { node(id: $id) { ... on AccessGrantSubject { grants { nodes { id } } } } }`
 		subjectVars := map[string]any{"id": subject["id"]}
 		resolved := run(devActor, subjectLookup, subjectVars)["node"].(map[string]any)
@@ -803,6 +835,10 @@ func TestViewerAccessPreflightBatchHiddenTargetsAndExpiryRace(t *testing.T) {
 			t.Fatalf("expected a subject for the service account: %v", accountSubjects)
 		}
 		accountSubjectID := accountSubjects[accountSubjectIndex].(map[string]any)["id"]
+		gotAccounts := search(tadminActor, map[string]any{"search": "VAULT-AGENT", "recipientType": "SERVICE_ACCOUNT"}, "")
+		if diff := cmp.Diff([]any{map[string]any{"recipientID": accountID}}, gotAccounts["nodes"]); diff != "" {
+			t.Errorf("filtered service account recipients (-want +got):\n%s", diff)
+		}
 		if got := execGQL(accountActor, subjectLookup, map[string]any{"id": accountSubjectID}); got["errors"] == nil {
 			t.Errorf("subject node lookups should require the same IAM read permission: %v", got)
 		}

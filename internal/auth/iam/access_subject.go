@@ -11,10 +11,7 @@ import (
 	"github.com/nais/api/internal/slug"
 )
 
-type (
-	AccessGrantSubjectConnection = pagination.Connection[*AccessGrantSubject]
-	AccessGrantSubjectEdge       = pagination.Edge[*AccessGrantSubject]
-)
+type AccessGrantSubjectEdge = pagination.Edge[*AccessGrantSubject]
 
 type AccessGrantSubject struct {
 	id       ident.Ident
@@ -45,12 +42,17 @@ func (s *AccessGrantSubject) Grants(first *int, after *pagination.Cursor, last *
 	return accessGrantConnection(s.bindings, page, nil), nil
 }
 
-func ListAccessGrantSubjects(ctx context.Context, actor Principal, team slug.Slug, page *pagination.Pagination) (*AccessGrantSubjectConnection, error) {
+func ListAccessGrantSubjects(ctx context.Context, actor Principal, team slug.Slug, input *AccessGrantSubjectFilter, page *pagination.Pagination) (*AccessGrantSubjectConnection, error) {
 	bindings, err := ListBindings(ctx, actor, ScopeTeam, &team, false)
 	if err != nil {
 		return nil, err
 	}
-	return accessGrantSubjectConnection(team, bindings, page), nil
+	subjects := groupAccessGrantSubjects(team, bindings)
+	filter, err := prepareAccessGrantSubjectFilter(ctx, team, subjects, input)
+	if err != nil {
+		return nil, err
+	}
+	return accessGrantSubjectConnection(team, subjects, filter, page), nil
 }
 
 func GetAccessGrantSubject(ctx context.Context, id ident.Ident) (*AccessGrantSubject, error) {
@@ -82,7 +84,7 @@ func GetAccessGrantSubject(ctx context.Context, id ident.Ident) (*AccessGrantSub
 	return subject, nil
 }
 
-func accessGrantSubjectConnection(team slug.Slug, bindings []*Binding, page *pagination.Pagination) *AccessGrantSubjectConnection {
+func groupAccessGrantSubjects(team slug.Slug, bindings []*Binding) []*AccessGrantSubject {
 	subjects := make([]*AccessGrantSubject, 0)
 	byID := make(map[ident.Ident]*AccessGrantSubject)
 	for _, binding := range bindings {
@@ -95,7 +97,7 @@ func accessGrantSubjectConnection(team slug.Slug, bindings []*Binding, page *pag
 		}
 		subject.bindings = append(subject.bindings, binding)
 	}
-	return pagination.NewConnection(pagination.Slice(subjects, page), page, len(subjects))
+	return subjects
 }
 
 func accessGrantSubjectID(team slug.Slug, b *Binding) ident.Ident {

@@ -1222,6 +1222,63 @@ func (q *Queries) LockRecipientGrants(ctx context.Context, lockKey string) error
 	return err
 }
 
+const matchAccessGrantRecipientSearch = `-- name: MatchAccessGrantRecipientSearch :many
+SELECT
+	id,
+	'USER'::TEXT AS principal_kind
+FROM
+	users
+WHERE
+	id = ANY ($1::UUID[])
+	AND STRPOS(
+		LOWER(CONCAT_WS(' ', name, email)),
+		LOWER($2::TEXT)
+	) > 0
+UNION ALL
+SELECT
+	id,
+	'SERVICE_ACCOUNT'::TEXT AS principal_kind
+FROM
+	service_accounts
+WHERE
+	id = ANY ($3::UUID[])
+	AND STRPOS(LOWER(name), LOWER($2::TEXT)) > 0
+ORDER BY
+	principal_kind,
+	id
+`
+
+type MatchAccessGrantRecipientSearchParams struct {
+	UserIds           []uuid.UUID
+	Search            string
+	ServiceAccountIds []uuid.UUID
+}
+
+type MatchAccessGrantRecipientSearchRow struct {
+	ID            uuid.UUID
+	PrincipalKind string
+}
+
+func (q *Queries) MatchAccessGrantRecipientSearch(ctx context.Context, arg MatchAccessGrantRecipientSearchParams) ([]*MatchAccessGrantRecipientSearchRow, error) {
+	rows, err := q.db.Query(ctx, matchAccessGrantRecipientSearch, arg.UserIds, arg.Search, arg.ServiceAccountIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []*MatchAccessGrantRecipientSearchRow{}
+	for rows.Next() {
+		var i MatchAccessGrantRecipientSearchRow
+		if err := rows.Scan(&i.ID, &i.PrincipalKind); err != nil {
+			return nil, err
+		}
+		items = append(items, &i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const pinRepositoryIDOnBindings = `-- name: PinRepositoryIDOnBindings :exec
 UPDATE iam_bindings
 SET

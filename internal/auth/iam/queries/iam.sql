@@ -519,6 +519,32 @@ ORDER BY
 	id ASC
 ;
 
+-- name: MatchAccessGrantRecipientSearch :many
+SELECT
+	id,
+	'USER'::TEXT AS principal_kind
+FROM
+	users
+WHERE
+	id = ANY (@user_ids::UUID[])
+	AND STRPOS(
+		LOWER(CONCAT_WS(' ', name, email)),
+		LOWER(@search::TEXT)
+	) > 0
+UNION ALL
+SELECT
+	id,
+	'SERVICE_ACCOUNT'::TEXT AS principal_kind
+FROM
+	service_accounts
+WHERE
+	id = ANY (@service_account_ids::UUID[])
+	AND STRPOS(LOWER(name), LOWER(@search::TEXT)) > 0
+ORDER BY
+	principal_kind,
+	id
+;
+
 -- name: LockRecipientGrants :exec
 SELECT
 	PG_ADVISORY_XACT_LOCK(HASHTEXTEXTENDED (@lock_key::TEXT, 0))

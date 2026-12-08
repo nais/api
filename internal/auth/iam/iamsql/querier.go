@@ -33,6 +33,7 @@ type Querier interface {
 	ListVisibleCustomRoles(ctx context.Context, teamSlug *slug.Slug) ([]*IamCustomRole, error)
 	LockCustomRole(ctx context.Context, id uuid.UUID) (*IamCustomRole, error)
 	LockRecipientGrants(ctx context.Context, lockKey string) error
+	MatchAccessGrantRecipientSearch(ctx context.Context, arg MatchAccessGrantRecipientSearchParams) ([]*MatchAccessGrantRecipientSearchRow, error)
 	PinRepositoryIDOnBindings(ctx context.Context, arg PinRepositoryIDOnBindingsParams) error
 	RevokeAutomatedUserBindingsNotInSet(ctx context.Context, arg RevokeAutomatedUserBindingsNotInSetParams) ([]*RevokeAutomatedUserBindingsNotInSetRow, error)
 	RevokeBinding(ctx context.Context, arg RevokeBindingParams) (*IamBinding, error)

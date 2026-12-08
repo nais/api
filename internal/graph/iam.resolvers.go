@@ -258,7 +258,7 @@ func (r *serviceAccountResolver) AccessGrants(ctx context.Context, obj *servicea
 	return recipientAccessGrants(ctx, iam.ServiceAccountPrincipal(obj.UUID, obj.Name), team, first, after, last, before)
 }
 
-func (r *teamResolver) AccessGrantSubjects(ctx context.Context, obj *team.Team, first *int, after *pagination.Cursor, last *int, before *pagination.Cursor) (*pagination.Connection[*iam.AccessGrantSubject], error) {
+func (r *teamResolver) AccessGrantSubjects(ctx context.Context, obj *team.Team, filter *iam.AccessGrantSubjectFilter, first *int, after *pagination.Cursor, last *int, before *pagination.Cursor) (*iam.AccessGrantSubjectConnection, error) {
 	actor, err := iam.PrincipalFromContext(ctx)
 	if err != nil {
 		return nil, err
@@ -267,7 +267,7 @@ func (r *teamResolver) AccessGrantSubjects(ctx context.Context, obj *team.Team, 
 	if err != nil {
 		return nil, err
 	}
-	subjects, err := iam.ListAccessGrantSubjects(ctx, actor, obj.Slug, page)
+	subjects, err := iam.ListAccessGrantSubjects(ctx, actor, obj.Slug, filter, page)
 	return subjects, accessManagementError(err)
 }
 

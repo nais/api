@@ -16,6 +16,7 @@ import (
 	"github.com/nais/api/internal/auth/iam"
 	"github.com/nais/api/internal/auth/middleware/github"
 	"github.com/nais/api/internal/graph/ident"
+	"github.com/nais/api/internal/graph/model"
 	"github.com/nais/api/internal/graph/pagination"
 	"github.com/nais/api/internal/serviceaccount"
 	"github.com/nais/api/internal/slug"
@@ -35,6 +36,52 @@ type AccessGrantSubjectResolver interface {
 // endregion ************************** generated!.gotpl **************************
 
 // region    ***************************** args.gotpl *****************************
+
+func (ec *executionContext) field_AccessGrantSubjectFacets_roles_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "filter",
+		func(ctx context.Context, v any) (*iam.AccessGrantRoleFacetFilter, error) {
+			return ec.unmarshalOAccessGrantRoleFacetFilter2ᚖgithubᚗcomᚋnaisᚋapiᚋinternalᚋauthᚋiamᚐAccessGrantRoleFacetFilter(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["filter"] = arg0
+	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "first",
+		func(ctx context.Context, v any) (*int, error) {
+			return ec.unmarshalOInt2ᚖint(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["first"] = arg1
+	arg2, err := graphql.ProcessArgField(ctx, rawArgs, "after",
+		func(ctx context.Context, v any) (*pagination.Cursor, error) {
+			return ec.unmarshalOCursor2ᚖgithubᚗcomᚋnaisᚋapiᚋinternalᚋgraphᚋpaginationᚐCursor(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["after"] = arg2
+	arg3, err := graphql.ProcessArgField(ctx, rawArgs, "last",
+		func(ctx context.Context, v any) (*int, error) {
+			return ec.unmarshalOInt2ᚖint(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["last"] = arg3
+	arg4, err := graphql.ProcessArgField(ctx, rawArgs, "before",
+		func(ctx context.Context, v any) (*pagination.Cursor, error) {
+			return ec.unmarshalOCursor2ᚖgithubᚗcomᚋnaisᚋapiᚋinternalᚋgraphᚋpaginationᚐCursor(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["before"] = arg4
+	return args, nil
+}
 
 func (ec *executionContext) field_AccessGrantSubject_grants_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
 	var err error
@@ -864,6 +911,226 @@ func (ec *executionContext) fieldContext_AccessGrantEdge_cursor(_ context.Contex
 	return graphql.NewScalarFieldContext("AccessGrantEdge", field, false, false, errors.New("field of type Cursor does not have child fields"))
 }
 
+func (ec *executionContext) _AccessGrantRoleFacet_roleID(ctx context.Context, field graphql.CollectedField, obj *iam.AccessGrantRoleFacet) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_AccessGrantRoleFacet_roleID(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.RoleID, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v ident.Ident) graphql.Marshaler {
+			return ec.marshalNID2githubᚗcomᚋnaisᚋapiᚋinternalᚋgraphᚋidentᚐIdent(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_AccessGrantRoleFacet_roleID(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("AccessGrantRoleFacet", field, false, false, errors.New("field of type ID does not have child fields"))
+}
+
+func (ec *executionContext) _AccessGrantRoleFacet_name(ctx context.Context, field graphql.CollectedField, obj *iam.AccessGrantRoleFacet) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_AccessGrantRoleFacet_name(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Name, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_AccessGrantRoleFacet_name(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("AccessGrantRoleFacet", field, false, false, errors.New("field of type String does not have child fields"))
+}
+
+func (ec *executionContext) _AccessGrantRoleFacet_count(ctx context.Context, field graphql.CollectedField, obj *iam.AccessGrantRoleFacet) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_AccessGrantRoleFacet_count(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Count, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v int) graphql.Marshaler {
+			return ec.marshalNInt2int(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_AccessGrantRoleFacet_count(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("AccessGrantRoleFacet", field, false, false, errors.New("field of type Int does not have child fields"))
+}
+
+func (ec *executionContext) _AccessGrantRoleFacetConnection_nodes(ctx context.Context, field graphql.CollectedField, obj *pagination.Connection[*iam.AccessGrantRoleFacet]) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_AccessGrantRoleFacetConnection_nodes(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Nodes(), nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v []*iam.AccessGrantRoleFacet) graphql.Marshaler {
+			return ec.marshalNAccessGrantRoleFacet2ᚕᚖgithubᚗcomᚋnaisᚋapiᚋinternalᚋauthᚋiamᚐAccessGrantRoleFacetᚄ(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_AccessGrantRoleFacetConnection_nodes(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "AccessGrantRoleFacetConnection",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_AccessGrantRoleFacet(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _AccessGrantRoleFacetConnection_edges(ctx context.Context, field graphql.CollectedField, obj *pagination.Connection[*iam.AccessGrantRoleFacet]) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_AccessGrantRoleFacetConnection_edges(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Edges, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v []pagination.Edge[*iam.AccessGrantRoleFacet]) graphql.Marshaler {
+			return ec.marshalNAccessGrantRoleFacetEdge2ᚕgithubᚗcomᚋnaisᚋapiᚋinternalᚋgraphᚋpaginationᚐEdgeᚄ(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_AccessGrantRoleFacetConnection_edges(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "AccessGrantRoleFacetConnection",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_AccessGrantRoleFacetEdge(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _AccessGrantRoleFacetConnection_pageInfo(ctx context.Context, field graphql.CollectedField, obj *pagination.Connection[*iam.AccessGrantRoleFacet]) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_AccessGrantRoleFacetConnection_pageInfo(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.PageInfo, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v pagination.PageInfo) graphql.Marshaler {
+			return ec.marshalNPageInfo2githubᚗcomᚋnaisᚋapiᚋinternalᚋgraphᚋpaginationᚐPageInfo(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_AccessGrantRoleFacetConnection_pageInfo(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "AccessGrantRoleFacetConnection",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_PageInfo(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _AccessGrantRoleFacetEdge_node(ctx context.Context, field graphql.CollectedField, obj *pagination.Edge[*iam.AccessGrantRoleFacet]) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_AccessGrantRoleFacetEdge_node(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Node, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *iam.AccessGrantRoleFacet) graphql.Marshaler {
+			return ec.marshalNAccessGrantRoleFacet2ᚖgithubᚗcomᚋnaisᚋapiᚋinternalᚋauthᚋiamᚐAccessGrantRoleFacet(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_AccessGrantRoleFacetEdge_node(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "AccessGrantRoleFacetEdge",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_AccessGrantRoleFacet(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _AccessGrantRoleFacetEdge_cursor(ctx context.Context, field graphql.CollectedField, obj *pagination.Edge[*iam.AccessGrantRoleFacet]) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_AccessGrantRoleFacetEdge_cursor(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Cursor, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v pagination.Cursor) graphql.Marshaler {
+			return ec.marshalNCursor2githubᚗcomᚋnaisᚋapiᚋinternalᚋgraphᚋpaginationᚐCursor(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_AccessGrantRoleFacetEdge_cursor(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("AccessGrantRoleFacetEdge", field, false, false, errors.New("field of type Cursor does not have child fields"))
+}
+
 func (ec *executionContext) _AccessGrantSubject_id(ctx context.Context, field graphql.CollectedField, obj *iam.AccessGrantSubject) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -1000,7 +1267,7 @@ func (ec *executionContext) fieldContext_AccessGrantSubject_grants(ctx context.C
 	return fc, nil
 }
 
-func (ec *executionContext) _AccessGrantSubjectConnection_nodes(ctx context.Context, field graphql.CollectedField, obj *pagination.Connection[*iam.AccessGrantSubject]) (ret graphql.Marshaler) {
+func (ec *executionContext) _AccessGrantSubjectConnection_nodes(ctx context.Context, field graphql.CollectedField, obj *iam.AccessGrantSubjectConnection) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
 		ec.OperationContext,
@@ -1032,7 +1299,7 @@ func (ec *executionContext) fieldContext_AccessGrantSubjectConnection_nodes(_ co
 	return fc, nil
 }
 
-func (ec *executionContext) _AccessGrantSubjectConnection_edges(ctx context.Context, field graphql.CollectedField, obj *pagination.Connection[*iam.AccessGrantSubject]) (ret graphql.Marshaler) {
+func (ec *executionContext) _AccessGrantSubjectConnection_edges(ctx context.Context, field graphql.CollectedField, obj *iam.AccessGrantSubjectConnection) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
 		ec.OperationContext,
@@ -1064,7 +1331,7 @@ func (ec *executionContext) fieldContext_AccessGrantSubjectConnection_edges(_ co
 	return fc, nil
 }
 
-func (ec *executionContext) _AccessGrantSubjectConnection_pageInfo(ctx context.Context, field graphql.CollectedField, obj *pagination.Connection[*iam.AccessGrantSubject]) (ret graphql.Marshaler) {
+func (ec *executionContext) _AccessGrantSubjectConnection_pageInfo(ctx context.Context, field graphql.CollectedField, obj *iam.AccessGrantSubjectConnection) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
 		ec.OperationContext,
@@ -1091,6 +1358,38 @@ func (ec *executionContext) fieldContext_AccessGrantSubjectConnection_pageInfo(_
 		IsResolver: false,
 		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 			return ec.childFields_PageInfo(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _AccessGrantSubjectConnection_facets(ctx context.Context, field graphql.CollectedField, obj *iam.AccessGrantSubjectConnection) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_AccessGrantSubjectConnection_facets(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Facets(ctx)
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *iam.AccessGrantSubjectFacets) graphql.Marshaler {
+			return ec.marshalNAccessGrantSubjectFacets2ᚖgithubᚗcomᚋnaisᚋapiᚋinternalᚋauthᚋiamᚐAccessGrantSubjectFacets(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_AccessGrantSubjectConnection_facets(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "AccessGrantSubjectConnection",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_AccessGrantSubjectFacets(ctx, field)
 		},
 	}
 	return fc, nil
@@ -1149,6 +1448,192 @@ func (ec *executionContext) _AccessGrantSubjectEdge_cursor(ctx context.Context, 
 }
 func (ec *executionContext) fieldContext_AccessGrantSubjectEdge_cursor(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("AccessGrantSubjectEdge", field, false, false, errors.New("field of type Cursor does not have child fields"))
+}
+
+func (ec *executionContext) _AccessGrantSubjectFacets_recipientTypes(ctx context.Context, field graphql.CollectedField, obj *iam.AccessGrantSubjectFacets) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_AccessGrantSubjectFacets_recipientTypes(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.RecipientTypes, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v []iam.AccessGrantSubjectTypeFacet) graphql.Marshaler {
+			return ec.marshalNAccessGrantSubjectTypeFacet2ᚕgithubᚗcomᚋnaisᚋapiᚋinternalᚋauthᚋiamᚐAccessGrantSubjectTypeFacetᚄ(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_AccessGrantSubjectFacets_recipientTypes(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "AccessGrantSubjectFacets",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_AccessGrantSubjectTypeFacet(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _AccessGrantSubjectFacets_managed(ctx context.Context, field graphql.CollectedField, obj *iam.AccessGrantSubjectFacets) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_AccessGrantSubjectFacets_managed(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Managed, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v []model.BooleanFacetItem) graphql.Marshaler {
+			return ec.marshalNBooleanFacetItem2ᚕgithubᚗcomᚋnaisᚋapiᚋinternalᚋgraphᚋmodelᚐBooleanFacetItemᚄ(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_AccessGrantSubjectFacets_managed(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "AccessGrantSubjectFacets",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_BooleanFacetItem(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _AccessGrantSubjectFacets_roles(ctx context.Context, field graphql.CollectedField, obj *iam.AccessGrantSubjectFacets) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_AccessGrantSubjectFacets_roles(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return obj.Roles(fc.Args["filter"].(*iam.AccessGrantRoleFacetFilter), fc.Args["first"].(*int), fc.Args["after"].(*pagination.Cursor), fc.Args["last"].(*int), fc.Args["before"].(*pagination.Cursor))
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *pagination.Connection[*iam.AccessGrantRoleFacet]) graphql.Marshaler {
+			return ec.marshalNAccessGrantRoleFacetConnection2ᚖgithubᚗcomᚋnaisᚋapiᚋinternalᚋgraphᚋpaginationᚐConnection(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_AccessGrantSubjectFacets_roles(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "AccessGrantSubjectFacets",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_AccessGrantRoleFacetConnection(ctx, field)
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_AccessGrantSubjectFacets_roles_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _AccessGrantSubjectFacets_selectedRole(ctx context.Context, field graphql.CollectedField, obj *iam.AccessGrantSubjectFacets) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_AccessGrantSubjectFacets_selectedRole(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.SelectedRole, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *iam.AccessGrantRoleFacet) graphql.Marshaler {
+			return ec.marshalOAccessGrantRoleFacet2ᚖgithubᚗcomᚋnaisᚋapiᚋinternalᚋauthᚋiamᚐAccessGrantRoleFacet(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_AccessGrantSubjectFacets_selectedRole(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "AccessGrantSubjectFacets",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_AccessGrantRoleFacet(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _AccessGrantSubjectTypeFacet_value(ctx context.Context, field graphql.CollectedField, obj *iam.AccessGrantSubjectTypeFacet) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_AccessGrantSubjectTypeFacet_value(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Value, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v iam.AccessGrantSubjectType) graphql.Marshaler {
+			return ec.marshalNAccessGrantSubjectType2githubᚗcomᚋnaisᚋapiᚋinternalᚋauthᚋiamᚐAccessGrantSubjectType(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_AccessGrantSubjectTypeFacet_value(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("AccessGrantSubjectTypeFacet", field, false, false, errors.New("field of type AccessGrantSubjectType does not have child fields"))
+}
+
+func (ec *executionContext) _AccessGrantSubjectTypeFacet_count(ctx context.Context, field graphql.CollectedField, obj *iam.AccessGrantSubjectTypeFacet) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_AccessGrantSubjectTypeFacet_count(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Count, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v int) graphql.Marshaler {
+			return ec.marshalNInt2int(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_AccessGrantSubjectTypeFacet_count(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("AccessGrantSubjectTypeFacet", field, false, false, errors.New("field of type Int does not have child fields"))
 }
 
 func (ec *executionContext) _AccessPermission_id(ctx context.Context, field graphql.CollectedField, obj *iam.AccessPermission) (ret graphql.Marshaler) {
@@ -2168,6 +2653,36 @@ func (ec *executionContext) unmarshalInputAccessGrantFilter(ctx context.Context,
 	return it, nil
 }
 
+func (ec *executionContext) unmarshalInputAccessGrantRoleFacetFilter(ctx context.Context, obj any) (iam.AccessGrantRoleFacetFilter, error) {
+	var it iam.AccessGrantRoleFacetFilter
+	if obj == nil {
+		return it, nil
+	}
+
+	asMap := map[string]any{}
+	for k, v := range obj.(map[string]any) {
+		asMap[k] = v
+	}
+
+	fieldsInOrder := [...]string{"search"}
+	for _, k := range fieldsInOrder {
+		v, ok := asMap[k]
+		if !ok {
+			continue
+		}
+		switch k {
+		case "search":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("search"))
+			data, err := ec.unmarshalOString2ᚖstring(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.Search = data
+		}
+	}
+	return it, nil
+}
+
 func (ec *executionContext) unmarshalInputAccessGrantSelectionInput(ctx context.Context, obj any) (iam.AccessGrantSelectionInput, error) {
 	var it iam.AccessGrantSelectionInput
 	if obj == nil {
@@ -2214,6 +2729,71 @@ func (ec *executionContext) unmarshalInputAccessGrantSelectionInput(ctx context.
 				return it, err
 			}
 			it.ExpiresAt = data
+		}
+	}
+	return it, nil
+}
+
+func (ec *executionContext) unmarshalInputAccessGrantSubjectFilter(ctx context.Context, obj any) (iam.AccessGrantSubjectFilter, error) {
+	var it iam.AccessGrantSubjectFilter
+	if obj == nil {
+		return it, nil
+	}
+
+	asMap := map[string]any{}
+	for k, v := range obj.(map[string]any) {
+		asMap[k] = v
+	}
+
+	fieldsInOrder := [...]string{"search", "recipientType", "roleID", "managed", "conditional", "expiresBefore"}
+	for _, k := range fieldsInOrder {
+		v, ok := asMap[k]
+		if !ok {
+			continue
+		}
+		switch k {
+		case "search":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("search"))
+			data, err := ec.unmarshalOString2ᚖstring(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.Search = data
+		case "recipientType":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("recipientType"))
+			data, err := ec.unmarshalOAccessGrantSubjectType2ᚖgithubᚗcomᚋnaisᚋapiᚋinternalᚋauthᚋiamᚐAccessGrantSubjectType(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.RecipientType = data
+		case "roleID":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("roleID"))
+			data, err := ec.unmarshalOID2ᚖgithubᚗcomᚋnaisᚋapiᚋinternalᚋgraphᚋidentᚐIdent(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.RoleID = data
+		case "managed":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("managed"))
+			data, err := ec.unmarshalOBoolean2ᚖbool(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.Managed = data
+		case "conditional":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("conditional"))
+			data, err := ec.unmarshalOBoolean2ᚖbool(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.Conditional = data
+		case "expiresBefore":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("expiresBefore"))
+			data, err := ec.unmarshalOTime2ᚖtimeᚐTime(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.ExpiresBefore = data
 		}
 	}
 	return it, nil
@@ -2956,6 +3536,148 @@ func (ec *executionContext) _AccessGrantEdge(ctx context.Context, sel ast.Select
 	return out
 }
 
+var accessGrantRoleFacetImplementors = []string{"AccessGrantRoleFacet"}
+
+func (ec *executionContext) _AccessGrantRoleFacet(ctx context.Context, sel ast.SelectionSet, obj *iam.AccessGrantRoleFacet) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, accessGrantRoleFacetImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := make(map[string]*graphql.FieldSet)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("AccessGrantRoleFacet")
+		case "roleID":
+			out.Values[i] = ec._AccessGrantRoleFacet_roleID(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "name":
+			out.Values[i] = ec._AccessGrantRoleFacet_name(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "count":
+			out.Values[i] = ec._AccessGrantRoleFacet_count(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	atomic.AddInt32(&ec.Deferred, int32(min(len(deferred), math.MaxInt32)))
+
+	for label, dfs := range deferred {
+		ec.ProcessDeferredGroup(graphql.DeferredGroup{
+			Label:    label,
+			Path:     graphql.GetPath(ctx),
+			FieldSet: dfs,
+			Context:  ctx,
+		})
+	}
+
+	return out
+}
+
+var accessGrantRoleFacetConnectionImplementors = []string{"AccessGrantRoleFacetConnection"}
+
+func (ec *executionContext) _AccessGrantRoleFacetConnection(ctx context.Context, sel ast.SelectionSet, obj *pagination.Connection[*iam.AccessGrantRoleFacet]) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, accessGrantRoleFacetConnectionImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := make(map[string]*graphql.FieldSet)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("AccessGrantRoleFacetConnection")
+		case "nodes":
+			out.Values[i] = ec._AccessGrantRoleFacetConnection_nodes(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "edges":
+			out.Values[i] = ec._AccessGrantRoleFacetConnection_edges(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "pageInfo":
+			out.Values[i] = ec._AccessGrantRoleFacetConnection_pageInfo(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	atomic.AddInt32(&ec.Deferred, int32(min(len(deferred), math.MaxInt32)))
+
+	for label, dfs := range deferred {
+		ec.ProcessDeferredGroup(graphql.DeferredGroup{
+			Label:    label,
+			Path:     graphql.GetPath(ctx),
+			FieldSet: dfs,
+			Context:  ctx,
+		})
+	}
+
+	return out
+}
+
+var accessGrantRoleFacetEdgeImplementors = []string{"AccessGrantRoleFacetEdge"}
+
+func (ec *executionContext) _AccessGrantRoleFacetEdge(ctx context.Context, sel ast.SelectionSet, obj *pagination.Edge[*iam.AccessGrantRoleFacet]) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, accessGrantRoleFacetEdgeImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := make(map[string]*graphql.FieldSet)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("AccessGrantRoleFacetEdge")
+		case "node":
+			out.Values[i] = ec._AccessGrantRoleFacetEdge_node(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "cursor":
+			out.Values[i] = ec._AccessGrantRoleFacetEdge_cursor(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	atomic.AddInt32(&ec.Deferred, int32(min(len(deferred), math.MaxInt32)))
+
+	for label, dfs := range deferred {
+		ec.ProcessDeferredGroup(graphql.DeferredGroup{
+			Label:    label,
+			Path:     graphql.GetPath(ctx),
+			FieldSet: dfs,
+			Context:  ctx,
+		})
+	}
+
+	return out
+}
+
 var accessGrantSubjectImplementors = []string{"AccessGrantSubject", "Node"}
 
 func (ec *executionContext) _AccessGrantSubject(ctx context.Context, sel ast.SelectionSet, obj *iam.AccessGrantSubject) graphql.Marshaler {
@@ -3039,7 +3761,7 @@ func (ec *executionContext) _AccessGrantSubject(ctx context.Context, sel ast.Sel
 
 var accessGrantSubjectConnectionImplementors = []string{"AccessGrantSubjectConnection"}
 
-func (ec *executionContext) _AccessGrantSubjectConnection(ctx context.Context, sel ast.SelectionSet, obj *pagination.Connection[*iam.AccessGrantSubject]) graphql.Marshaler {
+func (ec *executionContext) _AccessGrantSubjectConnection(ctx context.Context, sel ast.SelectionSet, obj *iam.AccessGrantSubjectConnection) graphql.Marshaler {
 	fields := graphql.CollectFields(ec.OperationContext, sel, accessGrantSubjectConnectionImplementors)
 
 	out := graphql.NewFieldSet(fields)
@@ -3051,18 +3773,54 @@ func (ec *executionContext) _AccessGrantSubjectConnection(ctx context.Context, s
 		case "nodes":
 			out.Values[i] = ec._AccessGrantSubjectConnection_nodes(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "edges":
 			out.Values[i] = ec._AccessGrantSubjectConnection_edges(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "pageInfo":
 			out.Values[i] = ec._AccessGrantSubjectConnection_pageInfo(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
+		case "facets":
+			field := field
+
+			innerFunc := func(ctx context.Context, fs *graphql.FieldSet) (res graphql.Marshaler) {
+				defer func() {
+					if r := recover(); r != nil {
+						ec.Error(ctx, ec.Recover(ctx, r))
+					}
+				}()
+				res = ec._AccessGrantSubjectConnection_facets(ctx, field, obj)
+				if res == graphql.Null {
+					atomic.AddUint32(&fs.Invalids, 1)
+				}
+				return res
+			}
+
+			if field.Deferrable != nil {
+				dfs, ok := deferred[field.Deferrable.Label]
+				di := 0
+				if ok {
+					dfs.AddField(field)
+					di = len(dfs.Values) - 1
+				} else {
+					dfs = graphql.NewFieldSet([]graphql.CollectedField{field})
+					deferred[field.Deferrable.Label] = dfs
+				}
+				dfs.Concurrently(di, func(ctx context.Context) graphql.Marshaler {
+					return innerFunc(ctx, dfs)
+				})
+
+				// don't run the out.Concurrently() call below
+				out.Values[i] = graphql.Null
+				continue
+			}
+
+			out.Concurrently(i, func(ctx context.Context) graphql.Marshaler { return innerFunc(ctx, out) })
 		default:
 			panic("unknown field " + strconv.Quote(field.Name))
 		}
@@ -3104,6 +3862,101 @@ func (ec *executionContext) _AccessGrantSubjectEdge(ctx context.Context, sel ast
 			}
 		case "cursor":
 			out.Values[i] = ec._AccessGrantSubjectEdge_cursor(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	atomic.AddInt32(&ec.Deferred, int32(min(len(deferred), math.MaxInt32)))
+
+	for label, dfs := range deferred {
+		ec.ProcessDeferredGroup(graphql.DeferredGroup{
+			Label:    label,
+			Path:     graphql.GetPath(ctx),
+			FieldSet: dfs,
+			Context:  ctx,
+		})
+	}
+
+	return out
+}
+
+var accessGrantSubjectFacetsImplementors = []string{"AccessGrantSubjectFacets"}
+
+func (ec *executionContext) _AccessGrantSubjectFacets(ctx context.Context, sel ast.SelectionSet, obj *iam.AccessGrantSubjectFacets) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, accessGrantSubjectFacetsImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := make(map[string]*graphql.FieldSet)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("AccessGrantSubjectFacets")
+		case "recipientTypes":
+			out.Values[i] = ec._AccessGrantSubjectFacets_recipientTypes(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "managed":
+			out.Values[i] = ec._AccessGrantSubjectFacets_managed(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "roles":
+			out.Values[i] = ec._AccessGrantSubjectFacets_roles(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "selectedRole":
+			out.Values[i] = ec._AccessGrantSubjectFacets_selectedRole(ctx, field, obj)
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	atomic.AddInt32(&ec.Deferred, int32(min(len(deferred), math.MaxInt32)))
+
+	for label, dfs := range deferred {
+		ec.ProcessDeferredGroup(graphql.DeferredGroup{
+			Label:    label,
+			Path:     graphql.GetPath(ctx),
+			FieldSet: dfs,
+			Context:  ctx,
+		})
+	}
+
+	return out
+}
+
+var accessGrantSubjectTypeFacetImplementors = []string{"AccessGrantSubjectTypeFacet"}
+
+func (ec *executionContext) _AccessGrantSubjectTypeFacet(ctx context.Context, sel ast.SelectionSet, obj *iam.AccessGrantSubjectTypeFacet) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, accessGrantSubjectTypeFacetImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := make(map[string]*graphql.FieldSet)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("AccessGrantSubjectTypeFacet")
+		case "value":
+			out.Values[i] = ec._AccessGrantSubjectTypeFacet_value(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "count":
+			out.Values[i] = ec._AccessGrantSubjectTypeFacet_count(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
@@ -3751,6 +4604,62 @@ func (ec *executionContext) marshalNAccessGrantEdge2ᚕgithubᚗcomᚋnaisᚋapi
 	return ret
 }
 
+func (ec *executionContext) marshalNAccessGrantRoleFacet2ᚕᚖgithubᚗcomᚋnaisᚋapiᚋinternalᚋauthᚋiamᚐAccessGrantRoleFacetᚄ(ctx context.Context, sel ast.SelectionSet, v []*iam.AccessGrantRoleFacet) graphql.Marshaler {
+	ret := graphql.MarshalSliceConcurrently(ctx, len(v), 0, false, func(ctx context.Context, i int) graphql.Marshaler {
+		fc := graphql.GetFieldContext(ctx)
+		fc.Result = &v[i]
+		return ec.marshalNAccessGrantRoleFacet2ᚖgithubᚗcomᚋnaisᚋapiᚋinternalᚋauthᚋiamᚐAccessGrantRoleFacet(ctx, sel, v[i])
+	})
+
+	for _, e := range ret {
+		if e == graphql.Null {
+			return graphql.Null
+		}
+	}
+
+	return ret
+}
+
+func (ec *executionContext) marshalNAccessGrantRoleFacet2ᚖgithubᚗcomᚋnaisᚋapiᚋinternalᚋauthᚋiamᚐAccessGrantRoleFacet(ctx context.Context, sel ast.SelectionSet, v *iam.AccessGrantRoleFacet) graphql.Marshaler {
+	if v == nil {
+		if !graphql.HasFieldError(ctx, graphql.GetFieldContext(ctx)) {
+			graphql.AddErrorf(ctx, "the requested element is null which the schema does not allow")
+		}
+		return graphql.Null
+	}
+	return ec._AccessGrantRoleFacet(ctx, sel, v)
+}
+
+func (ec *executionContext) marshalNAccessGrantRoleFacetConnection2ᚖgithubᚗcomᚋnaisᚋapiᚋinternalᚋgraphᚋpaginationᚐConnection(ctx context.Context, sel ast.SelectionSet, v *pagination.Connection[*iam.AccessGrantRoleFacet]) graphql.Marshaler {
+	if v == nil {
+		if !graphql.HasFieldError(ctx, graphql.GetFieldContext(ctx)) {
+			graphql.AddErrorf(ctx, "the requested element is null which the schema does not allow")
+		}
+		return graphql.Null
+	}
+	return ec._AccessGrantRoleFacetConnection(ctx, sel, v)
+}
+
+func (ec *executionContext) marshalNAccessGrantRoleFacetEdge2githubᚗcomᚋnaisᚋapiᚋinternalᚋgraphᚋpaginationᚐEdge(ctx context.Context, sel ast.SelectionSet, v pagination.Edge[*iam.AccessGrantRoleFacet]) graphql.Marshaler {
+	return ec._AccessGrantRoleFacetEdge(ctx, sel, &v)
+}
+
+func (ec *executionContext) marshalNAccessGrantRoleFacetEdge2ᚕgithubᚗcomᚋnaisᚋapiᚋinternalᚋgraphᚋpaginationᚐEdgeᚄ(ctx context.Context, sel ast.SelectionSet, v []pagination.Edge[*iam.AccessGrantRoleFacet]) graphql.Marshaler {
+	ret := graphql.MarshalSliceConcurrently(ctx, len(v), 0, false, func(ctx context.Context, i int) graphql.Marshaler {
+		fc := graphql.GetFieldContext(ctx)
+		fc.Result = &v[i]
+		return ec.marshalNAccessGrantRoleFacetEdge2githubᚗcomᚋnaisᚋapiᚋinternalᚋgraphᚋpaginationᚐEdge(ctx, sel, v[i])
+	})
+
+	for _, e := range ret {
+		if e == graphql.Null {
+			return graphql.Null
+		}
+	}
+
+	return ret
+}
+
 func (ec *executionContext) unmarshalNAccessGrantScope2githubᚗcomᚋnaisᚋapiᚋinternalᚋauthᚋiamᚐScopeType(ctx context.Context, v any) (iam.ScopeType, error) {
 	var res iam.ScopeType
 	err := res.UnmarshalGQL(v)
@@ -3838,11 +4747,11 @@ func (ec *executionContext) marshalNAccessGrantSubject2ᚖgithubᚗcomᚋnaisᚋ
 	return ec._AccessGrantSubject(ctx, sel, v)
 }
 
-func (ec *executionContext) marshalNAccessGrantSubjectConnection2githubᚗcomᚋnaisᚋapiᚋinternalᚋgraphᚋpaginationᚐConnection(ctx context.Context, sel ast.SelectionSet, v pagination.Connection[*iam.AccessGrantSubject]) graphql.Marshaler {
+func (ec *executionContext) marshalNAccessGrantSubjectConnection2githubᚗcomᚋnaisᚋapiᚋinternalᚋauthᚋiamᚐAccessGrantSubjectConnection(ctx context.Context, sel ast.SelectionSet, v iam.AccessGrantSubjectConnection) graphql.Marshaler {
 	return ec._AccessGrantSubjectConnection(ctx, sel, &v)
 }
 
-func (ec *executionContext) marshalNAccessGrantSubjectConnection2ᚖgithubᚗcomᚋnaisᚋapiᚋinternalᚋgraphᚋpaginationᚐConnection(ctx context.Context, sel ast.SelectionSet, v *pagination.Connection[*iam.AccessGrantSubject]) graphql.Marshaler {
+func (ec *executionContext) marshalNAccessGrantSubjectConnection2ᚖgithubᚗcomᚋnaisᚋapiᚋinternalᚋauthᚋiamᚐAccessGrantSubjectConnection(ctx context.Context, sel ast.SelectionSet, v *iam.AccessGrantSubjectConnection) graphql.Marshaler {
 	if v == nil {
 		if !graphql.HasFieldError(ctx, graphql.GetFieldContext(ctx)) {
 			graphql.AddErrorf(ctx, "the requested element is null which the schema does not allow")
@@ -3861,6 +4770,46 @@ func (ec *executionContext) marshalNAccessGrantSubjectEdge2ᚕgithubᚗcomᚋnai
 		fc := graphql.GetFieldContext(ctx)
 		fc.Result = &v[i]
 		return ec.marshalNAccessGrantSubjectEdge2githubᚗcomᚋnaisᚋapiᚋinternalᚋgraphᚋpaginationᚐEdge(ctx, sel, v[i])
+	})
+
+	for _, e := range ret {
+		if e == graphql.Null {
+			return graphql.Null
+		}
+	}
+
+	return ret
+}
+
+func (ec *executionContext) marshalNAccessGrantSubjectFacets2ᚖgithubᚗcomᚋnaisᚋapiᚋinternalᚋauthᚋiamᚐAccessGrantSubjectFacets(ctx context.Context, sel ast.SelectionSet, v *iam.AccessGrantSubjectFacets) graphql.Marshaler {
+	if v == nil {
+		if !graphql.HasFieldError(ctx, graphql.GetFieldContext(ctx)) {
+			graphql.AddErrorf(ctx, "the requested element is null which the schema does not allow")
+		}
+		return graphql.Null
+	}
+	return ec._AccessGrantSubjectFacets(ctx, sel, v)
+}
+
+func (ec *executionContext) unmarshalNAccessGrantSubjectType2githubᚗcomᚋnaisᚋapiᚋinternalᚋauthᚋiamᚐAccessGrantSubjectType(ctx context.Context, v any) (iam.AccessGrantSubjectType, error) {
+	var res iam.AccessGrantSubjectType
+	err := res.UnmarshalGQL(v)
+	return res, graphql.ErrorOnPath(ctx, err)
+}
+
+func (ec *executionContext) marshalNAccessGrantSubjectType2githubᚗcomᚋnaisᚋapiᚋinternalᚋauthᚋiamᚐAccessGrantSubjectType(ctx context.Context, sel ast.SelectionSet, v iam.AccessGrantSubjectType) graphql.Marshaler {
+	return v
+}
+
+func (ec *executionContext) marshalNAccessGrantSubjectTypeFacet2githubᚗcomᚋnaisᚋapiᚋinternalᚋauthᚋiamᚐAccessGrantSubjectTypeFacet(ctx context.Context, sel ast.SelectionSet, v iam.AccessGrantSubjectTypeFacet) graphql.Marshaler {
+	return ec._AccessGrantSubjectTypeFacet(ctx, sel, &v)
+}
+
+func (ec *executionContext) marshalNAccessGrantSubjectTypeFacet2ᚕgithubᚗcomᚋnaisᚋapiᚋinternalᚋauthᚋiamᚐAccessGrantSubjectTypeFacetᚄ(ctx context.Context, sel ast.SelectionSet, v []iam.AccessGrantSubjectTypeFacet) graphql.Marshaler {
+	ret := graphql.MarshalSliceConcurrently(ctx, len(v), 0, false, func(ctx context.Context, i int) graphql.Marshaler {
+		fc := graphql.GetFieldContext(ctx)
+		fc.Result = &v[i]
+		return ec.marshalNAccessGrantSubjectTypeFacet2githubᚗcomᚋnaisᚋapiᚋinternalᚋauthᚋiamᚐAccessGrantSubjectTypeFacet(ctx, sel, v[i])
 	})
 
 	for _, e := range ret {
@@ -4171,6 +5120,21 @@ func (ec *executionContext) marshalOAccessGrantRecipient2githubᚗcomᚋnaisᚋa
 	return ec._AccessGrantRecipient(ctx, sel, v)
 }
 
+func (ec *executionContext) marshalOAccessGrantRoleFacet2ᚖgithubᚗcomᚋnaisᚋapiᚋinternalᚋauthᚋiamᚐAccessGrantRoleFacet(ctx context.Context, sel ast.SelectionSet, v *iam.AccessGrantRoleFacet) graphql.Marshaler {
+	if v == nil {
+		return graphql.Null
+	}
+	return ec._AccessGrantRoleFacet(ctx, sel, v)
+}
+
+func (ec *executionContext) unmarshalOAccessGrantRoleFacetFilter2ᚖgithubᚗcomᚋnaisᚋapiᚋinternalᚋauthᚋiamᚐAccessGrantRoleFacetFilter(ctx context.Context, v any) (*iam.AccessGrantRoleFacetFilter, error) {
+	if v == nil {
+		return nil, nil
+	}
+	res, err := ec.unmarshalInputAccessGrantRoleFacetFilter(ctx, v)
+	return &res, graphql.ErrorOnPath(ctx, err)
+}
+
 func (ec *executionContext) unmarshalOAccessGrantScope2ᚖgithubᚗcomᚋnaisᚋapiᚋinternalᚋauthᚋiamᚐScopeType(ctx context.Context, v any) (*iam.ScopeType, error) {
 	if v == nil {
 		return nil, nil
@@ -4181,6 +5145,30 @@ func (ec *executionContext) unmarshalOAccessGrantScope2ᚖgithubᚗcomᚋnaisᚋ
 }
 
 func (ec *executionContext) marshalOAccessGrantScope2ᚖgithubᚗcomᚋnaisᚋapiᚋinternalᚋauthᚋiamᚐScopeType(ctx context.Context, sel ast.SelectionSet, v *iam.ScopeType) graphql.Marshaler {
+	if v == nil {
+		return graphql.Null
+	}
+	return v
+}
+
+func (ec *executionContext) unmarshalOAccessGrantSubjectFilter2ᚖgithubᚗcomᚋnaisᚋapiᚋinternalᚋauthᚋiamᚐAccessGrantSubjectFilter(ctx context.Context, v any) (*iam.AccessGrantSubjectFilter, error) {
+	if v == nil {
+		return nil, nil
+	}
+	res, err := ec.unmarshalInputAccessGrantSubjectFilter(ctx, v)
+	return &res, graphql.ErrorOnPath(ctx, err)
+}
+
+func (ec *executionContext) unmarshalOAccessGrantSubjectType2ᚖgithubᚗcomᚋnaisᚋapiᚋinternalᚋauthᚋiamᚐAccessGrantSubjectType(ctx context.Context, v any) (*iam.AccessGrantSubjectType, error) {
+	if v == nil {
+		return nil, nil
+	}
+	var res = new(iam.AccessGrantSubjectType)
+	err := res.UnmarshalGQL(v)
+	return res, graphql.ErrorOnPath(ctx, err)
+}
+
+func (ec *executionContext) marshalOAccessGrantSubjectType2ᚖgithubᚗcomᚋnaisᚋapiᚋinternalᚋauthᚋiamᚐAccessGrantSubjectType(ctx context.Context, sel ast.SelectionSet, v *iam.AccessGrantSubjectType) graphql.Marshaler {
 	if v == nil {
 		return graphql.Null
 	}
