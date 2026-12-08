@@ -30,7 +30,7 @@ type AccessGrantResolver interface {
 	RecipientID(ctx context.Context, obj *iam.AccessGrant) (*ident.Ident, error)
 }
 type AccessGrantSubjectResolver interface {
-	RecipientID(ctx context.Context, obj *iam.AccessGrantSubject) (*ident.Ident, error)
+	Recipient(ctx context.Context, obj *iam.AccessGrantSubject) (iam.AccessGrantRecipient, error)
 }
 
 // endregion ************************** generated!.gotpl **************************
@@ -1154,27 +1154,27 @@ func (ec *executionContext) fieldContext_AccessGrantSubject_id(_ context.Context
 	return graphql.NewScalarFieldContext("AccessGrantSubject", field, true, false, errors.New("field of type ID does not have child fields"))
 }
 
-func (ec *executionContext) _AccessGrantSubject_recipientID(ctx context.Context, field graphql.CollectedField, obj *iam.AccessGrantSubject) (ret graphql.Marshaler) {
+func (ec *executionContext) _AccessGrantSubject_recipient(ctx context.Context, field graphql.CollectedField, obj *iam.AccessGrantSubject) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
 		ec.OperationContext,
 		field,
 		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return ec.fieldContext_AccessGrantSubject_recipientID(ctx, field)
+			return ec.fieldContext_AccessGrantSubject_recipient(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
-			return ec.Resolvers.AccessGrantSubject().RecipientID(ctx, obj)
+			return ec.Resolvers.AccessGrantSubject().Recipient(ctx, obj)
 		},
 		nil,
-		func(ctx context.Context, selections ast.SelectionSet, v *ident.Ident) graphql.Marshaler {
-			return ec.marshalOID2ᚖgithubᚗcomᚋnaisᚋapiᚋinternalᚋgraphᚋidentᚐIdent(ctx, selections, v)
+		func(ctx context.Context, selections ast.SelectionSet, v iam.AccessGrantRecipient) graphql.Marshaler {
+			return ec.marshalOAccessGrantRecipient2githubᚗcomᚋnaisᚋapiᚋinternalᚋauthᚋiamᚐAccessGrantRecipient(ctx, selections, v)
 		},
 		true,
 		false,
 	)
 }
-func (ec *executionContext) fieldContext_AccessGrantSubject_recipientID(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
-	return graphql.NewScalarFieldContext("AccessGrantSubject", field, true, true, errors.New("field of type ID does not have child fields"))
+func (ec *executionContext) fieldContext_AccessGrantSubject_recipient(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("AccessGrantSubject", field, true, true, errors.New("field of type AccessGrantRecipient does not have child fields"))
 }
 
 func (ec *executionContext) _AccessGrantSubject_audience(ctx context.Context, field graphql.CollectedField, obj *iam.AccessGrantSubject) (ret graphql.Marshaler) {
@@ -3715,7 +3715,7 @@ func (ec *executionContext) _AccessGrantSubject(ctx context.Context, sel ast.Sel
 			if out.Values[i] == graphql.Null {
 				atomic.AddUint32(&out.Invalids, 1)
 			}
-		case "recipientID":
+		case "recipient":
 			field := field
 
 			innerFunc := func(ctx context.Context, _ *graphql.FieldSet) (res graphql.Marshaler) {
@@ -3724,7 +3724,7 @@ func (ec *executionContext) _AccessGrantSubject(ctx context.Context, sel ast.Sel
 						ec.Error(ctx, ec.Recover(ctx, r))
 					}
 				}()
-				res = ec._AccessGrantSubject_recipientID(ctx, field, obj)
+				res = ec._AccessGrantSubject_recipient(ctx, field, obj)
 				return res
 			}
 

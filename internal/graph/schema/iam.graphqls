@@ -429,8 +429,8 @@ enum AccessGrantSubjectType {
 type AccessGrantSubject implements Node {
 	"The global identifier of this recipient's grant group on this team."
 	id: ID!
-	"The identifier of the user or service account receiving the grants, if applicable."
-	recipientID: ID
+	"The user or service account receiving the grants. Null for groups and repositories."
+	recipient: AccessGrantRecipient
 	"The group of users receiving the grants, if applicable."
 	audience: AccessGrantAudience
 	"The repository name if the grants were issued to a repository."

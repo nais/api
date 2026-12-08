@@ -119,13 +119,13 @@ func (r *mutationResolver) DeleteServiceAccountToken(ctx context.Context, input 
 	}, nil
 }
 
-func (r *queryResolver) ServiceAccounts(ctx context.Context, first *int, after *pagination.Cursor, last *int, before *pagination.Cursor) (*pagination.Connection[*serviceaccount.ServiceAccount], error) {
+func (r *queryResolver) ServiceAccounts(ctx context.Context, first *int, after *pagination.Cursor, last *int, before *pagination.Cursor, filter *serviceaccount.ServiceAccountFilter) (*pagination.Connection[*serviceaccount.ServiceAccount], error) {
 	page, err := pagination.ParsePage(first, after, last, before)
 	if err != nil {
 		return nil, err
 	}
 
-	return serviceaccount.List(ctx, page)
+	return serviceaccount.List(ctx, page, filter)
 }
 
 func (r *queryResolver) ServiceAccount(ctx context.Context, id ident.Ident) (*serviceaccount.ServiceAccount, error) {
@@ -162,13 +162,13 @@ func (r *serviceAccountResolver) Tokens(ctx context.Context, obj *serviceaccount
 	return serviceaccount.ListTokensForServiceAccount(ctx, page, obj.UUID)
 }
 
-func (r *teamResolver) ServiceAccounts(ctx context.Context, obj *team.Team, first *int, after *pagination.Cursor, last *int, before *pagination.Cursor) (*pagination.Connection[*serviceaccount.ServiceAccount], error) {
+func (r *teamResolver) ServiceAccounts(ctx context.Context, obj *team.Team, first *int, after *pagination.Cursor, last *int, before *pagination.Cursor, filter *serviceaccount.TeamServiceAccountFilter) (*pagination.Connection[*serviceaccount.ServiceAccount], error) {
 	page, err := pagination.ParsePage(first, after, last, before)
 	if err != nil {
 		return nil, err
 	}
 
-	return serviceaccount.ListForTeam(ctx, page, obj.Slug)
+	return serviceaccount.ListForTeam(ctx, page, obj.Slug, filter)
 }
 
 func (r *Resolver) ServiceAccount() gengql.ServiceAccountResolver { return &serviceAccountResolver{r} }

@@ -20,6 +20,7 @@ import (
 	sqlinstance "github.com/nais/api/internal/persistence/sqlinstance"
 	valkey "github.com/nais/api/internal/persistence/valkey"
 	search "github.com/nais/api/internal/search"
+	serviceaccount "github.com/nais/api/internal/serviceaccount"
 	team "github.com/nais/api/internal/team"
 	user "github.com/nais/api/internal/user"
 	v0s "github.com/nais/api/internal/v0s"
@@ -177,7 +178,7 @@ func NewComplexityRoot() ComplexityRoot {
 	c.Query.Search = func(childComplexity int, first *int, after *pagination.Cursor, last *int, before *pagination.Cursor, filter search.SearchFilter) int {
 		return cursorComplexity(first, last) * childComplexity
 	}
-	c.Query.ServiceAccounts = func(childComplexity int, first *int, after *pagination.Cursor, last *int, before *pagination.Cursor) int {
+	c.Query.ServiceAccounts = func(childComplexity int, first *int, after *pagination.Cursor, last *int, before *pagination.Cursor, filter *serviceaccount.ServiceAccountFilter) int {
 		return cursorComplexity(first, last) * childComplexity
 	}
 	c.Query.Teams = func(childComplexity int, first *int, after *pagination.Cursor, last *int, before *pagination.Cursor, orderBy *team.TeamOrder, filter *team.TeamFilter) int {
@@ -294,7 +295,7 @@ func NewComplexityRoot() ComplexityRoot {
 	c.Team.Secrets = func(childComplexity int, first *int, after *pagination.Cursor, last *int, before *pagination.Cursor, orderBy *secret.SecretOrder, filter *secret.SecretFilter) int {
 		return cursorComplexity(first, last) * childComplexity
 	}
-	c.Team.ServiceAccounts = func(childComplexity int, first *int, after *pagination.Cursor, last *int, before *pagination.Cursor) int {
+	c.Team.ServiceAccounts = func(childComplexity int, first *int, after *pagination.Cursor, last *int, before *pagination.Cursor, filter *serviceaccount.TeamServiceAccountFilter) int {
 		return cursorComplexity(first, last) * childComplexity
 	}
 	c.Team.Valkeys = func(childComplexity int, first *int, after *pagination.Cursor, last *int, before *pagination.Cursor, orderBy *valkey.ValkeyOrder, filter *valkey.ValkeyFilter) int {

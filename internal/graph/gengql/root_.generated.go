@@ -239,7 +239,7 @@ type ComplexityRoot struct {
 		Audience       func(childComplexity int) int
 		Grants         func(childComplexity int, first *int, after *pagination.Cursor, last *int, before *pagination.Cursor) int
 		ID             func(childComplexity int) int
-		RecipientID    func(childComplexity int) int
+		Recipient      func(childComplexity int) int
 		RepositoryName func(childComplexity int) int
 	}
 
@@ -2321,7 +2321,7 @@ type ComplexityRoot struct {
 		Roles                     func(childComplexity int, first *int, after *pagination.Cursor, last *int, before *pagination.Cursor, filter *authz.RoleFilter) int
 		Search                    func(childComplexity int, first *int, after *pagination.Cursor, last *int, before *pagination.Cursor, filter search.SearchFilter) int
 		ServiceAccount            func(childComplexity int, id ident.Ident) int
-		ServiceAccounts           func(childComplexity int, first *int, after *pagination.Cursor, last *int, before *pagination.Cursor) int
+		ServiceAccounts           func(childComplexity int, first *int, after *pagination.Cursor, last *int, before *pagination.Cursor, filter *serviceaccount.ServiceAccountFilter) int
 		Team                      func(childComplexity int, slug slug.Slug) int
 		Teams                     func(childComplexity int, first *int, after *pagination.Cursor, last *int, before *pagination.Cursor, orderBy *team.TeamOrder, filter *team.TeamFilter) int
 		TeamsUtilization          func(childComplexity int, resourceType utilization.UtilizationResourceType) int
@@ -3198,7 +3198,7 @@ type ComplexityRoot struct {
 		Repositories              func(childComplexity int, first *int, after *pagination.Cursor, last *int, before *pagination.Cursor, orderBy *repository.RepositoryOrder, filter *repository.TeamRepositoryFilter) int
 		SQLInstances              func(childComplexity int, first *int, after *pagination.Cursor, last *int, before *pagination.Cursor, orderBy *sqlinstance.SQLInstanceOrder, filter *sqlinstance.SQLInstanceFilter) int
 		Secrets                   func(childComplexity int, first *int, after *pagination.Cursor, last *int, before *pagination.Cursor, orderBy *secret.SecretOrder, filter *secret.SecretFilter) int
-		ServiceAccounts           func(childComplexity int, first *int, after *pagination.Cursor, last *int, before *pagination.Cursor) int
+		ServiceAccounts           func(childComplexity int, first *int, after *pagination.Cursor, last *int, before *pagination.Cursor, filter *serviceaccount.TeamServiceAccountFilter) int
 		ServiceUtilization        func(childComplexity int) int
 		SlackChannel              func(childComplexity int) int
 		Slug                      func(childComplexity int) int
@@ -4859,12 +4859,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 
 		return e.ComplexityRoot.AccessGrantSubject.ID(childComplexity), true
 
-	case "AccessGrantSubject.recipientID":
-		if e.ComplexityRoot.AccessGrantSubject.RecipientID == nil {
+	case "AccessGrantSubject.recipient":
+		if e.ComplexityRoot.AccessGrantSubject.Recipient == nil {
 			break
 		}
 
-		return e.ComplexityRoot.AccessGrantSubject.RecipientID(childComplexity), true
+		return e.ComplexityRoot.AccessGrantSubject.Recipient(childComplexity), true
 
 	case "AccessGrantSubject.repositoryName":
 		if e.ComplexityRoot.AccessGrantSubject.RepositoryName == nil {
@@ -14256,7 +14256,7 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 			return 0, false
 		}
 
-		return e.ComplexityRoot.Query.ServiceAccounts(childComplexity, args["first"].(*int), args["after"].(*pagination.Cursor), args["last"].(*int), args["before"].(*pagination.Cursor)), true
+		return e.ComplexityRoot.Query.ServiceAccounts(childComplexity, args["first"].(*int), args["after"].(*pagination.Cursor), args["last"].(*int), args["before"].(*pagination.Cursor), args["filter"].(*serviceaccount.ServiceAccountFilter)), true
 
 	case "Query.team":
 		if e.ComplexityRoot.Query.Team == nil {
@@ -18288,7 +18288,7 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 			return 0, false
 		}
 
-		return e.ComplexityRoot.Team.ServiceAccounts(childComplexity, args["first"].(*int), args["after"].(*pagination.Cursor), args["last"].(*int), args["before"].(*pagination.Cursor)), true
+		return e.ComplexityRoot.Team.ServiceAccounts(childComplexity, args["first"].(*int), args["after"].(*pagination.Cursor), args["last"].(*int), args["before"].(*pagination.Cursor), args["filter"].(*serviceaccount.TeamServiceAccountFilter)), true
 
 	case "Team.serviceUtilization":
 		if e.ComplexityRoot.Team.ServiceUtilization == nil {
@@ -24236,6 +24236,7 @@ func (e *executableSchema) Exec(ctx context.Context) graphql.ResponseHandler {
 		ec.unmarshalInputSecretOrder,
 		ec.unmarshalInputSecretValueInput,
 		ec.unmarshalInputServiceAccountAccessGrantsFilter,
+		ec.unmarshalInputServiceAccountFilter,
 		ec.unmarshalInputSetAccessGrantsInput,
 		ec.unmarshalInputSetTeamMemberRoleInput,
 		ec.unmarshalInputSetVulnerabilitySuppressionsInput,
@@ -24256,6 +24257,7 @@ func (e *executableSchema) Exec(ctx context.Context) graphql.ResponseHandler {
 		ec.unmarshalInputTeamPostgresFilter,
 		ec.unmarshalInputTeamRepositoryFilter,
 		ec.unmarshalInputTeamScopeInput,
+		ec.unmarshalInputTeamServiceAccountFilter,
 		ec.unmarshalInputTeamVulnerabilityFindingsFilter,
 		ec.unmarshalInputTeamVulnerabilitySuppressionsFilter,
 		ec.unmarshalInputTeamWorkloadsFilter,
@@ -28673,8 +28675,8 @@ enum AccessGrantSubjectType {
 type AccessGrantSubject implements Node {
 	"The global identifier of this recipient's grant group on this team."
 	id: ID!
-	"The identifier of the user or service account receiving the grants, if applicable."
-	recipientID: ID
+	"The user or service account receiving the grants. Null for groups and repositories."
+	recipient: AccessGrantRecipient
 	"The group of users receiving the grants, if applicable."
 	audience: AccessGrantAudience
 	"The repository name if the grants were issued to a repository."
@@ -34505,12 +34507,17 @@ extend enum ActivityLogActivityType {
 		Get items before this cursor.
 		"""
 		before: Cursor
+
+		"""
+		Filter the team's service accounts.
+		"""
+		filter: TeamServiceAccountFilter
 	): ServiceAccountConnection!
 }
 
 extend type Query {
 	"""
-	Get a list of service accounts.
+	Get a list of tenant service accounts.
 	"""
 	serviceAccounts(
 		"""
@@ -34532,6 +34539,11 @@ extend type Query {
 		Get items before this cursor.
 		"""
 		before: Cursor
+
+		"""
+		Filter the tenant service accounts.
+		"""
+		filter: ServiceAccountFilter
 	): ServiceAccountConnection!
 
 	"""
@@ -34543,6 +34555,26 @@ extend type Query {
 		"""
 		id: ID!
 	): ServiceAccount!
+}
+
+"""
+Filters for the list of tenant service accounts.
+"""
+input ServiceAccountFilter {
+	"""
+	Match any part of the service account's name, ignoring case.
+	"""
+	search: String
+}
+
+"""
+Filters for the list of service accounts owned by a team.
+"""
+input TeamServiceAccountFilter {
+	"""
+	Match any part of the service account's name, ignoring case.
+	"""
+	search: String
 }
 
 extend interface Workload {
@@ -37551,6 +37583,11 @@ enum UserSource {
 Filters for the list of users.
 """
 input UserFilter {
+	"""
+	Match any part of the user's name or email address, ignoring case.
+	"""
+	search: String
+
 	"""
 	Include users from any of these categories. Omit this field to allow any source, including users without a recorded source. An empty list matches no users.
 	"""
@@ -40868,8 +40905,8 @@ func (ec *executionContext) childFields_AccessGrantSubject(ctx context.Context, 
 	switch field.Name {
 	case "id":
 		return ec.fieldContext_AccessGrantSubject_id(ctx, field)
-	case "recipientID":
-		return ec.fieldContext_AccessGrantSubject_recipientID(ctx, field)
+	case "recipient":
+		return ec.fieldContext_AccessGrantSubject_recipient(ctx, field)
 	case "audience":
 		return ec.fieldContext_AccessGrantSubject_audience(ctx, field)
 	case "repositoryName":

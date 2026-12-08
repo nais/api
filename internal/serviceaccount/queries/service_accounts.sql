@@ -6,6 +6,13 @@ FROM
 	service_accounts
 WHERE
 	team_slug IS NULL
+	AND (
+		sqlc.narg('search')::TEXT IS NULL
+		OR STRPOS(
+			LOWER(name),
+			LOWER(BTRIM(sqlc.narg('search')::TEXT))
+		) > 0
+	)
 ORDER BY
 	name,
 	team_slug
@@ -23,6 +30,13 @@ FROM
 	service_accounts
 WHERE
 	team_slug = @team_slug
+	AND (
+		sqlc.narg('search')::TEXT IS NULL
+		OR STRPOS(
+			LOWER(name),
+			LOWER(BTRIM(sqlc.narg('search')::TEXT))
+		) > 0
+	)
 ORDER BY
 	name
 LIMIT

@@ -318,16 +318,24 @@ FROM
 	service_accounts
 WHERE
 	team_slug IS NULL
+	AND (
+		$1::TEXT IS NULL
+		OR STRPOS(
+			LOWER(name),
+			LOWER(BTRIM($1::TEXT))
+		) > 0
+	)
 ORDER BY
 	name,
 	team_slug
 LIMIT
-	$2
+	$3
 OFFSET
-	$1
+	$2
 `
 
 type ListParams struct {
+	Search *string
 	Offset int32
 	Limit  int32
 }
@@ -338,7 +346,7 @@ type ListRow struct {
 }
 
 func (q *Queries) List(ctx context.Context, arg ListParams) ([]*ListRow, error) {
-	rows, err := q.db.Query(ctx, list, arg.Offset, arg.Limit)
+	rows, err := q.db.Query(ctx, list, arg.Search, arg.Offset, arg.Limit)
 	if err != nil {
 		return nil, err
 	}
@@ -373,16 +381,24 @@ FROM
 	service_accounts
 WHERE
 	team_slug = $1
+	AND (
+		$2::TEXT IS NULL
+		OR STRPOS(
+			LOWER(name),
+			LOWER(BTRIM($2::TEXT))
+		) > 0
+	)
 ORDER BY
 	name
 LIMIT
-	$3
+	$4
 OFFSET
-	$2
+	$3
 `
 
 type ListForTeamParams struct {
 	TeamSlug *slug.Slug
+	Search   *string
 	Offset   int32
 	Limit    int32
 }
@@ -393,7 +409,12 @@ type ListForTeamRow struct {
 }
 
 func (q *Queries) ListForTeam(ctx context.Context, arg ListForTeamParams) ([]*ListForTeamRow, error) {
-	rows, err := q.db.Query(ctx, listForTeam, arg.TeamSlug, arg.Offset, arg.Limit)
+	rows, err := q.db.Query(ctx, listForTeam,
+		arg.TeamSlug,
+		arg.Search,
+		arg.Offset,
+		arg.Limit,
+	)
 	if err != nil {
 		return nil, err
 	}

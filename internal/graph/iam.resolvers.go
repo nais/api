@@ -19,8 +19,16 @@ func (r *accessGrantResolver) RecipientID(ctx context.Context, obj *iam.AccessGr
 	return accessGrantRecipientID(obj), nil
 }
 
-func (r *accessGrantSubjectResolver) RecipientID(ctx context.Context, obj *iam.AccessGrantSubject) (*ident.Ident, error) {
-	return accessGrantRecipientID(obj.RepresentativeGrant()), nil
+func (r *accessGrantSubjectResolver) Recipient(ctx context.Context, obj *iam.AccessGrantSubject) (iam.AccessGrantRecipient, error) {
+	grant := obj.RepresentativeGrant()
+	switch {
+	case grant.UserID != nil:
+		return user.Get(ctx, *grant.UserID)
+	case grant.ServiceAccountID != nil:
+		return serviceaccount.Get(ctx, *grant.ServiceAccountID)
+	default:
+		return nil, nil
+	}
 }
 
 func (r *mutationResolver) CreateAccessRole(ctx context.Context, input iam.CreateAccessRoleInput) (*iam.CreateAccessRolePayload, error) {

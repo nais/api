@@ -133,6 +133,11 @@ Filters for the list of users.
 """
 input UserFilter {
 	"""
+	Match any part of the user's name or email address, ignoring case.
+	"""
+	search: String
+
+	"""
 	Include users from any of these categories. Omit this field to allow any source, including users without a recorded source. An empty list matches no users.
 	"""
 	sources: [UserSource!]

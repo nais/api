@@ -342,12 +342,17 @@ func DeleteToken(ctx context.Context, input DeleteServiceAccountTokenInput) (*Se
 	return sa, nil
 }
 
-func List(ctx context.Context, page *pagination.Pagination) (*ServiceAccountConnection, error) {
+func List(ctx context.Context, page *pagination.Pagination, filter *ServiceAccountFilter) (*ServiceAccountConnection, error) {
 	q := db(ctx)
 
+	var search *string
+	if filter != nil {
+		search = filter.Search
+	}
 	ret, err := q.List(ctx, serviceaccountsql.ListParams{
 		Offset: page.Offset(),
 		Limit:  page.Limit(),
+		Search: search,
 	})
 	if err != nil {
 		return nil, err
@@ -362,13 +367,18 @@ func List(ctx context.Context, page *pagination.Pagination) (*ServiceAccountConn
 	}), nil
 }
 
-func ListForTeam(ctx context.Context, page *pagination.Pagination, teamSlug slug.Slug) (*ServiceAccountConnection, error) {
+func ListForTeam(ctx context.Context, page *pagination.Pagination, teamSlug slug.Slug, filter *TeamServiceAccountFilter) (*ServiceAccountConnection, error) {
 	q := db(ctx)
 
+	var search *string
+	if filter != nil {
+		search = filter.Search
+	}
 	ret, err := q.ListForTeam(ctx, serviceaccountsql.ListForTeamParams{
 		TeamSlug: &teamSlug,
 		Offset:   page.Offset(),
 		Limit:    page.Limit(),
+		Search:   search,
 	})
 	if err != nil {
 		return nil, err

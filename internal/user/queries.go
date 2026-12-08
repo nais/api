@@ -30,7 +30,9 @@ func List(ctx context.Context, page *pagination.Pagination, orderBy *UserOrder, 
 
 	var sources []string
 	var isAdmin *bool
+	var search *string
 	if filter != nil {
+		search = filter.Search
 		isAdmin = filter.IsAdmin
 		if filter.Sources != nil {
 			sources = make([]string, len(filter.Sources))
@@ -45,6 +47,7 @@ func List(ctx context.Context, page *pagination.Pagination, orderBy *UserOrder, 
 		OrderBy: orderBy.String(),
 		Sources: sources,
 		IsAdmin: isAdmin,
+		Search:  search,
 	})
 	if err != nil {
 		return nil, err

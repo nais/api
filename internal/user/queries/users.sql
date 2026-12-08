@@ -13,6 +13,17 @@ WHERE
 		sqlc.narg('is_admin')::BOOLEAN IS NULL
 		OR admin = sqlc.narg('is_admin')::BOOLEAN
 	)
+	AND (
+		sqlc.narg('search')::TEXT IS NULL
+		OR STRPOS(
+			LOWER(name),
+			LOWER(BTRIM(sqlc.narg('search')::TEXT))
+		) > 0
+		OR STRPOS(
+			LOWER(email),
+			LOWER(BTRIM(sqlc.narg('search')::TEXT))
+		) > 0
+	)
 ORDER BY
 	CASE
 		WHEN @order_by::TEXT = 'name:asc' THEN name

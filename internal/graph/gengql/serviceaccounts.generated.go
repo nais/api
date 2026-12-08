@@ -3934,6 +3934,66 @@ func (ec *executionContext) unmarshalInputRevokeRoleFromServiceAccountInput(ctx 
 	return it, nil
 }
 
+func (ec *executionContext) unmarshalInputServiceAccountFilter(ctx context.Context, obj any) (serviceaccount.ServiceAccountFilter, error) {
+	var it serviceaccount.ServiceAccountFilter
+	if obj == nil {
+		return it, nil
+	}
+
+	asMap := map[string]any{}
+	for k, v := range obj.(map[string]any) {
+		asMap[k] = v
+	}
+
+	fieldsInOrder := [...]string{"search"}
+	for _, k := range fieldsInOrder {
+		v, ok := asMap[k]
+		if !ok {
+			continue
+		}
+		switch k {
+		case "search":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("search"))
+			data, err := ec.unmarshalOString2ᚖstring(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.Search = data
+		}
+	}
+	return it, nil
+}
+
+func (ec *executionContext) unmarshalInputTeamServiceAccountFilter(ctx context.Context, obj any) (serviceaccount.TeamServiceAccountFilter, error) {
+	var it serviceaccount.TeamServiceAccountFilter
+	if obj == nil {
+		return it, nil
+	}
+
+	asMap := map[string]any{}
+	for k, v := range obj.(map[string]any) {
+		asMap[k] = v
+	}
+
+	fieldsInOrder := [...]string{"search"}
+	for _, k := range fieldsInOrder {
+		v, ok := asMap[k]
+		if !ok {
+			continue
+		}
+		switch k {
+		case "search":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("search"))
+			data, err := ec.unmarshalOString2ᚖstring(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.Search = data
+		}
+	}
+	return it, nil
+}
+
 func (ec *executionContext) unmarshalInputUpdateServiceAccountInput(ctx context.Context, obj any) (serviceaccount.UpdateServiceAccountInput, error) {
 	var it serviceaccount.UpdateServiceAccountInput
 	if obj == nil {
@@ -6184,11 +6244,27 @@ func (ec *executionContext) marshalOServiceAccount2ᚖgithubᚗcomᚋnaisᚋapi�
 	return ec._ServiceAccount(ctx, sel, v)
 }
 
+func (ec *executionContext) unmarshalOServiceAccountFilter2ᚖgithubᚗcomᚋnaisᚋapiᚋinternalᚋserviceaccountᚐServiceAccountFilter(ctx context.Context, v any) (*serviceaccount.ServiceAccountFilter, error) {
+	if v == nil {
+		return nil, nil
+	}
+	res, err := ec.unmarshalInputServiceAccountFilter(ctx, v)
+	return &res, graphql.ErrorOnPath(ctx, err)
+}
+
 func (ec *executionContext) marshalOServiceAccountToken2ᚖgithubᚗcomᚋnaisᚋapiᚋinternalᚋserviceaccountᚐServiceAccountToken(ctx context.Context, sel ast.SelectionSet, v *serviceaccount.ServiceAccountToken) graphql.Marshaler {
 	if v == nil {
 		return graphql.Null
 	}
 	return ec._ServiceAccountToken(ctx, sel, v)
+}
+
+func (ec *executionContext) unmarshalOTeamServiceAccountFilter2ᚖgithubᚗcomᚋnaisᚋapiᚋinternalᚋserviceaccountᚐTeamServiceAccountFilter(ctx context.Context, v any) (*serviceaccount.TeamServiceAccountFilter, error) {
+	if v == nil {
+		return nil, nil
+	}
+	res, err := ec.unmarshalInputTeamServiceAccountFilter(ctx, v)
+	return &res, graphql.ErrorOnPath(ctx, err)
 }
 
 // endregion ***************************** type.gotpl *****************************

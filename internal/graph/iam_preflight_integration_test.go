@@ -274,6 +274,49 @@ func TestViewerAccessPreflightBatchHiddenTargetsAndExpiryRace(t *testing.T) {
 		return out
 	}
 
+	t.Run("recipient directory search", func(t *testing.T) {
+		if _, err := pool.Exec(baseCtx, `
+			INSERT INTO service_accounts (name, description, team_slug) VALUES
+				('search-bot-tenant', 'Tenant account', NULL),
+				('search-bot-payments', 'Payments account', 'payments'),
+				('search-bot-vault', 'Vault account', 'vault-team'),
+				('other-bot', 'search-bot in the description only', 'payments')
+		`); err != nil {
+			t.Fatal(err)
+		}
+
+		got := execGQL(tadminActor, `query {
+			byName: users(filter: {search: "  dMi  "}) { nodes { name } }
+			byEmail: users(first: 1, filter: {search: "@EXAMPLE"}) {
+				nodes { email }
+				pageInfo { totalCount hasNextPage }
+			}
+			excluded: users(filter: {search: "dMi", sources: []}) { nodes { name } }
+			tenant: serviceAccounts(filter: {search: "SEARCH-BOT"}) { nodes { name } }
+			team(slug: "payments") {
+				serviceAccounts(filter: {search: "SEARCH-BOT"}) { nodes { name } }
+			}
+		}`, nil)
+		if got["errors"] != nil {
+			t.Fatalf("recipient directory search: %v", got)
+		}
+		connection := func(field, value string) map[string]any {
+			return map[string]any{"nodes": []any{map[string]any{field: value}}}
+		}
+		email := connection("email", "tadmin@example.com")
+		email["pageInfo"] = map[string]any{"totalCount": float64(2), "hasNextPage": true}
+		want := map[string]any{
+			"byName":   connection("name", "Admin"),
+			"byEmail":  email,
+			"excluded": map[string]any{"nodes": []any{}},
+			"tenant":   connection("name", "search-bot-tenant"),
+			"team":     map[string]any{"serviceAccounts": connection("name", "search-bot-payments")},
+		}
+		if diff := cmp.Diff(want, got["data"]); diff != "" {
+			t.Errorf("recipient directory search (-want +got):\n%s", diff)
+		}
+	})
+
 	t.Run("Valkey creation availability and exact authorization", func(t *testing.T) {
 		const availabilityQuery = `query($team: Slug!) {
 			viewerAccess(checks:[
@@ -612,25 +655,38 @@ func TestViewerAccessPreflightBatchHiddenTargetsAndExpiryRace(t *testing.T) {
 		if len(gotGrants) != 1 || gotGrants[0].(map[string]any)["id"] != binding["id"] {
 			t.Errorf("unexpected grant list: %v", gotGrants)
 		}
+		const recipientFields = `recipient {
+			__typename
+			... on User { id name email }
+			... on ServiceAccount { id name }
+		}`
 		subjectList := `{
 			team(slug: "vault-team") {
-				accessGrantSubjects { nodes { id recipientID audience grants { nodes { id } } } }
+				accessGrantSubjects {
+					nodes { id audience ` + recipientFields + ` grants { nodes { id } } }
+				}
 			}
 		}`
 		subjects := run(devActor, subjectList, nil)["team"].(map[string]any)["accessGrantSubjects"].(map[string]any)["nodes"].([]any)
 		subjectIndex := slices.IndexFunc(subjects, func(node any) bool {
-			return node.(map[string]any)["recipientID"] == recipientID
+			recipient, _ := node.(map[string]any)["recipient"].(map[string]any)
+			return recipient["id"] == recipientID
 		})
 		if subjectIndex == -1 || !slices.ContainsFunc(subjects, func(node any) bool {
-			return node.(map[string]any)["audience"] == "TEAM_OWNERS"
+			subject := node.(map[string]any)
+			return subject["audience"] == "TEAM_OWNERS" && subject["recipient"] == nil
 		}) {
 			t.Fatalf("expected the user and team owners as separate subjects: %v", subjects)
 		}
 		subject := subjects[subjectIndex].(map[string]any)
+		wantUser := map[string]any{"__typename": "User", "id": recipientID, "name": "Dev", "email": devActor.Email}
+		if diff := cmp.Diff(wantUser, subject["recipient"]); diff != "" {
+			t.Errorf("user recipient (-want +got):\n%s", diff)
+		}
 		const filteredSubjects = `query($filter: AccessGrantSubjectFilter!, $roleFilter: AccessGrantRoleFacetFilter) {
 			team(slug: "vault-team") {
 				accessGrantSubjects(filter: $filter, first: 1) {
-					nodes { recipientID }
+					nodes { recipient { ... on Node { id } } }
 					pageInfo { totalCount }
 					facets {
 						selectedRole { roleID name count }
@@ -657,7 +713,8 @@ func TestViewerAccessPreflightBatchHiddenTargetsAndExpiryRace(t *testing.T) {
 		}, "JOB EDITOR")
 		wantFacet := map[string]any{"roleID": role["id"], "name": role["name"], "count": float64(1)}
 		wantMatches := map[string]any{
-			"nodes": []any{map[string]any{"recipientID": recipientID}}, "pageInfo": map[string]any{"totalCount": float64(1)},
+			"nodes":    []any{map[string]any{"recipient": map[string]any{"id": recipientID}}},
+			"pageInfo": map[string]any{"totalCount": float64(1)},
 			"facets": map[string]any{
 				"selectedRole": wantFacet,
 				"selectedRoles": map[string]any{
@@ -670,7 +727,9 @@ func TestViewerAccessPreflightBatchHiddenTargetsAndExpiryRace(t *testing.T) {
 		if diff := cmp.Diff(wantMatches, matches); diff != "" {
 			t.Errorf("filtered user recipients and role facets (-want +got):\n%s", diff)
 		}
-		subjectLookup := `query($id: ID!) { node(id: $id) { ... on AccessGrantSubject { grants { nodes { id } } } } }`
+		subjectLookup := `query($id: ID!) {
+			node(id: $id) { ... on AccessGrantSubject { ` + recipientFields + ` grants { nodes { id } } } }
+		}`
 		subjectVars := map[string]any{"id": subject["id"]}
 		resolved := run(devActor, subjectLookup, subjectVars)["node"].(map[string]any)
 		if diff := cmp.Diff(map[string]any{"nodes": []any{map[string]any{"id": binding["id"]}}}, resolved["grants"]); diff != "" {
@@ -678,6 +737,9 @@ func TestViewerAccessPreflightBatchHiddenTargetsAndExpiryRace(t *testing.T) {
 		}
 		if diff := cmp.Diff(resolved["grants"], subject["grants"]); diff != "" {
 			t.Errorf("listed and resolved subjects should contain the same grants (-resolved +listed):\n%s", diff)
+		}
+		if diff := cmp.Diff(wantUser, resolved["recipient"]); diff != "" {
+			t.Errorf("recipient on subject node lookup (-want +got):\n%s", diff)
 		}
 		lookup := `query($id: ID!) { node(id:$id) { id ... on AccessGrant { revokedAt revokeReason } } }`
 		if got := run(devActor, lookup, map[string]any{"id": binding["id"]})["node"].(map[string]any)["id"]; got != binding["id"] {
@@ -840,14 +902,20 @@ func TestViewerAccessPreflightBatchHiddenTargetsAndExpiryRace(t *testing.T) {
 		}
 		accountSubjects := run(tadminActor, subjectList, nil)["team"].(map[string]any)["accessGrantSubjects"].(map[string]any)["nodes"].([]any)
 		accountSubjectIndex := slices.IndexFunc(accountSubjects, func(node any) bool {
-			return node.(map[string]any)["recipientID"] == accountID
+			recipient, _ := node.(map[string]any)["recipient"].(map[string]any)
+			return recipient["id"] == accountID
 		})
 		if accountSubjectIndex == -1 {
 			t.Fatalf("expected a subject for the service account: %v", accountSubjects)
 		}
-		accountSubjectID := accountSubjects[accountSubjectIndex].(map[string]any)["id"]
+		accountSubject := accountSubjects[accountSubjectIndex].(map[string]any)
+		wantAccount := map[string]any{"__typename": "ServiceAccount", "id": accountID, "name": "vault-agent"}
+		if diff := cmp.Diff(wantAccount, accountSubject["recipient"]); diff != "" {
+			t.Errorf("service account recipient (-want +got):\n%s", diff)
+		}
+		accountSubjectID := accountSubject["id"]
 		gotAccounts := search(tadminActor, map[string]any{"search": "VAULT-AGENT", "recipientType": "SERVICE_ACCOUNT"}, "")
-		if diff := cmp.Diff([]any{map[string]any{"recipientID": accountID}}, gotAccounts["nodes"]); diff != "" {
+		if diff := cmp.Diff([]any{map[string]any{"recipient": map[string]any{"id": accountID}}}, gotAccounts["nodes"]); diff != "" {
 			t.Errorf("filtered service account recipients (-want +got):\n%s", diff)
 		}
 		multiple := search(tadminActor, map[string]any{

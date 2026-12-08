@@ -43,6 +43,14 @@ func (s *ServiceAccount) GCPTeamGroups(ctx context.Context) ([]string, error) {
 	return []string{}, nil
 }
 
+type ServiceAccountFilter struct {
+	Search *string `json:"search"`
+}
+
+type TeamServiceAccountFilter struct {
+	Search *string `json:"search"`
+}
+
 type CreateServiceAccountInput struct {
 	Name        string     `json:"name"`
 	Description string     `json:"description"`
