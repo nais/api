@@ -9,7 +9,6 @@ import (
 	_ "github.com/nais/api/internal/kubernetes/event/pubsublog"
 	_ "github.com/nais/api/internal/reconciler"
 	"github.com/nais/api/internal/slug"
-	_ "github.com/nais/api/internal/tunnel"
 	_ "github.com/nais/api/internal/unleash"
 	_ "github.com/nais/api/internal/v0s"
 	_ "github.com/nais/api/internal/workload/application"
@@ -32,8 +31,6 @@ func TestIgnoredEventTypes(t *testing.T) {
 		{"RECONCILER_ENABLED", "RECONCILER", "ENABLE_RECONCILER"},
 		{"RECONCILER_DISABLED", "RECONCILER", "DISABLE_RECONCILER"},
 		{"RECONCILER_CONFIGURED", "RECONCILER", "CONFIGURE_RECONCILER"},
-		{"TUNNEL_CREATED", "TUNNEL", "CREATED"},
-		{"TUNNEL_DELETED", "TUNNEL", "DELETED"},
 		{"UNLEASH_INSTANCE_CREATED", "UNLEASH", "CREATED"},
 		{"UNLEASH_INSTANCE_UPDATED", "UNLEASH", "UPDATED"},
 		{"UNLEASH_INSTANCE_DELETED", "UNLEASH", "DELETED"},

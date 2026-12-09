@@ -368,10 +368,6 @@ func CanCreateValkeyCredentials(ctx context.Context, teamSlug slug.Slug) error {
 	return requireTeamAuthorization(ctx, teamSlug, "valkey:credentials:create")
 }
 
-func CanCreateTunnel(ctx context.Context, teamSlug slug.Slug) error {
-	return requireTeamAuthorization(ctx, teamSlug, "tunnels:create")
-}
-
 func CanCreateWebhook(ctx context.Context, teamSlug *slug.Slug) error {
 	if teamSlug == nil {
 		return RequireGlobalAdmin(ctx)
