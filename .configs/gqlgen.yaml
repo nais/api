@@ -111,6 +111,14 @@ models:
     model:
       - github.com/nais/api/internal/auth/iam.ScopeType
 
+  TeamMemberRole:
+    model:
+      - github.com/nais/api/internal/team.TeamMembershipType
+
+  SetTeamMemberRolePayload:
+    model:
+      - github.com/nais/api/internal/team.SetTeamMembershipTypePayload
+
   ID:
     model:
       - github.com/nais/api/internal/graph/ident.Ident

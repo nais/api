@@ -52,7 +52,7 @@ func (a AccessGrantAudience) label() string {
 	case AudienceTeamOwners:
 		return "team owners"
 	case AudienceTeamMembers:
-		return "team members"
+		return "regular team members"
 	default:
 		return ""
 	}

@@ -145,84 +145,86 @@ func toGraphTeam(m *teamsql.Team) *Team {
 
 func toGraphTeamMember(m *teamsql.ListMembersRow) *TeamMember {
 	return &TeamMember{
-		Role:     teamMemberRoleFromSqlTeamRole(m.UserRole.RoleName),
-		TeamSlug: *m.UserRole.TargetTeamSlug,
-		UserID:   m.User.ID,
+		MembershipType: membershipTypeFromSQLRole(m.UserRole.RoleName),
+		TeamSlug:       *m.UserRole.TargetTeamSlug,
+		UserID:         m.User.ID,
 	}
 }
 
 func toGraphUserTeam(m *teamsql.ListForUserRow) *TeamMember {
 	return &TeamMember{
-		Role:     teamMemberRoleFromSqlTeamRole(m.UserRole.RoleName),
-		TeamSlug: *m.UserRole.TargetTeamSlug,
-		UserID:   m.User.ID,
+		MembershipType: membershipTypeFromSQLRole(m.UserRole.RoleName),
+		TeamSlug:       *m.UserRole.TargetTeamSlug,
+		UserID:         m.User.ID,
 	}
 }
 
 type TeamMember struct {
-	Role     TeamMemberRole
-	TeamSlug slug.Slug `json:"-"`
-	UserID   uuid.UUID `json:"-"`
+	MembershipType TeamMembershipType
+	TeamSlug       slug.Slug `json:"-"`
+	UserID         uuid.UUID `json:"-"`
 }
 
-type TeamMemberRole string
+func (m TeamMember) Role() TeamMembershipType { return m.MembershipType }
+
+type TeamMembershipType string
 
 const (
-	TeamMemberRoleMember TeamMemberRole = "MEMBER"
-	TeamMemberRoleOwner  TeamMemberRole = "OWNER"
-	TeamMemberRoleViewer TeamMemberRole = "VIEWER"
+	TeamMembershipTypeMember TeamMembershipType = "MEMBER"
+	TeamMembershipTypeOwner  TeamMembershipType = "OWNER"
+	TeamMembershipTypeViewer TeamMembershipType = "VIEWER"
 )
 
-func (e TeamMemberRole) IsValid() bool {
+func (e TeamMembershipType) IsValid() bool {
 	switch e {
-	case TeamMemberRoleMember, TeamMemberRoleOwner, TeamMemberRoleViewer:
+	case TeamMembershipTypeMember, TeamMembershipTypeOwner, TeamMembershipTypeViewer:
 		return true
 	}
 	return false
 }
 
-func teamMemberRoleToSqlRole(role TeamMemberRole) string {
-	switch role {
-	case TeamMemberRoleMember:
+func (e TeamMembershipType) sqlRole() string {
+	switch e {
+	case TeamMembershipTypeMember:
 		return "Team member"
-	case TeamMemberRoleOwner:
+	case TeamMembershipTypeOwner:
 		return "Team owner"
-	case TeamMemberRoleViewer:
+	case TeamMembershipTypeViewer:
 		return "Team viewer"
 	default:
 		return ""
 	}
 }
 
-func teamMemberRoleFromSqlTeamRole(t string) TeamMemberRole {
+func membershipTypeFromSQLRole(t string) TeamMembershipType {
 	switch t {
 	case "Team owner":
-		return TeamMemberRoleOwner
+		return TeamMembershipTypeOwner
 	case "Team viewer":
-		return TeamMemberRoleViewer
+		return TeamMembershipTypeViewer
 	default:
-		return TeamMemberRoleMember
+		return TeamMembershipTypeMember
 	}
 }
 
-func (e TeamMemberRole) String() string {
+func (e TeamMembershipType) String() string {
 	return string(e)
 }
 
-func (e *TeamMemberRole) UnmarshalGQL(v any) error {
+func (e *TeamMembershipType) UnmarshalGQL(v any) error {
 	str, ok := v.(string)
 	if !ok {
 		return fmt.Errorf("enums must be strings")
 	}
 
-	*e = TeamMemberRole(str)
+	*e = TeamMembershipType(str)
 	if !e.IsValid() {
-		return fmt.Errorf("%s is not a valid TeamMemberRole", str)
+		return fmt.Errorf("%s is not a valid team membership type", str)
 	}
 	return nil
 }
 
-func (e TeamMemberRole) MarshalGQL(w io.Writer) {
+func (e TeamMembershipType) MarshalGQL(w io.Writer) {
 	fmt.Fprint(w, strconv.Quote(e.String()))
 }
 
@@ -236,20 +238,25 @@ func (o *TeamMemberOrder) String() string {
 		return ""
 	}
 
-	return strings.ToLower(o.Field.String() + ":" + o.Direction.String())
+	field := o.Field
+	if field == TeamMemberOrderFieldMembershipType {
+		field = TeamMemberOrderFieldRole
+	}
+	return strings.ToLower(field.String() + ":" + o.Direction.String())
 }
 
 type TeamMemberOrderField string
 
 const (
-	TeamMemberOrderFieldName  TeamMemberOrderField = "NAME"
-	TeamMemberOrderFieldEmail TeamMemberOrderField = "EMAIL"
-	TeamMemberOrderFieldRole  TeamMemberOrderField = "ROLE"
+	TeamMemberOrderFieldName           TeamMemberOrderField = "NAME"
+	TeamMemberOrderFieldEmail          TeamMemberOrderField = "EMAIL"
+	TeamMemberOrderFieldMembershipType TeamMemberOrderField = "MEMBERSHIP_TYPE"
+	TeamMemberOrderFieldRole           TeamMemberOrderField = "ROLE"
 )
 
 func (e TeamMemberOrderField) IsValid() bool {
 	switch e {
-	case TeamMemberOrderFieldName, TeamMemberOrderFieldEmail, TeamMemberOrderFieldRole:
+	case TeamMemberOrderFieldName, TeamMemberOrderFieldEmail, TeamMemberOrderFieldMembershipType, TeamMemberOrderFieldRole:
 		return true
 	}
 	return false
@@ -477,10 +484,10 @@ type ConfirmTeamDeletionPayload struct {
 }
 
 type AddTeamMemberInput struct {
-	TeamSlug  slug.Slug      `json:"teamSlug"`
-	UserEmail string         `json:"userEmail"`
-	Role      TeamMemberRole `json:"role"`
-	UserID    uuid.UUID      `json:"-"`
+	TeamSlug       slug.Slug           `json:"teamSlug"`
+	UserEmail      string              `json:"userEmail"`
+	MembershipType *TeamMembershipType `json:"membershipType"`
+	Role           *TeamMembershipType `json:"role"`
 }
 
 type AddTeamMemberPayload struct {
@@ -499,13 +506,19 @@ type RemoveTeamMemberPayload struct {
 }
 
 type SetTeamMemberRoleInput struct {
-	TeamSlug  slug.Slug      `json:"teamSlug"`
-	UserEmail string         `json:"userEmail"`
-	Role      TeamMemberRole `json:"role"`
-	UserID    uuid.UUID      `json:"-"`
+	TeamSlug  slug.Slug          `json:"teamSlug"`
+	UserEmail string             `json:"userEmail"`
+	Role      TeamMembershipType `json:"role"`
 }
 
-type SetTeamMemberRolePayload struct {
+type SetTeamMembershipTypeInput struct {
+	TeamSlug       slug.Slug          `json:"teamSlug"`
+	UserEmail      string             `json:"userEmail"`
+	MembershipType TeamMembershipType `json:"membershipType"`
+	UserID         uuid.UUID          `json:"-"`
+}
+
+type SetTeamMembershipTypePayload struct {
 	Member *TeamMember `json:"member"`
 }
 

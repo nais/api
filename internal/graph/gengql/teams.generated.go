@@ -1962,7 +1962,7 @@ func (ec *executionContext) fieldContext_RequestTeamDeletionPayload_key(_ contex
 	return fc, nil
 }
 
-func (ec *executionContext) _SetTeamMemberRolePayload_member(ctx context.Context, field graphql.CollectedField, obj *team.SetTeamMemberRolePayload) (ret graphql.Marshaler) {
+func (ec *executionContext) _SetTeamMemberRolePayload_member(ctx context.Context, field graphql.CollectedField, obj *team.SetTeamMembershipTypePayload) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
 		ec.OperationContext,
@@ -1984,6 +1984,38 @@ func (ec *executionContext) _SetTeamMemberRolePayload_member(ctx context.Context
 func (ec *executionContext) fieldContext_SetTeamMemberRolePayload_member(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	fc = &graphql.FieldContext{
 		Object:     "SetTeamMemberRolePayload",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_TeamMember(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _SetTeamMembershipTypePayload_member(ctx context.Context, field graphql.CollectedField, obj *team.SetTeamMembershipTypePayload) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_SetTeamMembershipTypePayload_member(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Member, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *team.TeamMember) graphql.Marshaler {
+			return ec.marshalOTeamMember2ᚖgithubᚗcomᚋnaisᚋapiᚋinternalᚋteamᚐTeamMember(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_SetTeamMembershipTypePayload_member(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "SetTeamMembershipTypePayload",
 		Field:      field,
 		IsMethod:   false,
 		IsResolver: false,
@@ -6554,6 +6586,29 @@ func (ec *executionContext) fieldContext_TeamMember_user(_ context.Context, fiel
 	return fc, nil
 }
 
+func (ec *executionContext) _TeamMember_membershipType(ctx context.Context, field graphql.CollectedField, obj *team.TeamMember) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_TeamMember_membershipType(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.MembershipType, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v team.TeamMembershipType) graphql.Marshaler {
+			return ec.marshalNTeamMembershipType2githubᚗcomᚋnaisᚋapiᚋinternalᚋteamᚐTeamMembershipType(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_TeamMember_membershipType(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("TeamMember", field, false, false, errors.New("field of type TeamMembershipType does not have child fields"))
+}
+
 func (ec *executionContext) _TeamMember_role(ctx context.Context, field graphql.CollectedField, obj *team.TeamMember) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -6563,18 +6618,18 @@ func (ec *executionContext) _TeamMember_role(ctx context.Context, field graphql.
 			return ec.fieldContext_TeamMember_role(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
-			return obj.Role, nil
+			return obj.Role(), nil
 		},
 		nil,
-		func(ctx context.Context, selections ast.SelectionSet, v team.TeamMemberRole) graphql.Marshaler {
-			return ec.marshalNTeamMemberRole2githubᚗcomᚋnaisᚋapiᚋinternalᚋteamᚐTeamMemberRole(ctx, selections, v)
+		func(ctx context.Context, selections ast.SelectionSet, v team.TeamMembershipType) graphql.Marshaler {
+			return ec.marshalNTeamMemberRole2githubᚗcomᚋnaisᚋapiᚋinternalᚋteamᚐTeamMembershipType(ctx, selections, v)
 		},
 		true,
 		true,
 	)
 }
 func (ec *executionContext) fieldContext_TeamMember_role(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
-	return graphql.NewScalarFieldContext("TeamMember", field, false, false, errors.New("field of type TeamMemberRole does not have child fields"))
+	return graphql.NewScalarFieldContext("TeamMember", field, true, false, errors.New("field of type TeamMemberRole does not have child fields"))
 }
 
 func (ec *executionContext) _TeamMemberAddedActivityLogEntry_id(ctx context.Context, field graphql.CollectedField, obj *team.TeamMemberAddedActivityLogEntry) (ret graphql.Marshaler) {
@@ -6825,6 +6880,29 @@ func (ec *executionContext) fieldContext_TeamMemberAddedActivityLogEntry_data(_ 
 	return fc, nil
 }
 
+func (ec *executionContext) _TeamMemberAddedActivityLogEntryData_membershipType(ctx context.Context, field graphql.CollectedField, obj *team.TeamMemberAddedActivityLogEntryData) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_TeamMemberAddedActivityLogEntryData_membershipType(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.MembershipType, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v team.TeamMembershipType) graphql.Marshaler {
+			return ec.marshalNTeamMembershipType2githubᚗcomᚋnaisᚋapiᚋinternalᚋteamᚐTeamMembershipType(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_TeamMemberAddedActivityLogEntryData_membershipType(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("TeamMemberAddedActivityLogEntryData", field, false, false, errors.New("field of type TeamMembershipType does not have child fields"))
+}
+
 func (ec *executionContext) _TeamMemberAddedActivityLogEntryData_role(ctx context.Context, field graphql.CollectedField, obj *team.TeamMemberAddedActivityLogEntryData) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -6834,18 +6912,18 @@ func (ec *executionContext) _TeamMemberAddedActivityLogEntryData_role(ctx contex
 			return ec.fieldContext_TeamMemberAddedActivityLogEntryData_role(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
-			return obj.Role, nil
+			return obj.Role(), nil
 		},
 		nil,
-		func(ctx context.Context, selections ast.SelectionSet, v team.TeamMemberRole) graphql.Marshaler {
-			return ec.marshalNTeamMemberRole2githubᚗcomᚋnaisᚋapiᚋinternalᚋteamᚐTeamMemberRole(ctx, selections, v)
+		func(ctx context.Context, selections ast.SelectionSet, v team.TeamMembershipType) graphql.Marshaler {
+			return ec.marshalNTeamMemberRole2githubᚗcomᚋnaisᚋapiᚋinternalᚋteamᚐTeamMembershipType(ctx, selections, v)
 		},
 		true,
 		true,
 	)
 }
 func (ec *executionContext) fieldContext_TeamMemberAddedActivityLogEntryData_role(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
-	return graphql.NewScalarFieldContext("TeamMemberAddedActivityLogEntryData", field, false, false, errors.New("field of type TeamMemberRole does not have child fields"))
+	return graphql.NewScalarFieldContext("TeamMemberAddedActivityLogEntryData", field, true, false, errors.New("field of type TeamMemberRole does not have child fields"))
 }
 
 func (ec *executionContext) _TeamMemberAddedActivityLogEntryData_userID(ctx context.Context, field graphql.CollectedField, obj *team.TeamMemberAddedActivityLogEntryData) (ret graphql.Marshaler) {
@@ -7339,13 +7417,13 @@ func (ec *executionContext) fieldContext_TeamMemberRemovedActivityLogEntryData_u
 	return graphql.NewScalarFieldContext("TeamMemberRemovedActivityLogEntryData", field, false, false, errors.New("field of type String does not have child fields"))
 }
 
-func (ec *executionContext) _TeamMemberSetRoleActivityLogEntry_id(ctx context.Context, field graphql.CollectedField, obj *team.TeamMemberSetRoleActivityLogEntry) (ret graphql.Marshaler) {
+func (ec *executionContext) _TeamMembershipTypeChangedActivityLogEntry_id(ctx context.Context, field graphql.CollectedField, obj *team.TeamMembershipTypeChangedActivityLogEntry) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
 		ec.OperationContext,
 		field,
 		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return ec.fieldContext_TeamMemberSetRoleActivityLogEntry_id(ctx, field)
+			return ec.fieldContext_TeamMembershipTypeChangedActivityLogEntry_id(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
 			return obj.ID(), nil
@@ -7358,17 +7436,17 @@ func (ec *executionContext) _TeamMemberSetRoleActivityLogEntry_id(ctx context.Co
 		true,
 	)
 }
-func (ec *executionContext) fieldContext_TeamMemberSetRoleActivityLogEntry_id(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
-	return graphql.NewScalarFieldContext("TeamMemberSetRoleActivityLogEntry", field, true, false, errors.New("field of type ID does not have child fields"))
+func (ec *executionContext) fieldContext_TeamMembershipTypeChangedActivityLogEntry_id(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("TeamMembershipTypeChangedActivityLogEntry", field, true, false, errors.New("field of type ID does not have child fields"))
 }
 
-func (ec *executionContext) _TeamMemberSetRoleActivityLogEntry_actor(ctx context.Context, field graphql.CollectedField, obj *team.TeamMemberSetRoleActivityLogEntry) (ret graphql.Marshaler) {
+func (ec *executionContext) _TeamMembershipTypeChangedActivityLogEntry_actor(ctx context.Context, field graphql.CollectedField, obj *team.TeamMembershipTypeChangedActivityLogEntry) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
 		ec.OperationContext,
 		field,
 		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return ec.fieldContext_TeamMemberSetRoleActivityLogEntry_actor(ctx, field)
+			return ec.fieldContext_TeamMembershipTypeChangedActivityLogEntry_actor(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
 			return obj.Actor, nil
@@ -7381,17 +7459,17 @@ func (ec *executionContext) _TeamMemberSetRoleActivityLogEntry_actor(ctx context
 		true,
 	)
 }
-func (ec *executionContext) fieldContext_TeamMemberSetRoleActivityLogEntry_actor(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
-	return graphql.NewScalarFieldContext("TeamMemberSetRoleActivityLogEntry", field, false, false, errors.New("field of type String does not have child fields"))
+func (ec *executionContext) fieldContext_TeamMembershipTypeChangedActivityLogEntry_actor(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("TeamMembershipTypeChangedActivityLogEntry", field, false, false, errors.New("field of type String does not have child fields"))
 }
 
-func (ec *executionContext) _TeamMemberSetRoleActivityLogEntry_gitHubActorClaims(ctx context.Context, field graphql.CollectedField, obj *team.TeamMemberSetRoleActivityLogEntry) (ret graphql.Marshaler) {
+func (ec *executionContext) _TeamMembershipTypeChangedActivityLogEntry_gitHubActorClaims(ctx context.Context, field graphql.CollectedField, obj *team.TeamMembershipTypeChangedActivityLogEntry) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
 		ec.OperationContext,
 		field,
 		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return ec.fieldContext_TeamMemberSetRoleActivityLogEntry_gitHubActorClaims(ctx, field)
+			return ec.fieldContext_TeamMembershipTypeChangedActivityLogEntry_gitHubActorClaims(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
 			return obj.GitHubActorClaims, nil
@@ -7404,9 +7482,9 @@ func (ec *executionContext) _TeamMemberSetRoleActivityLogEntry_gitHubActorClaims
 		false,
 	)
 }
-func (ec *executionContext) fieldContext_TeamMemberSetRoleActivityLogEntry_gitHubActorClaims(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+func (ec *executionContext) fieldContext_TeamMembershipTypeChangedActivityLogEntry_gitHubActorClaims(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	fc = &graphql.FieldContext{
-		Object:     "TeamMemberSetRoleActivityLogEntry",
+		Object:     "TeamMembershipTypeChangedActivityLogEntry",
 		Field:      field,
 		IsMethod:   false,
 		IsResolver: false,
@@ -7417,13 +7495,13 @@ func (ec *executionContext) fieldContext_TeamMemberSetRoleActivityLogEntry_gitHu
 	return fc, nil
 }
 
-func (ec *executionContext) _TeamMemberSetRoleActivityLogEntry_createdAt(ctx context.Context, field graphql.CollectedField, obj *team.TeamMemberSetRoleActivityLogEntry) (ret graphql.Marshaler) {
+func (ec *executionContext) _TeamMembershipTypeChangedActivityLogEntry_createdAt(ctx context.Context, field graphql.CollectedField, obj *team.TeamMembershipTypeChangedActivityLogEntry) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
 		ec.OperationContext,
 		field,
 		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return ec.fieldContext_TeamMemberSetRoleActivityLogEntry_createdAt(ctx, field)
+			return ec.fieldContext_TeamMembershipTypeChangedActivityLogEntry_createdAt(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
 			return obj.CreatedAt, nil
@@ -7436,17 +7514,17 @@ func (ec *executionContext) _TeamMemberSetRoleActivityLogEntry_createdAt(ctx con
 		true,
 	)
 }
-func (ec *executionContext) fieldContext_TeamMemberSetRoleActivityLogEntry_createdAt(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
-	return graphql.NewScalarFieldContext("TeamMemberSetRoleActivityLogEntry", field, false, false, errors.New("field of type Time does not have child fields"))
+func (ec *executionContext) fieldContext_TeamMembershipTypeChangedActivityLogEntry_createdAt(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("TeamMembershipTypeChangedActivityLogEntry", field, false, false, errors.New("field of type Time does not have child fields"))
 }
 
-func (ec *executionContext) _TeamMemberSetRoleActivityLogEntry_message(ctx context.Context, field graphql.CollectedField, obj *team.TeamMemberSetRoleActivityLogEntry) (ret graphql.Marshaler) {
+func (ec *executionContext) _TeamMembershipTypeChangedActivityLogEntry_message(ctx context.Context, field graphql.CollectedField, obj *team.TeamMembershipTypeChangedActivityLogEntry) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
 		ec.OperationContext,
 		field,
 		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return ec.fieldContext_TeamMemberSetRoleActivityLogEntry_message(ctx, field)
+			return ec.fieldContext_TeamMembershipTypeChangedActivityLogEntry_message(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
 			return obj.Message, nil
@@ -7459,17 +7537,17 @@ func (ec *executionContext) _TeamMemberSetRoleActivityLogEntry_message(ctx conte
 		true,
 	)
 }
-func (ec *executionContext) fieldContext_TeamMemberSetRoleActivityLogEntry_message(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
-	return graphql.NewScalarFieldContext("TeamMemberSetRoleActivityLogEntry", field, false, false, errors.New("field of type String does not have child fields"))
+func (ec *executionContext) fieldContext_TeamMembershipTypeChangedActivityLogEntry_message(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("TeamMembershipTypeChangedActivityLogEntry", field, false, false, errors.New("field of type String does not have child fields"))
 }
 
-func (ec *executionContext) _TeamMemberSetRoleActivityLogEntry_resourceType(ctx context.Context, field graphql.CollectedField, obj *team.TeamMemberSetRoleActivityLogEntry) (ret graphql.Marshaler) {
+func (ec *executionContext) _TeamMembershipTypeChangedActivityLogEntry_resourceType(ctx context.Context, field graphql.CollectedField, obj *team.TeamMembershipTypeChangedActivityLogEntry) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
 		ec.OperationContext,
 		field,
 		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return ec.fieldContext_TeamMemberSetRoleActivityLogEntry_resourceType(ctx, field)
+			return ec.fieldContext_TeamMembershipTypeChangedActivityLogEntry_resourceType(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
 			return obj.ResourceType, nil
@@ -7482,17 +7560,17 @@ func (ec *executionContext) _TeamMemberSetRoleActivityLogEntry_resourceType(ctx 
 		true,
 	)
 }
-func (ec *executionContext) fieldContext_TeamMemberSetRoleActivityLogEntry_resourceType(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
-	return graphql.NewScalarFieldContext("TeamMemberSetRoleActivityLogEntry", field, false, false, errors.New("field of type ActivityLogEntryResourceType does not have child fields"))
+func (ec *executionContext) fieldContext_TeamMembershipTypeChangedActivityLogEntry_resourceType(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("TeamMembershipTypeChangedActivityLogEntry", field, false, false, errors.New("field of type ActivityLogEntryResourceType does not have child fields"))
 }
 
-func (ec *executionContext) _TeamMemberSetRoleActivityLogEntry_resourceName(ctx context.Context, field graphql.CollectedField, obj *team.TeamMemberSetRoleActivityLogEntry) (ret graphql.Marshaler) {
+func (ec *executionContext) _TeamMembershipTypeChangedActivityLogEntry_resourceName(ctx context.Context, field graphql.CollectedField, obj *team.TeamMembershipTypeChangedActivityLogEntry) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
 		ec.OperationContext,
 		field,
 		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return ec.fieldContext_TeamMemberSetRoleActivityLogEntry_resourceName(ctx, field)
+			return ec.fieldContext_TeamMembershipTypeChangedActivityLogEntry_resourceName(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
 			return obj.ResourceName, nil
@@ -7505,17 +7583,17 @@ func (ec *executionContext) _TeamMemberSetRoleActivityLogEntry_resourceName(ctx 
 		true,
 	)
 }
-func (ec *executionContext) fieldContext_TeamMemberSetRoleActivityLogEntry_resourceName(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
-	return graphql.NewScalarFieldContext("TeamMemberSetRoleActivityLogEntry", field, false, false, errors.New("field of type String does not have child fields"))
+func (ec *executionContext) fieldContext_TeamMembershipTypeChangedActivityLogEntry_resourceName(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("TeamMembershipTypeChangedActivityLogEntry", field, false, false, errors.New("field of type String does not have child fields"))
 }
 
-func (ec *executionContext) _TeamMemberSetRoleActivityLogEntry_teamSlug(ctx context.Context, field graphql.CollectedField, obj *team.TeamMemberSetRoleActivityLogEntry) (ret graphql.Marshaler) {
+func (ec *executionContext) _TeamMembershipTypeChangedActivityLogEntry_teamSlug(ctx context.Context, field graphql.CollectedField, obj *team.TeamMembershipTypeChangedActivityLogEntry) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
 		ec.OperationContext,
 		field,
 		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return ec.fieldContext_TeamMemberSetRoleActivityLogEntry_teamSlug(ctx, field)
+			return ec.fieldContext_TeamMembershipTypeChangedActivityLogEntry_teamSlug(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
 			return obj.TeamSlug, nil
@@ -7528,17 +7606,17 @@ func (ec *executionContext) _TeamMemberSetRoleActivityLogEntry_teamSlug(ctx cont
 		true,
 	)
 }
-func (ec *executionContext) fieldContext_TeamMemberSetRoleActivityLogEntry_teamSlug(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
-	return graphql.NewScalarFieldContext("TeamMemberSetRoleActivityLogEntry", field, false, false, errors.New("field of type Slug does not have child fields"))
+func (ec *executionContext) fieldContext_TeamMembershipTypeChangedActivityLogEntry_teamSlug(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("TeamMembershipTypeChangedActivityLogEntry", field, false, false, errors.New("field of type Slug does not have child fields"))
 }
 
-func (ec *executionContext) _TeamMemberSetRoleActivityLogEntry_environmentName(ctx context.Context, field graphql.CollectedField, obj *team.TeamMemberSetRoleActivityLogEntry) (ret graphql.Marshaler) {
+func (ec *executionContext) _TeamMembershipTypeChangedActivityLogEntry_environmentName(ctx context.Context, field graphql.CollectedField, obj *team.TeamMembershipTypeChangedActivityLogEntry) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
 		ec.OperationContext,
 		field,
 		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return ec.fieldContext_TeamMemberSetRoleActivityLogEntry_environmentName(ctx, field)
+			return ec.fieldContext_TeamMembershipTypeChangedActivityLogEntry_environmentName(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
 			return obj.EnvironmentName, nil
@@ -7551,72 +7629,72 @@ func (ec *executionContext) _TeamMemberSetRoleActivityLogEntry_environmentName(c
 		false,
 	)
 }
-func (ec *executionContext) fieldContext_TeamMemberSetRoleActivityLogEntry_environmentName(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
-	return graphql.NewScalarFieldContext("TeamMemberSetRoleActivityLogEntry", field, false, false, errors.New("field of type String does not have child fields"))
+func (ec *executionContext) fieldContext_TeamMembershipTypeChangedActivityLogEntry_environmentName(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("TeamMembershipTypeChangedActivityLogEntry", field, false, false, errors.New("field of type String does not have child fields"))
 }
 
-func (ec *executionContext) _TeamMemberSetRoleActivityLogEntry_data(ctx context.Context, field graphql.CollectedField, obj *team.TeamMemberSetRoleActivityLogEntry) (ret graphql.Marshaler) {
+func (ec *executionContext) _TeamMembershipTypeChangedActivityLogEntry_data(ctx context.Context, field graphql.CollectedField, obj *team.TeamMembershipTypeChangedActivityLogEntry) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
 		ec.OperationContext,
 		field,
 		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return ec.fieldContext_TeamMemberSetRoleActivityLogEntry_data(ctx, field)
+			return ec.fieldContext_TeamMembershipTypeChangedActivityLogEntry_data(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
 			return obj.Data, nil
 		},
 		nil,
-		func(ctx context.Context, selections ast.SelectionSet, v *team.TeamMemberSetRoleActivityLogEntryData) graphql.Marshaler {
-			return ec.marshalNTeamMemberSetRoleActivityLogEntryData2ᚖgithubᚗcomᚋnaisᚋapiᚋinternalᚋteamᚐTeamMemberSetRoleActivityLogEntryData(ctx, selections, v)
+		func(ctx context.Context, selections ast.SelectionSet, v *team.TeamMembershipTypeChangedActivityLogEntryData) graphql.Marshaler {
+			return ec.marshalNTeamMembershipTypeChangedActivityLogEntryData2ᚖgithubᚗcomᚋnaisᚋapiᚋinternalᚋteamᚐTeamMembershipTypeChangedActivityLogEntryData(ctx, selections, v)
 		},
 		true,
 		true,
 	)
 }
-func (ec *executionContext) fieldContext_TeamMemberSetRoleActivityLogEntry_data(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+func (ec *executionContext) fieldContext_TeamMembershipTypeChangedActivityLogEntry_data(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	fc = &graphql.FieldContext{
-		Object:     "TeamMemberSetRoleActivityLogEntry",
+		Object:     "TeamMembershipTypeChangedActivityLogEntry",
 		Field:      field,
 		IsMethod:   false,
 		IsResolver: false,
 		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return ec.childFields_TeamMemberSetRoleActivityLogEntryData(ctx, field)
+			return ec.childFields_TeamMembershipTypeChangedActivityLogEntryData(ctx, field)
 		},
 	}
 	return fc, nil
 }
 
-func (ec *executionContext) _TeamMemberSetRoleActivityLogEntryData_role(ctx context.Context, field graphql.CollectedField, obj *team.TeamMemberSetRoleActivityLogEntryData) (ret graphql.Marshaler) {
+func (ec *executionContext) _TeamMembershipTypeChangedActivityLogEntryData_membershipType(ctx context.Context, field graphql.CollectedField, obj *team.TeamMembershipTypeChangedActivityLogEntryData) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
 		ec.OperationContext,
 		field,
 		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return ec.fieldContext_TeamMemberSetRoleActivityLogEntryData_role(ctx, field)
+			return ec.fieldContext_TeamMembershipTypeChangedActivityLogEntryData_membershipType(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
-			return obj.Role, nil
+			return obj.MembershipType, nil
 		},
 		nil,
-		func(ctx context.Context, selections ast.SelectionSet, v team.TeamMemberRole) graphql.Marshaler {
-			return ec.marshalNTeamMemberRole2githubᚗcomᚋnaisᚋapiᚋinternalᚋteamᚐTeamMemberRole(ctx, selections, v)
+		func(ctx context.Context, selections ast.SelectionSet, v team.TeamMembershipType) graphql.Marshaler {
+			return ec.marshalNTeamMembershipType2githubᚗcomᚋnaisᚋapiᚋinternalᚋteamᚐTeamMembershipType(ctx, selections, v)
 		},
 		true,
 		true,
 	)
 }
-func (ec *executionContext) fieldContext_TeamMemberSetRoleActivityLogEntryData_role(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
-	return graphql.NewScalarFieldContext("TeamMemberSetRoleActivityLogEntryData", field, false, false, errors.New("field of type TeamMemberRole does not have child fields"))
+func (ec *executionContext) fieldContext_TeamMembershipTypeChangedActivityLogEntryData_membershipType(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("TeamMembershipTypeChangedActivityLogEntryData", field, false, false, errors.New("field of type TeamMembershipType does not have child fields"))
 }
 
-func (ec *executionContext) _TeamMemberSetRoleActivityLogEntryData_userID(ctx context.Context, field graphql.CollectedField, obj *team.TeamMemberSetRoleActivityLogEntryData) (ret graphql.Marshaler) {
+func (ec *executionContext) _TeamMembershipTypeChangedActivityLogEntryData_userID(ctx context.Context, field graphql.CollectedField, obj *team.TeamMembershipTypeChangedActivityLogEntryData) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
 		ec.OperationContext,
 		field,
 		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return ec.fieldContext_TeamMemberSetRoleActivityLogEntryData_userID(ctx, field)
+			return ec.fieldContext_TeamMembershipTypeChangedActivityLogEntryData_userID(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
 			return obj.UserID(), nil
@@ -7629,17 +7707,17 @@ func (ec *executionContext) _TeamMemberSetRoleActivityLogEntryData_userID(ctx co
 		true,
 	)
 }
-func (ec *executionContext) fieldContext_TeamMemberSetRoleActivityLogEntryData_userID(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
-	return graphql.NewScalarFieldContext("TeamMemberSetRoleActivityLogEntryData", field, true, false, errors.New("field of type ID does not have child fields"))
+func (ec *executionContext) fieldContext_TeamMembershipTypeChangedActivityLogEntryData_userID(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("TeamMembershipTypeChangedActivityLogEntryData", field, true, false, errors.New("field of type ID does not have child fields"))
 }
 
-func (ec *executionContext) _TeamMemberSetRoleActivityLogEntryData_userEmail(ctx context.Context, field graphql.CollectedField, obj *team.TeamMemberSetRoleActivityLogEntryData) (ret graphql.Marshaler) {
+func (ec *executionContext) _TeamMembershipTypeChangedActivityLogEntryData_userEmail(ctx context.Context, field graphql.CollectedField, obj *team.TeamMembershipTypeChangedActivityLogEntryData) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
 		ec.OperationContext,
 		field,
 		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return ec.fieldContext_TeamMemberSetRoleActivityLogEntryData_userEmail(ctx, field)
+			return ec.fieldContext_TeamMembershipTypeChangedActivityLogEntryData_userEmail(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
 			return obj.UserEmail, nil
@@ -7652,8 +7730,8 @@ func (ec *executionContext) _TeamMemberSetRoleActivityLogEntryData_userEmail(ctx
 		true,
 	)
 }
-func (ec *executionContext) fieldContext_TeamMemberSetRoleActivityLogEntryData_userEmail(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
-	return graphql.NewScalarFieldContext("TeamMemberSetRoleActivityLogEntryData", field, false, false, errors.New("field of type String does not have child fields"))
+func (ec *executionContext) fieldContext_TeamMembershipTypeChangedActivityLogEntryData_userEmail(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("TeamMembershipTypeChangedActivityLogEntryData", field, false, false, errors.New("field of type String does not have child fields"))
 }
 
 func (ec *executionContext) _TeamUpdatedActivityLogEntry_id(ctx context.Context, field graphql.CollectedField, obj *team.TeamUpdatedActivityLogEntry) (ret graphql.Marshaler) {
@@ -8116,7 +8194,7 @@ func (ec *executionContext) unmarshalInputAddTeamMemberInput(ctx context.Context
 		asMap[k] = v
 	}
 
-	fieldsInOrder := [...]string{"teamSlug", "userEmail", "role"}
+	fieldsInOrder := [...]string{"teamSlug", "userEmail", "membershipType", "role"}
 	for _, k := range fieldsInOrder {
 		v, ok := asMap[k]
 		if !ok {
@@ -8137,9 +8215,16 @@ func (ec *executionContext) unmarshalInputAddTeamMemberInput(ctx context.Context
 				return it, err
 			}
 			it.UserEmail = data
+		case "membershipType":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("membershipType"))
+			data, err := ec.unmarshalOTeamMembershipType2ᚖgithubᚗcomᚋnaisᚋapiᚋinternalᚋteamᚐTeamMembershipType(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.MembershipType = data
 		case "role":
 			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("role"))
-			data, err := ec.unmarshalNTeamMemberRole2githubᚗcomᚋnaisᚋapiᚋinternalᚋteamᚐTeamMemberRole(ctx, v)
+			data, err := ec.unmarshalOTeamMemberRole2ᚖgithubᚗcomᚋnaisᚋapiᚋinternalᚋteamᚐTeamMembershipType(ctx, v)
 			if err != nil {
 				return it, err
 			}
@@ -8331,11 +8416,55 @@ func (ec *executionContext) unmarshalInputSetTeamMemberRoleInput(ctx context.Con
 			it.UserEmail = data
 		case "role":
 			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("role"))
-			data, err := ec.unmarshalNTeamMemberRole2githubᚗcomᚋnaisᚋapiᚋinternalᚋteamᚐTeamMemberRole(ctx, v)
+			data, err := ec.unmarshalNTeamMemberRole2githubᚗcomᚋnaisᚋapiᚋinternalᚋteamᚐTeamMembershipType(ctx, v)
 			if err != nil {
 				return it, err
 			}
 			it.Role = data
+		}
+	}
+	return it, nil
+}
+
+func (ec *executionContext) unmarshalInputSetTeamMembershipTypeInput(ctx context.Context, obj any) (team.SetTeamMembershipTypeInput, error) {
+	var it team.SetTeamMembershipTypeInput
+	if obj == nil {
+		return it, nil
+	}
+
+	asMap := map[string]any{}
+	for k, v := range obj.(map[string]any) {
+		asMap[k] = v
+	}
+
+	fieldsInOrder := [...]string{"teamSlug", "userEmail", "membershipType"}
+	for _, k := range fieldsInOrder {
+		v, ok := asMap[k]
+		if !ok {
+			continue
+		}
+		switch k {
+		case "teamSlug":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("teamSlug"))
+			data, err := ec.unmarshalNSlug2githubᚗcomᚋnaisᚋapiᚋinternalᚋslugᚐSlug(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.TeamSlug = data
+		case "userEmail":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("userEmail"))
+			data, err := ec.unmarshalNString2string(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.UserEmail = data
+		case "membershipType":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("membershipType"))
+			data, err := ec.unmarshalNTeamMembershipType2githubᚗcomᚋnaisᚋapiᚋinternalᚋteamᚐTeamMembershipType(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.MembershipType = data
 		}
 	}
 	return it, nil
@@ -8831,7 +8960,7 @@ func (ec *executionContext) _RequestTeamDeletionPayload(ctx context.Context, sel
 
 var setTeamMemberRolePayloadImplementors = []string{"SetTeamMemberRolePayload"}
 
-func (ec *executionContext) _SetTeamMemberRolePayload(ctx context.Context, sel ast.SelectionSet, obj *team.SetTeamMemberRolePayload) graphql.Marshaler {
+func (ec *executionContext) _SetTeamMemberRolePayload(ctx context.Context, sel ast.SelectionSet, obj *team.SetTeamMembershipTypePayload) graphql.Marshaler {
 	fields := graphql.CollectFields(ec.OperationContext, sel, setTeamMemberRolePayloadImplementors)
 
 	out := graphql.NewFieldSet(fields)
@@ -8842,6 +8971,42 @@ func (ec *executionContext) _SetTeamMemberRolePayload(ctx context.Context, sel a
 			out.Values[i] = graphql.MarshalString("SetTeamMemberRolePayload")
 		case "member":
 			out.Values[i] = ec._SetTeamMemberRolePayload_member(ctx, field, obj)
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	atomic.AddInt32(&ec.Deferred, int32(min(len(deferred), math.MaxInt32)))
+
+	for label, dfs := range deferred {
+		ec.ProcessDeferredGroup(graphql.DeferredGroup{
+			Label:    label,
+			Path:     graphql.GetPath(ctx),
+			FieldSet: dfs,
+			Context:  ctx,
+		})
+	}
+
+	return out
+}
+
+var setTeamMembershipTypePayloadImplementors = []string{"SetTeamMembershipTypePayload"}
+
+func (ec *executionContext) _SetTeamMembershipTypePayload(ctx context.Context, sel ast.SelectionSet, obj *team.SetTeamMembershipTypePayload) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, setTeamMembershipTypePayloadImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := make(map[string]*graphql.FieldSet)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("SetTeamMembershipTypePayload")
+		case "member":
+			out.Values[i] = ec._SetTeamMembershipTypePayload_member(ctx, field, obj)
 		default:
 			panic("unknown field " + strconv.Quote(field.Name))
 		}
@@ -12334,6 +12499,11 @@ func (ec *executionContext) _TeamMember(ctx context.Context, sel ast.SelectionSe
 			}
 
 			out.Concurrently(i, func(ctx context.Context) graphql.Marshaler { return innerFunc(ctx, out) })
+		case "membershipType":
+			out.Values[i] = ec._TeamMember_membershipType(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				atomic.AddUint32(&out.Invalids, 1)
+			}
 		case "role":
 			out.Values[i] = ec._TeamMember_role(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
@@ -12451,6 +12621,11 @@ func (ec *executionContext) _TeamMemberAddedActivityLogEntryData(ctx context.Con
 		switch field.Name {
 		case "__typename":
 			out.Values[i] = graphql.MarshalString("TeamMemberAddedActivityLogEntryData")
+		case "membershipType":
+			out.Values[i] = ec._TeamMemberAddedActivityLogEntryData_membershipType(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
 		case "role":
 			out.Values[i] = ec._TeamMemberAddedActivityLogEntryData_role(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
@@ -12704,58 +12879,58 @@ func (ec *executionContext) _TeamMemberRemovedActivityLogEntryData(ctx context.C
 	return out
 }
 
-var teamMemberSetRoleActivityLogEntryImplementors = []string{"TeamMemberSetRoleActivityLogEntry", "ActivityLogEntry", "Node"}
+var teamMembershipTypeChangedActivityLogEntryImplementors = []string{"TeamMembershipTypeChangedActivityLogEntry", "ActivityLogEntry", "Node"}
 
-func (ec *executionContext) _TeamMemberSetRoleActivityLogEntry(ctx context.Context, sel ast.SelectionSet, obj *team.TeamMemberSetRoleActivityLogEntry) graphql.Marshaler {
-	fields := graphql.CollectFields(ec.OperationContext, sel, teamMemberSetRoleActivityLogEntryImplementors)
+func (ec *executionContext) _TeamMembershipTypeChangedActivityLogEntry(ctx context.Context, sel ast.SelectionSet, obj *team.TeamMembershipTypeChangedActivityLogEntry) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, teamMembershipTypeChangedActivityLogEntryImplementors)
 
 	out := graphql.NewFieldSet(fields)
 	deferred := make(map[string]*graphql.FieldSet)
 	for i, field := range fields {
 		switch field.Name {
 		case "__typename":
-			out.Values[i] = graphql.MarshalString("TeamMemberSetRoleActivityLogEntry")
+			out.Values[i] = graphql.MarshalString("TeamMembershipTypeChangedActivityLogEntry")
 		case "id":
-			out.Values[i] = ec._TeamMemberSetRoleActivityLogEntry_id(ctx, field, obj)
+			out.Values[i] = ec._TeamMembershipTypeChangedActivityLogEntry_id(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
 		case "actor":
-			out.Values[i] = ec._TeamMemberSetRoleActivityLogEntry_actor(ctx, field, obj)
+			out.Values[i] = ec._TeamMembershipTypeChangedActivityLogEntry_actor(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
 		case "gitHubActorClaims":
-			out.Values[i] = ec._TeamMemberSetRoleActivityLogEntry_gitHubActorClaims(ctx, field, obj)
+			out.Values[i] = ec._TeamMembershipTypeChangedActivityLogEntry_gitHubActorClaims(ctx, field, obj)
 		case "createdAt":
-			out.Values[i] = ec._TeamMemberSetRoleActivityLogEntry_createdAt(ctx, field, obj)
+			out.Values[i] = ec._TeamMembershipTypeChangedActivityLogEntry_createdAt(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
 		case "message":
-			out.Values[i] = ec._TeamMemberSetRoleActivityLogEntry_message(ctx, field, obj)
+			out.Values[i] = ec._TeamMembershipTypeChangedActivityLogEntry_message(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
 		case "resourceType":
-			out.Values[i] = ec._TeamMemberSetRoleActivityLogEntry_resourceType(ctx, field, obj)
+			out.Values[i] = ec._TeamMembershipTypeChangedActivityLogEntry_resourceType(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
 		case "resourceName":
-			out.Values[i] = ec._TeamMemberSetRoleActivityLogEntry_resourceName(ctx, field, obj)
+			out.Values[i] = ec._TeamMembershipTypeChangedActivityLogEntry_resourceName(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
 		case "teamSlug":
-			out.Values[i] = ec._TeamMemberSetRoleActivityLogEntry_teamSlug(ctx, field, obj)
+			out.Values[i] = ec._TeamMembershipTypeChangedActivityLogEntry_teamSlug(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
 		case "environmentName":
-			out.Values[i] = ec._TeamMemberSetRoleActivityLogEntry_environmentName(ctx, field, obj)
+			out.Values[i] = ec._TeamMembershipTypeChangedActivityLogEntry_environmentName(ctx, field, obj)
 		case "data":
-			out.Values[i] = ec._TeamMemberSetRoleActivityLogEntry_data(ctx, field, obj)
+			out.Values[i] = ec._TeamMembershipTypeChangedActivityLogEntry_data(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
@@ -12782,29 +12957,29 @@ func (ec *executionContext) _TeamMemberSetRoleActivityLogEntry(ctx context.Conte
 	return out
 }
 
-var teamMemberSetRoleActivityLogEntryDataImplementors = []string{"TeamMemberSetRoleActivityLogEntryData"}
+var teamMembershipTypeChangedActivityLogEntryDataImplementors = []string{"TeamMembershipTypeChangedActivityLogEntryData"}
 
-func (ec *executionContext) _TeamMemberSetRoleActivityLogEntryData(ctx context.Context, sel ast.SelectionSet, obj *team.TeamMemberSetRoleActivityLogEntryData) graphql.Marshaler {
-	fields := graphql.CollectFields(ec.OperationContext, sel, teamMemberSetRoleActivityLogEntryDataImplementors)
+func (ec *executionContext) _TeamMembershipTypeChangedActivityLogEntryData(ctx context.Context, sel ast.SelectionSet, obj *team.TeamMembershipTypeChangedActivityLogEntryData) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, teamMembershipTypeChangedActivityLogEntryDataImplementors)
 
 	out := graphql.NewFieldSet(fields)
 	deferred := make(map[string]*graphql.FieldSet)
 	for i, field := range fields {
 		switch field.Name {
 		case "__typename":
-			out.Values[i] = graphql.MarshalString("TeamMemberSetRoleActivityLogEntryData")
-		case "role":
-			out.Values[i] = ec._TeamMemberSetRoleActivityLogEntryData_role(ctx, field, obj)
+			out.Values[i] = graphql.MarshalString("TeamMembershipTypeChangedActivityLogEntryData")
+		case "membershipType":
+			out.Values[i] = ec._TeamMembershipTypeChangedActivityLogEntryData_membershipType(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
 		case "userID":
-			out.Values[i] = ec._TeamMemberSetRoleActivityLogEntryData_userID(ctx, field, obj)
+			out.Values[i] = ec._TeamMembershipTypeChangedActivityLogEntryData_userID(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
 		case "userEmail":
-			out.Values[i] = ec._TeamMemberSetRoleActivityLogEntryData_userEmail(ctx, field, obj)
+			out.Values[i] = ec._TeamMembershipTypeChangedActivityLogEntryData_userEmail(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
@@ -13200,11 +13375,11 @@ func (ec *executionContext) unmarshalNSetTeamMemberRoleInput2githubᚗcomᚋnais
 	return res, graphql.ErrorOnPath(ctx, err)
 }
 
-func (ec *executionContext) marshalNSetTeamMemberRolePayload2githubᚗcomᚋnaisᚋapiᚋinternalᚋteamᚐSetTeamMemberRolePayload(ctx context.Context, sel ast.SelectionSet, v team.SetTeamMemberRolePayload) graphql.Marshaler {
+func (ec *executionContext) marshalNSetTeamMemberRolePayload2githubᚗcomᚋnaisᚋapiᚋinternalᚋteamᚐSetTeamMembershipTypePayload(ctx context.Context, sel ast.SelectionSet, v team.SetTeamMembershipTypePayload) graphql.Marshaler {
 	return ec._SetTeamMemberRolePayload(ctx, sel, &v)
 }
 
-func (ec *executionContext) marshalNSetTeamMemberRolePayload2ᚖgithubᚗcomᚋnaisᚋapiᚋinternalᚋteamᚐSetTeamMemberRolePayload(ctx context.Context, sel ast.SelectionSet, v *team.SetTeamMemberRolePayload) graphql.Marshaler {
+func (ec *executionContext) marshalNSetTeamMemberRolePayload2ᚖgithubᚗcomᚋnaisᚋapiᚋinternalᚋteamᚐSetTeamMembershipTypePayload(ctx context.Context, sel ast.SelectionSet, v *team.SetTeamMembershipTypePayload) graphql.Marshaler {
 	if v == nil {
 		if !graphql.HasFieldError(ctx, graphql.GetFieldContext(ctx)) {
 			graphql.AddErrorf(ctx, "the requested element is null which the schema does not allow")
@@ -13212,6 +13387,25 @@ func (ec *executionContext) marshalNSetTeamMemberRolePayload2ᚖgithubᚗcomᚋn
 		return graphql.Null
 	}
 	return ec._SetTeamMemberRolePayload(ctx, sel, v)
+}
+
+func (ec *executionContext) unmarshalNSetTeamMembershipTypeInput2githubᚗcomᚋnaisᚋapiᚋinternalᚋteamᚐSetTeamMembershipTypeInput(ctx context.Context, v any) (team.SetTeamMembershipTypeInput, error) {
+	res, err := ec.unmarshalInputSetTeamMembershipTypeInput(ctx, v)
+	return res, graphql.ErrorOnPath(ctx, err)
+}
+
+func (ec *executionContext) marshalNSetTeamMembershipTypePayload2githubᚗcomᚋnaisᚋapiᚋinternalᚋteamᚐSetTeamMembershipTypePayload(ctx context.Context, sel ast.SelectionSet, v team.SetTeamMembershipTypePayload) graphql.Marshaler {
+	return ec._SetTeamMembershipTypePayload(ctx, sel, &v)
+}
+
+func (ec *executionContext) marshalNSetTeamMembershipTypePayload2ᚖgithubᚗcomᚋnaisᚋapiᚋinternalᚋteamᚐSetTeamMembershipTypePayload(ctx context.Context, sel ast.SelectionSet, v *team.SetTeamMembershipTypePayload) graphql.Marshaler {
+	if v == nil {
+		if !graphql.HasFieldError(ctx, graphql.GetFieldContext(ctx)) {
+			graphql.AddErrorf(ctx, "the requested element is null which the schema does not allow")
+		}
+		return graphql.Null
+	}
+	return ec._SetTeamMembershipTypePayload(ctx, sel, v)
 }
 
 func (ec *executionContext) marshalNTeam2githubᚗcomᚋnaisᚋapiᚋinternalᚋteamᚐTeam(ctx context.Context, sel ast.SelectionSet, v team.Team) graphql.Marshaler {
@@ -13476,24 +13670,34 @@ func (ec *executionContext) marshalNTeamMemberRemovedActivityLogEntryData2ᚖgit
 	return ec._TeamMemberRemovedActivityLogEntryData(ctx, sel, v)
 }
 
-func (ec *executionContext) unmarshalNTeamMemberRole2githubᚗcomᚋnaisᚋapiᚋinternalᚋteamᚐTeamMemberRole(ctx context.Context, v any) (team.TeamMemberRole, error) {
-	var res team.TeamMemberRole
+func (ec *executionContext) unmarshalNTeamMemberRole2githubᚗcomᚋnaisᚋapiᚋinternalᚋteamᚐTeamMembershipType(ctx context.Context, v any) (team.TeamMembershipType, error) {
+	var res team.TeamMembershipType
 	err := res.UnmarshalGQL(v)
 	return res, graphql.ErrorOnPath(ctx, err)
 }
 
-func (ec *executionContext) marshalNTeamMemberRole2githubᚗcomᚋnaisᚋapiᚋinternalᚋteamᚐTeamMemberRole(ctx context.Context, sel ast.SelectionSet, v team.TeamMemberRole) graphql.Marshaler {
+func (ec *executionContext) marshalNTeamMemberRole2githubᚗcomᚋnaisᚋapiᚋinternalᚋteamᚐTeamMembershipType(ctx context.Context, sel ast.SelectionSet, v team.TeamMembershipType) graphql.Marshaler {
 	return v
 }
 
-func (ec *executionContext) marshalNTeamMemberSetRoleActivityLogEntryData2ᚖgithubᚗcomᚋnaisᚋapiᚋinternalᚋteamᚐTeamMemberSetRoleActivityLogEntryData(ctx context.Context, sel ast.SelectionSet, v *team.TeamMemberSetRoleActivityLogEntryData) graphql.Marshaler {
+func (ec *executionContext) unmarshalNTeamMembershipType2githubᚗcomᚋnaisᚋapiᚋinternalᚋteamᚐTeamMembershipType(ctx context.Context, v any) (team.TeamMembershipType, error) {
+	var res team.TeamMembershipType
+	err := res.UnmarshalGQL(v)
+	return res, graphql.ErrorOnPath(ctx, err)
+}
+
+func (ec *executionContext) marshalNTeamMembershipType2githubᚗcomᚋnaisᚋapiᚋinternalᚋteamᚐTeamMembershipType(ctx context.Context, sel ast.SelectionSet, v team.TeamMembershipType) graphql.Marshaler {
+	return v
+}
+
+func (ec *executionContext) marshalNTeamMembershipTypeChangedActivityLogEntryData2ᚖgithubᚗcomᚋnaisᚋapiᚋinternalᚋteamᚐTeamMembershipTypeChangedActivityLogEntryData(ctx context.Context, sel ast.SelectionSet, v *team.TeamMembershipTypeChangedActivityLogEntryData) graphql.Marshaler {
 	if v == nil {
 		if !graphql.HasFieldError(ctx, graphql.GetFieldContext(ctx)) {
 			graphql.AddErrorf(ctx, "the requested element is null which the schema does not allow")
 		}
 		return graphql.Null
 	}
-	return ec._TeamMemberSetRoleActivityLogEntryData(ctx, sel, v)
+	return ec._TeamMembershipTypeChangedActivityLogEntryData(ctx, sel, v)
 }
 
 func (ec *executionContext) unmarshalNTeamOrderField2githubᚗcomᚋnaisᚋapiᚋinternalᚋteamᚐTeamOrderField(ctx context.Context, v any) (team.TeamOrderField, error) {
@@ -13657,6 +13861,38 @@ func (ec *executionContext) unmarshalOTeamMemberOrder2ᚖgithubᚗcomᚋnaisᚋa
 	}
 	res, err := ec.unmarshalInputTeamMemberOrder(ctx, v)
 	return &res, graphql.ErrorOnPath(ctx, err)
+}
+
+func (ec *executionContext) unmarshalOTeamMemberRole2ᚖgithubᚗcomᚋnaisᚋapiᚋinternalᚋteamᚐTeamMembershipType(ctx context.Context, v any) (*team.TeamMembershipType, error) {
+	if v == nil {
+		return nil, nil
+	}
+	var res = new(team.TeamMembershipType)
+	err := res.UnmarshalGQL(v)
+	return res, graphql.ErrorOnPath(ctx, err)
+}
+
+func (ec *executionContext) marshalOTeamMemberRole2ᚖgithubᚗcomᚋnaisᚋapiᚋinternalᚋteamᚐTeamMembershipType(ctx context.Context, sel ast.SelectionSet, v *team.TeamMembershipType) graphql.Marshaler {
+	if v == nil {
+		return graphql.Null
+	}
+	return v
+}
+
+func (ec *executionContext) unmarshalOTeamMembershipType2ᚖgithubᚗcomᚋnaisᚋapiᚋinternalᚋteamᚐTeamMembershipType(ctx context.Context, v any) (*team.TeamMembershipType, error) {
+	if v == nil {
+		return nil, nil
+	}
+	var res = new(team.TeamMembershipType)
+	err := res.UnmarshalGQL(v)
+	return res, graphql.ErrorOnPath(ctx, err)
+}
+
+func (ec *executionContext) marshalOTeamMembershipType2ᚖgithubᚗcomᚋnaisᚋapiᚋinternalᚋteamᚐTeamMembershipType(ctx context.Context, sel ast.SelectionSet, v *team.TeamMembershipType) graphql.Marshaler {
+	if v == nil {
+		return graphql.Null
+	}
+	return v
 }
 
 func (ec *executionContext) unmarshalOTeamOrder2ᚖgithubᚗcomᚋnaisᚋapiᚋinternalᚋteamᚐTeamOrder(ctx context.Context, v any) (*team.TeamOrder, error) {

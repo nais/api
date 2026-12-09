@@ -10,11 +10,11 @@ import (
 )
 
 const (
-	activityLogEntryResourceTypeTeam        activitylog.ActivityLogEntryResourceType = "TEAM"
-	activityLogEntryActionCreateDeleteKey   activitylog.ActivityLogEntryAction       = "CREATE_DELETE_KEY"
-	activityLogEntryActionConfirmDeleteKey  activitylog.ActivityLogEntryAction       = "CONFIRM_DELETE_KEY"
-	activityLogEntryActionSetMemberRole     activitylog.ActivityLogEntryAction       = "SET_MEMBER_ROLE"
-	activityLogEntryActionUpdateEnvironment activitylog.ActivityLogEntryAction       = "UPDATE_ENVIRONMENT"
+	activityLogEntryResourceTypeTeam           activitylog.ActivityLogEntryResourceType = "TEAM"
+	activityLogEntryActionCreateDeleteKey      activitylog.ActivityLogEntryAction       = "CREATE_DELETE_KEY"
+	activityLogEntryActionConfirmDeleteKey     activitylog.ActivityLogEntryAction       = "CONFIRM_DELETE_KEY"
+	activityLogEntryActionChangeMembershipType activitylog.ActivityLogEntryAction       = "SET_MEMBER_ROLE"
+	activityLogEntryActionUpdateEnvironment    activitylog.ActivityLogEntryAction       = "UPDATE_ENVIRONMENT"
 )
 
 func init() {
@@ -69,15 +69,15 @@ func init() {
 				GenericActivityLogEntry: entry.WithMessage("Remove member"),
 				Data:                    data,
 			}, nil
-		case activityLogEntryActionSetMemberRole:
-			data, err := activitylog.TransformData(entry, func(data *TeamMemberSetRoleActivityLogEntryData) *TeamMemberSetRoleActivityLogEntryData {
+		case activityLogEntryActionChangeMembershipType:
+			data, err := activitylog.TransformData(entry, func(data *TeamMembershipTypeChangedActivityLogEntryData) *TeamMembershipTypeChangedActivityLogEntryData {
 				return data
 			})
 			if err != nil {
 				return nil, err
 			}
-			return TeamMemberSetRoleActivityLogEntry{
-				GenericActivityLogEntry: entry.WithMessage("Set member role"),
+			return TeamMembershipTypeChangedActivityLogEntry{
+				GenericActivityLogEntry: entry.WithMessage("Changed membership type"),
 				Data:                    data,
 			}, nil
 		case activityLogEntryActionUpdateEnvironment:
@@ -137,9 +137,9 @@ func init() {
 	)
 	activitylog.RegisterActivityType(
 		"TEAM_MEMBER_SET_ROLE",
-		activityLogEntryActionSetMemberRole,
+		activityLogEntryActionChangeMembershipType,
 		activityLogEntryResourceTypeTeam,
-		"Triggered when a member's role is modified in a team.",
+		"Triggered when a user's team membership type changes.",
 	)
 	activitylog.RegisterActivityType(
 		"TEAM_ENVIRONMENT_UPDATED",
@@ -182,10 +182,12 @@ type TeamMemberAddedActivityLogEntry struct {
 }
 
 type TeamMemberAddedActivityLogEntryData struct {
-	Role      TeamMemberRole `json:"role"`
-	UserUUID  uuid.UUID      `json:"userID"`
-	UserEmail string         `json:"userEmail"`
+	MembershipType TeamMembershipType `json:"role"` // Keep the stored audit data and webhook payload compatible.
+	UserUUID       uuid.UUID          `json:"userID"`
+	UserEmail      string             `json:"userEmail"`
 }
+
+func (t TeamMemberAddedActivityLogEntryData) Role() TeamMembershipType { return t.MembershipType }
 
 func (t TeamMemberAddedActivityLogEntryData) UserID() ident.Ident {
 	return user.NewIdent(t.UserUUID)
@@ -205,18 +207,18 @@ func (t TeamMemberRemovedActivityLogEntryData) UserID() ident.Ident {
 	return user.NewIdent(t.UserUUID)
 }
 
-type TeamMemberSetRoleActivityLogEntry struct {
+type TeamMembershipTypeChangedActivityLogEntry struct {
 	activitylog.GenericActivityLogEntry
-	Data *TeamMemberSetRoleActivityLogEntryData `json:"data"`
+	Data *TeamMembershipTypeChangedActivityLogEntryData `json:"data"`
 }
 
-type TeamMemberSetRoleActivityLogEntryData struct {
-	Role      TeamMemberRole `json:"role"`
-	UserUUID  uuid.UUID      `json:"userID"`
-	UserEmail string         `json:"userEmail"`
+type TeamMembershipTypeChangedActivityLogEntryData struct {
+	MembershipType TeamMembershipType `json:"role"`
+	UserUUID       uuid.UUID          `json:"userID"`
+	UserEmail      string             `json:"userEmail"`
 }
 
-func (t TeamMemberSetRoleActivityLogEntryData) UserID() ident.Ident {
+func (t TeamMembershipTypeChangedActivityLogEntryData) UserID() ident.Ident {
 	return user.NewIdent(t.UserUUID)
 }
 

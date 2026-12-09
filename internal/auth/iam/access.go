@@ -289,6 +289,29 @@ type AccessGrant struct {
 	*Binding
 }
 
+type AccessGrantAssignmentSource string
+
+const (
+	AccessGrantAssignmentSourceDirect         AccessGrantAssignmentSource = "DIRECT"
+	AccessGrantAssignmentSourceTeamMembership AccessGrantAssignmentSource = "TEAM_MEMBERSHIP"
+	AccessGrantAssignmentSourceManaged        AccessGrantAssignmentSource = "MANAGED"
+)
+
+func (s AccessGrantAssignmentSource) MarshalGQL(w io.Writer) {
+	_, _ = io.WriteString(w, strconv.Quote(string(s)))
+}
+
+func (g *AccessGrant) AssignmentSource() AccessGrantAssignmentSource {
+	if g.editable() {
+		return AccessGrantAssignmentSourceDirect
+	}
+	audience := AccessGrantAudience(g.PrincipalKind)
+	if g.Source == BindingSourceBootstrap && (audience == AudienceTeamOwners || audience == AudienceTeamMembers) {
+		return AccessGrantAssignmentSourceTeamMembership
+	}
+	return AccessGrantAssignmentSourceManaged
+}
+
 func (*AccessGrant) IsNode() {}
 
 func (g *AccessGrant) ID() ident.Ident {

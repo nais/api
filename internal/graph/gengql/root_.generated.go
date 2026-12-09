@@ -174,19 +174,20 @@ type DirectiveRoot struct {
 
 type ComplexityRoot struct {
 	AccessGrant struct {
-		Audience       func(childComplexity int) int
-		Condition      func(childComplexity int) int
-		CreatedAt      func(childComplexity int) int
-		ExpiresAt      func(childComplexity int) int
-		ID             func(childComplexity int) int
-		Managed        func(childComplexity int) int
-		RecipientID    func(childComplexity int) int
-		RepositoryName func(childComplexity int) int
-		RevokeReason   func(childComplexity int) int
-		RevokedAt      func(childComplexity int) int
-		RoleID         func(childComplexity int) int
-		Scope          func(childComplexity int) int
-		TeamSlug       func(childComplexity int) int
+		AssignmentSource func(childComplexity int) int
+		Audience         func(childComplexity int) int
+		Condition        func(childComplexity int) int
+		CreatedAt        func(childComplexity int) int
+		ExpiresAt        func(childComplexity int) int
+		ID               func(childComplexity int) int
+		Managed          func(childComplexity int) int
+		RecipientID      func(childComplexity int) int
+		RepositoryName   func(childComplexity int) int
+		RevokeReason     func(childComplexity int) int
+		RevokedAt        func(childComplexity int) int
+		RoleID           func(childComplexity int) int
+		Scope            func(childComplexity int) int
+		TeamSlug         func(childComplexity int) int
 	}
 
 	AccessGrantActivityLogEntry struct {
@@ -1774,6 +1775,7 @@ type ComplexityRoot struct {
 		RevokeTeamAccessToUnleash        func(childComplexity int, input unleash.RevokeTeamAccessToUnleashInput) int
 		SetAccessGrants                  func(childComplexity int, input iam.SetAccessGrantsInput) int
 		SetTeamMemberRole                func(childComplexity int, input team.SetTeamMemberRoleInput) int
+		SetTeamMembershipType            func(childComplexity int, input team.SetTeamMembershipTypeInput) int
 		SetVulnerabilitySuppressions     func(childComplexity int, input v0s.SetVulnerabilitySuppressionsInput) int
 		StartOpenSearchMaintenance       func(childComplexity int, input servicemaintenance.StartOpenSearchMaintenanceInput) int
 		StartValkeyMaintenance           func(childComplexity int, input servicemaintenance.StartValkeyMaintenanceInput) int
@@ -3001,6 +3003,10 @@ type ComplexityRoot struct {
 		Member func(childComplexity int) int
 	}
 
+	SetTeamMembershipTypePayload struct {
+		Member func(childComplexity int) int
+	}
+
 	SetVulnerabilitySuppressionsPayload struct {
 		Suppressions func(childComplexity int) int
 	}
@@ -3450,9 +3456,10 @@ type ComplexityRoot struct {
 	}
 
 	TeamMember struct {
-		Role func(childComplexity int) int
-		Team func(childComplexity int) int
-		User func(childComplexity int) int
+		MembershipType func(childComplexity int) int
+		Role           func(childComplexity int) int
+		Team           func(childComplexity int) int
+		User           func(childComplexity int) int
 	}
 
 	TeamMemberAddedActivityLogEntry struct {
@@ -3469,9 +3476,10 @@ type ComplexityRoot struct {
 	}
 
 	TeamMemberAddedActivityLogEntryData struct {
-		Role      func(childComplexity int) int
-		UserEmail func(childComplexity int) int
-		UserID    func(childComplexity int) int
+		MembershipType func(childComplexity int) int
+		Role           func(childComplexity int) int
+		UserEmail      func(childComplexity int) int
+		UserID         func(childComplexity int) int
 	}
 
 	TeamMemberConnection struct {
@@ -3503,7 +3511,7 @@ type ComplexityRoot struct {
 		UserID    func(childComplexity int) int
 	}
 
-	TeamMemberSetRoleActivityLogEntry struct {
+	TeamMembershipTypeChangedActivityLogEntry struct {
 		Actor             func(childComplexity int) int
 		CreatedAt         func(childComplexity int) int
 		Data              func(childComplexity int) int
@@ -3516,10 +3524,10 @@ type ComplexityRoot struct {
 		TeamSlug          func(childComplexity int) int
 	}
 
-	TeamMemberSetRoleActivityLogEntryData struct {
-		Role      func(childComplexity int) int
-		UserEmail func(childComplexity int) int
-		UserID    func(childComplexity int) int
+	TeamMembershipTypeChangedActivityLogEntryData struct {
+		MembershipType func(childComplexity int) int
+		UserEmail      func(childComplexity int) int
+		UserID         func(childComplexity int) int
 	}
 
 	TeamServiceUtilization struct {
@@ -4567,6 +4575,13 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 	ec := newExecutionContext(nil, e, nil)
 	_ = ec
 	switch typeName + "." + field {
+
+	case "AccessGrant.assignmentSource":
+		if e.ComplexityRoot.AccessGrant.AssignmentSource == nil {
+			break
+		}
+
+		return e.ComplexityRoot.AccessGrant.AssignmentSource(childComplexity), true
 
 	case "AccessGrant.audience":
 		if e.ComplexityRoot.AccessGrant.Audience == nil {
@@ -11511,6 +11526,18 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 
 		return e.ComplexityRoot.Mutation.SetTeamMemberRole(childComplexity, args["input"].(team.SetTeamMemberRoleInput)), true
 
+	case "Mutation.setTeamMembershipType":
+		if e.ComplexityRoot.Mutation.SetTeamMembershipType == nil {
+			break
+		}
+
+		args, err := ec.field_Mutation_setTeamMembershipType_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Mutation.SetTeamMembershipType(childComplexity, args["input"].(team.SetTeamMembershipTypeInput)), true
+
 	case "Mutation.setVulnerabilitySuppressions":
 		if e.ComplexityRoot.Mutation.SetVulnerabilitySuppressions == nil {
 			break
@@ -17307,6 +17334,13 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 
 		return e.ComplexityRoot.SetTeamMemberRolePayload.Member(childComplexity), true
 
+	case "SetTeamMembershipTypePayload.member":
+		if e.ComplexityRoot.SetTeamMembershipTypePayload.Member == nil {
+			break
+		}
+
+		return e.ComplexityRoot.SetTeamMembershipTypePayload.Member(childComplexity), true
+
 	case "SetVulnerabilitySuppressionsPayload.suppressions":
 		if e.ComplexityRoot.SetVulnerabilitySuppressionsPayload.Suppressions == nil {
 			break
@@ -19448,6 +19482,13 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 
 		return e.ComplexityRoot.TeamInventoryCounts.Valkeys(childComplexity), true
 
+	case "TeamMember.membershipType":
+		if e.ComplexityRoot.TeamMember.MembershipType == nil {
+			break
+		}
+
+		return e.ComplexityRoot.TeamMember.MembershipType(childComplexity), true
+
 	case "TeamMember.role":
 		if e.ComplexityRoot.TeamMember.Role == nil {
 			break
@@ -19538,6 +19579,13 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.TeamMemberAddedActivityLogEntry.TeamSlug(childComplexity), true
+
+	case "TeamMemberAddedActivityLogEntryData.membershipType":
+		if e.ComplexityRoot.TeamMemberAddedActivityLogEntryData.MembershipType == nil {
+			break
+		}
+
+		return e.ComplexityRoot.TeamMemberAddedActivityLogEntryData.MembershipType(childComplexity), true
 
 	case "TeamMemberAddedActivityLogEntryData.role":
 		if e.ComplexityRoot.TeamMemberAddedActivityLogEntryData.Role == nil {
@@ -19679,96 +19727,96 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 
 		return e.ComplexityRoot.TeamMemberRemovedActivityLogEntryData.UserID(childComplexity), true
 
-	case "TeamMemberSetRoleActivityLogEntry.actor":
-		if e.ComplexityRoot.TeamMemberSetRoleActivityLogEntry.Actor == nil {
+	case "TeamMembershipTypeChangedActivityLogEntry.actor":
+		if e.ComplexityRoot.TeamMembershipTypeChangedActivityLogEntry.Actor == nil {
 			break
 		}
 
-		return e.ComplexityRoot.TeamMemberSetRoleActivityLogEntry.Actor(childComplexity), true
+		return e.ComplexityRoot.TeamMembershipTypeChangedActivityLogEntry.Actor(childComplexity), true
 
-	case "TeamMemberSetRoleActivityLogEntry.createdAt":
-		if e.ComplexityRoot.TeamMemberSetRoleActivityLogEntry.CreatedAt == nil {
+	case "TeamMembershipTypeChangedActivityLogEntry.createdAt":
+		if e.ComplexityRoot.TeamMembershipTypeChangedActivityLogEntry.CreatedAt == nil {
 			break
 		}
 
-		return e.ComplexityRoot.TeamMemberSetRoleActivityLogEntry.CreatedAt(childComplexity), true
+		return e.ComplexityRoot.TeamMembershipTypeChangedActivityLogEntry.CreatedAt(childComplexity), true
 
-	case "TeamMemberSetRoleActivityLogEntry.data":
-		if e.ComplexityRoot.TeamMemberSetRoleActivityLogEntry.Data == nil {
+	case "TeamMembershipTypeChangedActivityLogEntry.data":
+		if e.ComplexityRoot.TeamMembershipTypeChangedActivityLogEntry.Data == nil {
 			break
 		}
 
-		return e.ComplexityRoot.TeamMemberSetRoleActivityLogEntry.Data(childComplexity), true
+		return e.ComplexityRoot.TeamMembershipTypeChangedActivityLogEntry.Data(childComplexity), true
 
-	case "TeamMemberSetRoleActivityLogEntry.environmentName":
-		if e.ComplexityRoot.TeamMemberSetRoleActivityLogEntry.EnvironmentName == nil {
+	case "TeamMembershipTypeChangedActivityLogEntry.environmentName":
+		if e.ComplexityRoot.TeamMembershipTypeChangedActivityLogEntry.EnvironmentName == nil {
 			break
 		}
 
-		return e.ComplexityRoot.TeamMemberSetRoleActivityLogEntry.EnvironmentName(childComplexity), true
+		return e.ComplexityRoot.TeamMembershipTypeChangedActivityLogEntry.EnvironmentName(childComplexity), true
 
-	case "TeamMemberSetRoleActivityLogEntry.gitHubActorClaims":
-		if e.ComplexityRoot.TeamMemberSetRoleActivityLogEntry.GitHubActorClaims == nil {
+	case "TeamMembershipTypeChangedActivityLogEntry.gitHubActorClaims":
+		if e.ComplexityRoot.TeamMembershipTypeChangedActivityLogEntry.GitHubActorClaims == nil {
 			break
 		}
 
-		return e.ComplexityRoot.TeamMemberSetRoleActivityLogEntry.GitHubActorClaims(childComplexity), true
+		return e.ComplexityRoot.TeamMembershipTypeChangedActivityLogEntry.GitHubActorClaims(childComplexity), true
 
-	case "TeamMemberSetRoleActivityLogEntry.id":
-		if e.ComplexityRoot.TeamMemberSetRoleActivityLogEntry.ID == nil {
+	case "TeamMembershipTypeChangedActivityLogEntry.id":
+		if e.ComplexityRoot.TeamMembershipTypeChangedActivityLogEntry.ID == nil {
 			break
 		}
 
-		return e.ComplexityRoot.TeamMemberSetRoleActivityLogEntry.ID(childComplexity), true
+		return e.ComplexityRoot.TeamMembershipTypeChangedActivityLogEntry.ID(childComplexity), true
 
-	case "TeamMemberSetRoleActivityLogEntry.message":
-		if e.ComplexityRoot.TeamMemberSetRoleActivityLogEntry.Message == nil {
+	case "TeamMembershipTypeChangedActivityLogEntry.message":
+		if e.ComplexityRoot.TeamMembershipTypeChangedActivityLogEntry.Message == nil {
 			break
 		}
 
-		return e.ComplexityRoot.TeamMemberSetRoleActivityLogEntry.Message(childComplexity), true
+		return e.ComplexityRoot.TeamMembershipTypeChangedActivityLogEntry.Message(childComplexity), true
 
-	case "TeamMemberSetRoleActivityLogEntry.resourceName":
-		if e.ComplexityRoot.TeamMemberSetRoleActivityLogEntry.ResourceName == nil {
+	case "TeamMembershipTypeChangedActivityLogEntry.resourceName":
+		if e.ComplexityRoot.TeamMembershipTypeChangedActivityLogEntry.ResourceName == nil {
 			break
 		}
 
-		return e.ComplexityRoot.TeamMemberSetRoleActivityLogEntry.ResourceName(childComplexity), true
+		return e.ComplexityRoot.TeamMembershipTypeChangedActivityLogEntry.ResourceName(childComplexity), true
 
-	case "TeamMemberSetRoleActivityLogEntry.resourceType":
-		if e.ComplexityRoot.TeamMemberSetRoleActivityLogEntry.ResourceType == nil {
+	case "TeamMembershipTypeChangedActivityLogEntry.resourceType":
+		if e.ComplexityRoot.TeamMembershipTypeChangedActivityLogEntry.ResourceType == nil {
 			break
 		}
 
-		return e.ComplexityRoot.TeamMemberSetRoleActivityLogEntry.ResourceType(childComplexity), true
+		return e.ComplexityRoot.TeamMembershipTypeChangedActivityLogEntry.ResourceType(childComplexity), true
 
-	case "TeamMemberSetRoleActivityLogEntry.teamSlug":
-		if e.ComplexityRoot.TeamMemberSetRoleActivityLogEntry.TeamSlug == nil {
+	case "TeamMembershipTypeChangedActivityLogEntry.teamSlug":
+		if e.ComplexityRoot.TeamMembershipTypeChangedActivityLogEntry.TeamSlug == nil {
 			break
 		}
 
-		return e.ComplexityRoot.TeamMemberSetRoleActivityLogEntry.TeamSlug(childComplexity), true
+		return e.ComplexityRoot.TeamMembershipTypeChangedActivityLogEntry.TeamSlug(childComplexity), true
 
-	case "TeamMemberSetRoleActivityLogEntryData.role":
-		if e.ComplexityRoot.TeamMemberSetRoleActivityLogEntryData.Role == nil {
+	case "TeamMembershipTypeChangedActivityLogEntryData.membershipType":
+		if e.ComplexityRoot.TeamMembershipTypeChangedActivityLogEntryData.MembershipType == nil {
 			break
 		}
 
-		return e.ComplexityRoot.TeamMemberSetRoleActivityLogEntryData.Role(childComplexity), true
+		return e.ComplexityRoot.TeamMembershipTypeChangedActivityLogEntryData.MembershipType(childComplexity), true
 
-	case "TeamMemberSetRoleActivityLogEntryData.userEmail":
-		if e.ComplexityRoot.TeamMemberSetRoleActivityLogEntryData.UserEmail == nil {
+	case "TeamMembershipTypeChangedActivityLogEntryData.userEmail":
+		if e.ComplexityRoot.TeamMembershipTypeChangedActivityLogEntryData.UserEmail == nil {
 			break
 		}
 
-		return e.ComplexityRoot.TeamMemberSetRoleActivityLogEntryData.UserEmail(childComplexity), true
+		return e.ComplexityRoot.TeamMembershipTypeChangedActivityLogEntryData.UserEmail(childComplexity), true
 
-	case "TeamMemberSetRoleActivityLogEntryData.userID":
-		if e.ComplexityRoot.TeamMemberSetRoleActivityLogEntryData.UserID == nil {
+	case "TeamMembershipTypeChangedActivityLogEntryData.userID":
+		if e.ComplexityRoot.TeamMembershipTypeChangedActivityLogEntryData.UserID == nil {
 			break
 		}
 
-		return e.ComplexityRoot.TeamMemberSetRoleActivityLogEntryData.UserID(childComplexity), true
+		return e.ComplexityRoot.TeamMembershipTypeChangedActivityLogEntryData.UserID(childComplexity), true
 
 	case "TeamServiceUtilization.sqlInstances":
 		if e.ComplexityRoot.TeamServiceUtilization.SQLInstances == nil {
@@ -24252,6 +24300,7 @@ func (e *executableSchema) Exec(ctx context.Context) graphql.ResponseHandler {
 		ec.unmarshalInputServiceAccountFilter,
 		ec.unmarshalInputSetAccessGrantsInput,
 		ec.unmarshalInputSetTeamMemberRoleInput,
+		ec.unmarshalInputSetTeamMembershipTypeInput,
 		ec.unmarshalInputSetVulnerabilitySuppressionsInput,
 		ec.unmarshalInputSqlInstanceFilter,
 		ec.unmarshalInputSqlInstanceOrder,
@@ -28333,7 +28382,7 @@ extend type Mutation {
 }
 
 extend type Team {
-	"Recipients with active grants issued directly on this team. Team owners and team members come first, in that order, followed by other recipients alphabetically."
+	"Recipients with active grants issued directly on this team. Team owners and regular team members come first, in that order, followed by other recipients alphabetically."
 	accessGrantSubjects(
 		"Filter recipients and the grants they hold directly on this team."
 		filter: AccessGrantSubjectFilter
@@ -28577,8 +28626,18 @@ enum AccessGrantAudience {
 	TENANT_USERS
 	"Users listed as owners of the selected team. Only available at team scope."
 	TEAM_OWNERS
-	"Users listed as regular members of the selected team. Does not include owners or Viewers. Only available at team scope."
+	"Regular team members. Does not include owners or Viewers. Only available at team scope."
 	TEAM_MEMBERS
+}
+
+"How an access role assignment was created."
+enum AccessGrantAssignmentSource {
+	"A role assigned directly to a user, service account, or group."
+	DIRECT
+	"An automatic role assignment for team owners or regular team members."
+	TEAM_MEMBERSHIP
+	"A role assignment controlled by another source, such as a directory group or a repository link."
+	MANAGED
 }
 
 "Selects which access roles to list."
@@ -28635,6 +28694,8 @@ type AccessGrant implements Node {
 	createdAt: Time!
 	"The reason given when the grant was revoked."
 	revokeReason: String
+	"Where this access role assignment comes from."
+	assignmentSource: AccessGrantAssignmentSource!
 	"Whether this grant is controlled by its source and cannot be changed through access management."
 	managed: Boolean!
 }
@@ -36136,23 +36197,27 @@ extend type Mutation {
 	"""
 	Add a team member
 
-	If the user is already a member or an owner of the team, the mutation will result in an error.
+	If the user is already on the team roster, the mutation will result in an error.
 	"""
 	addTeamMember(input: AddTeamMemberInput!): AddTeamMemberPayload!
 
 	"""
 	Remove a team member
 
-	If the user is not already a member or an owner of the team, the mutation will result in an error.
+	If the user is not on the team roster, the mutation will result in an error.
 	"""
 	removeTeamMember(input: RemoveTeamMemberInput!): RemoveTeamMemberPayload!
 
 	"""
-	Assign a role to a team member
+	Change a user's membership type on a team. This does not edit their direct access role assignments.
 
-	The user must already be a member of the team for this mutation to succeed.
+	The user must already be on the team roster.
 	"""
+	setTeamMembershipType(input: SetTeamMembershipTypeInput!): SetTeamMembershipTypePayload!
+
+	"Change a user's membership type on a team using the legacy API."
 	setTeamMemberRole(input: SetTeamMemberRoleInput!): SetTeamMemberRolePayload!
+		@deprecated(reason: "Use ` + "`" + `setTeamMembershipType` + "`" + ` to change team membership.")
 }
 
 """
@@ -36208,7 +36273,7 @@ type Team implements Node {
 	"Whether or not the viewer is an owner of the team."
 	viewerIsOwner: Boolean!
 		@deprecated(
-			reason: "Use ` + "`" + `viewerAccess` + "`" + ` to check specific team permissions for the current caller instead of relying on role names."
+			reason: "Use ` + "`" + `viewerAccess` + "`" + ` to check specific team permissions instead of relying on membership type."
 		)
 
 	"Whether the signed-in user is on the team roster, including as a Viewer."
@@ -36244,6 +36309,7 @@ type TeamEnvironment implements Node {
 	team: Team!
 }
 
+"A user on a team's roster."
 type TeamMember {
 	"Team instance."
 	team: Team!
@@ -36251,8 +36317,11 @@ type TeamMember {
 	"User instance."
 	user: User!
 
-	"The role that the user has in the team."
-	role: TeamMemberRole!
+	"How the user belongs to this team, independent of any direct access role assignments."
+	membershipType: TeamMembershipType!
+
+	"The user's membership type, exposed for legacy clients."
+	role: TeamMemberRole! @deprecated(reason: "Use ` + "`" + `membershipType` + "`" + `.")
 }
 
 type CreateTeamPayload {
@@ -36296,8 +36365,15 @@ type RemoveTeamMemberPayload {
 	team: Team
 }
 
+"The result of changing a user's team membership type."
+type SetTeamMembershipTypePayload {
+	"The team member with the updated membership type."
+	member: TeamMember
+}
+
+"The result of changing a user's membership type using the legacy API."
 type SetTeamMemberRolePayload {
-	"The updated team member."
+	"The team member with the updated membership type."
 	member: TeamMember
 }
 
@@ -36444,6 +36520,7 @@ input ConfirmTeamDeletionInput {
 	key: String!
 }
 
+"Selects a user and their membership type when adding them to a team."
 input AddTeamMemberInput {
 	"Slug of the team that should receive a new member."
 	teamSlug: Slug!
@@ -36451,8 +36528,11 @@ input AddTeamMemberInput {
 	"The email address of the user to add to the team."
 	userEmail: String!
 
-	"The role that the user will have in the team."
-	role: TeamMemberRole!
+	"The membership type to give the user. Supply this or the deprecated ` + "`" + `role` + "`" + ` field, not both."
+	membershipType: TeamMembershipType
+
+	"The membership type to give the user, for legacy clients."
+	role: TeamMemberRole @deprecated(reason: "Use ` + "`" + `membershipType` + "`" + `.")
 }
 
 input RemoveTeamMemberInput {
@@ -36463,6 +36543,19 @@ input RemoveTeamMemberInput {
 	userEmail: String!
 }
 
+"Selects a user's new membership type on a team."
+input SetTeamMembershipTypeInput {
+	"The slug of the team."
+	teamSlug: Slug!
+
+	"The email address of the user."
+	userEmail: String!
+
+	"The user's new membership type."
+	membershipType: TeamMembershipType!
+}
+
+"Selects a user's new membership type using the legacy API."
 input SetTeamMemberRoleInput {
 	"The slug of the team."
 	teamSlug: Slug!
@@ -36470,7 +36563,7 @@ input SetTeamMemberRoleInput {
 	"The email address of the user."
 	userEmail: String!
 
-	"The role to assign."
+	"The user's new membership type."
 	role: TeamMemberRole!
 }
 
@@ -36488,19 +36581,34 @@ enum TeamMemberOrderField {
 	"The email address of the user."
 	EMAIL
 
-	"The role the user has in the team."
-	ROLE
+	"The user's membership type."
+	MEMBERSHIP_TYPE
+
+	"The user's membership type, for legacy clients."
+	ROLE @deprecated(reason: "Use ` + "`" + `MEMBERSHIP_TYPE` + "`" + `.")
 }
 
-"Team member roles."
-enum TeamMemberRole {
-	"Regular team member. Receives the team’s member grants and syncs to external groups."
+"How a user belongs to a team. Membership determines which team groups apply, but does not list all of the user's access."
+enum TeamMembershipType {
+	"Regular team member. Receives access assigned to regular team members and syncs to external groups."
 	MEMBER
 
-	"Team owner. Receives the team’s owner grants and syncs to external groups."
+	"Team owner. Receives access assigned to team owners and syncs to external groups."
 	OWNER
 
-	"Read-only membership. Viewers do not receive team owner or member grants and do not sync to external groups."
+	"Read-only access by default. Viewers do not join the owner, regular member, or external groups, but may receive separate access assignments."
+	VIEWER
+}
+
+"Legacy representation of ` + "`" + `TeamMembershipType` + "`" + `."
+enum TeamMemberRole {
+	"Regular team member."
+	MEMBER
+
+	"Team owner."
+	OWNER
+
+	"Viewer, with read-only access by default."
 	VIEWER
 }
 
@@ -36676,9 +36784,13 @@ type TeamMemberAddedActivityLogEntry implements ActivityLogEntry & Node {
 	data: TeamMemberAddedActivityLogEntryData!
 }
 
+"Details of a user joining the team roster."
 type TeamMemberAddedActivityLogEntryData {
-	"The role that the user was added with."
-	role: TeamMemberRole!
+	"The membership type the user was added with."
+	membershipType: TeamMembershipType!
+
+	"The membership type the user was added with, for legacy clients."
+	role: TeamMemberRole! @deprecated(reason: "Use ` + "`" + `membershipType` + "`" + `.")
 
 	"The ID of the user that was added."
 	userID: ID!
@@ -36727,7 +36839,8 @@ type TeamMemberRemovedActivityLogEntryData {
 	userEmail: String!
 }
 
-type TeamMemberSetRoleActivityLogEntry implements ActivityLogEntry & Node {
+"An activity recorded when a user's team membership type changes."
+type TeamMembershipTypeChangedActivityLogEntry implements ActivityLogEntry & Node {
 	"ID of the entry."
 	id: ID!
 
@@ -36756,17 +36869,18 @@ type TeamMemberSetRoleActivityLogEntry implements ActivityLogEntry & Node {
 	environmentName: String
 
 	"Data associated with the action."
-	data: TeamMemberSetRoleActivityLogEntryData!
+	data: TeamMembershipTypeChangedActivityLogEntryData!
 }
 
-type TeamMemberSetRoleActivityLogEntryData {
-	"The role that the user was assigned."
-	role: TeamMemberRole!
+"Details of a change to a user's team membership type."
+type TeamMembershipTypeChangedActivityLogEntryData {
+	"The user's new membership type."
+	membershipType: TeamMembershipType!
 
-	"The ID of the user that was added."
+	"The ID of the user whose membership changed."
 	userID: ID!
 
-	"The email address of the user that was added."
+	"The email address of the user whose membership changed."
 	userEmail: String!
 }
 
@@ -36905,7 +37019,7 @@ extend enum ActivityLogActivityType {
 	TEAM_MEMBER_ADDED
 	"Team member was removed."
 	TEAM_MEMBER_REMOVED
-	"Team member role was set."
+	"A user's team membership type changed."
 	TEAM_MEMBER_SET_ROLE
 	"Team environment was updated."
 	TEAM_ENVIRONMENT_UPDATED
@@ -40861,6 +40975,8 @@ func (ec *executionContext) childFields_AccessGrant(ctx context.Context, field g
 		return ec.fieldContext_AccessGrant_createdAt(ctx, field)
 	case "revokeReason":
 		return ec.fieldContext_AccessGrant_revokeReason(ctx, field)
+	case "assignmentSource":
+		return ec.fieldContext_AccessGrant_assignmentSource(ctx, field)
 	case "managed":
 		return ec.fieldContext_AccessGrant_managed(ctx, field)
 	}
@@ -44555,6 +44671,14 @@ func (ec *executionContext) childFields_SetTeamMemberRolePayload(ctx context.Con
 	return nil, fmt.Errorf("no field named %q was found under type SetTeamMemberRolePayload", field.Name)
 }
 
+func (ec *executionContext) childFields_SetTeamMembershipTypePayload(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "member":
+		return ec.fieldContext_SetTeamMembershipTypePayload_member(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type SetTeamMembershipTypePayload", field.Name)
+}
+
 func (ec *executionContext) childFields_SetVulnerabilitySuppressionsPayload(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 	switch field.Name {
 	case "suppressions":
@@ -45291,6 +45415,8 @@ func (ec *executionContext) childFields_TeamMember(ctx context.Context, field gr
 		return ec.fieldContext_TeamMember_team(ctx, field)
 	case "user":
 		return ec.fieldContext_TeamMember_user(ctx, field)
+	case "membershipType":
+		return ec.fieldContext_TeamMember_membershipType(ctx, field)
 	case "role":
 		return ec.fieldContext_TeamMember_role(ctx, field)
 	}
@@ -45299,6 +45425,8 @@ func (ec *executionContext) childFields_TeamMember(ctx context.Context, field gr
 
 func (ec *executionContext) childFields_TeamMemberAddedActivityLogEntryData(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 	switch field.Name {
+	case "membershipType":
+		return ec.fieldContext_TeamMemberAddedActivityLogEntryData_membershipType(ctx, field)
 	case "role":
 		return ec.fieldContext_TeamMemberAddedActivityLogEntryData_role(ctx, field)
 	case "userID":
@@ -45341,16 +45469,16 @@ func (ec *executionContext) childFields_TeamMemberRemovedActivityLogEntryData(ct
 	return nil, fmt.Errorf("no field named %q was found under type TeamMemberRemovedActivityLogEntryData", field.Name)
 }
 
-func (ec *executionContext) childFields_TeamMemberSetRoleActivityLogEntryData(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+func (ec *executionContext) childFields_TeamMembershipTypeChangedActivityLogEntryData(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 	switch field.Name {
-	case "role":
-		return ec.fieldContext_TeamMemberSetRoleActivityLogEntryData_role(ctx, field)
+	case "membershipType":
+		return ec.fieldContext_TeamMembershipTypeChangedActivityLogEntryData_membershipType(ctx, field)
 	case "userID":
-		return ec.fieldContext_TeamMemberSetRoleActivityLogEntryData_userID(ctx, field)
+		return ec.fieldContext_TeamMembershipTypeChangedActivityLogEntryData_userID(ctx, field)
 	case "userEmail":
-		return ec.fieldContext_TeamMemberSetRoleActivityLogEntryData_userEmail(ctx, field)
+		return ec.fieldContext_TeamMembershipTypeChangedActivityLogEntryData_userEmail(ctx, field)
 	}
-	return nil, fmt.Errorf("no field named %q was found under type TeamMemberSetRoleActivityLogEntryData", field.Name)
+	return nil, fmt.Errorf("no field named %q was found under type TeamMembershipTypeChangedActivityLogEntryData", field.Name)
 }
 
 func (ec *executionContext) childFields_TeamServiceUtilization(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {

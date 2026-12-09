@@ -1070,7 +1070,7 @@ func TestViewerAccessPreflightBatchHiddenTargetsAndExpiryRace(t *testing.T) {
 			t.Errorf("tenant administrator should not appear in the team picker: %v", catalog)
 		}
 
-		for _, name := range []string{"Owner", "Editor"} {
+		for _, name := range []string{"Team administration", "Team resource editing"} {
 			role := findRole("tenant", name)
 			if role["category"] != "TEAM_ACCESS" || role["manualGrantAllowed"] != true ||
 				!cmp.Equal(role["grantScopes"], []any{"TENANT", "TEAM"}) {
@@ -1084,7 +1084,7 @@ func TestViewerAccessPreflightBatchHiddenTargetsAndExpiryRace(t *testing.T) {
 			node := grant.(map[string]any)
 			keep = append(keep, map[string]any{"grantID": node["id"], "roleID": node["roleID"]})
 		}
-		editorID := findRole("tenant", "Editor")["id"]
+		editorID := findRole("tenant", "Team resource editing")["id"]
 		tenantSaved := save(nil, tenantExisting["revision"], append(slices.Clone(keep),
 			map[string]any{"roleID": editorID},
 			map[string]any{"roleID": findRole("tenant", "Job editor")["id"]},
@@ -1097,11 +1097,11 @@ func TestViewerAccessPreflightBatchHiddenTargetsAndExpiryRace(t *testing.T) {
 			return node.(map[string]any)["roleID"] == editorID
 		})
 		if editorIndex < 0 {
-			t.Fatalf("tenant Editor grant not returned: %v", nodes)
+			t.Fatalf("tenant resource editing grant not returned: %v", nodes)
 		}
 		tenantGrant := nodes[editorIndex].(map[string]any)
 		if tenantGrant["scope"] != "TENANT" || tenantGrant["teamSlug"] != nil {
-			t.Errorf("unexpected tenant Editor grant: %v", tenantGrant)
+			t.Errorf("unexpected tenant resource editing grant: %v", tenantGrant)
 		}
 		tenantGrants := run(tadminActor, `query {
 			accessGrants(filter: {scope: TENANT}) { nodes { id scope } }
@@ -1109,7 +1109,7 @@ func TestViewerAccessPreflightBatchHiddenTargetsAndExpiryRace(t *testing.T) {
 		if !slices.ContainsFunc(tenantGrants, func(node any) bool {
 			return node.(map[string]any)["id"] == tenantGrant["id"]
 		}) {
-			t.Errorf("tenant Editor grant not listed: %v", tenantGrants)
+			t.Errorf("tenant resource editing grant not listed: %v", tenantGrants)
 		}
 
 		// The earlier conditional grant cannot read this secret after it was relabelled.
@@ -1171,7 +1171,7 @@ func TestViewerAccessPreflightBatchHiddenTargetsAndExpiryRace(t *testing.T) {
 		}
 		multiple := search(tadminActor, map[string]any{
 			"recipientTypes": []any{"SERVICE_ACCOUNT", "GROUP"},
-			"roleIDs":        []any{role["id"], findRole("tenant", "Owner")["id"], role["id"]},
+			"roleIDs":        []any{role["id"], findRole("tenant", "Team administration")["id"], role["id"]},
 		}, "JOB EDITOR")
 		if got := multiple["pageInfo"].(map[string]any)["totalCount"]; got != float64(2) {
 			t.Errorf("expected a service account and a group matching either selected role, got %v", multiple)
@@ -1223,8 +1223,8 @@ func TestViewerAccessPreflightBatchHiddenTargetsAndExpiryRace(t *testing.T) {
 			t.Fatalf("roster Owner did not confer grant administration: %v", err)
 		}
 		legacyActor := authz.ActorFromContext(setupCtx)
-		if err := team.SetMemberRole(setupCtx, team.SetTeamMemberRoleInput{
-			UserID: id, UserEmail: email, TeamSlug: payments, Role: team.TeamMemberRoleMember,
+		if err := team.SetMembershipType(setupCtx, team.SetTeamMembershipTypeInput{
+			UserID: id, UserEmail: email, TeamSlug: payments, MembershipType: team.TeamMembershipTypeMember,
 		}, legacyActor); err != nil {
 			t.Fatal(err)
 		}
@@ -1239,7 +1239,7 @@ func TestViewerAccessPreflightBatchHiddenTargetsAndExpiryRace(t *testing.T) {
 			t.Fatal(err)
 		}
 		if err := iam.AuthorizePrincipal(setupCtx, member, check); err != nil {
-			t.Fatalf("roster Editor did not confer team access: %v", err)
+			t.Fatalf("regular membership did not confer team resource editing: %v", err)
 		}
 		if err := team.RemoveMember(setupCtx, team.RemoveTeamMemberInput{UserID: id, UserEmail: email, TeamSlug: payments},
 			legacyActor); err != nil {
@@ -1308,14 +1308,15 @@ func TestViewerAccessPreflightBatchHiddenTargetsAndExpiryRace(t *testing.T) {
 		}
 
 		const list = `{ accessGrants(filter:{teamSlug:"vault-team", audience:TEAM_MEMBERS}) {
-			revision nodes { id audience managed recipientID }
+			revision nodes { id audience managed recipientID assignmentSource }
 		} }`
 		read := func() map[string]any {
 			return run(devActor, list, nil)["accessGrants"].(map[string]any)
 		}
 		initial := read()
-		if nodes := initial["nodes"].([]any); len(nodes) != 1 || nodes[0].(map[string]any)["managed"] != true {
-			t.Fatalf("expected managed Editor grant: %v", initial)
+		if nodes := initial["nodes"].([]any); len(nodes) != 1 || nodes[0].(map[string]any)["managed"] != true ||
+			nodes[0].(map[string]any)["assignmentSource"] != "TEAM_MEMBERSHIP" {
+			t.Fatalf("expected the managed team resource editing assignment from membership: %v", initial)
 		}
 		roles := run(tadminActor, `{ accessRoles(filter:{grantScope:TEAM}) { nodes { id name } } }`, nil)["accessRoles"].(map[string]any)["nodes"].([]any)
 		idx := slices.IndexFunc(roles, func(node any) bool { return node.(map[string]any)["name"] == "Secret value viewer" })
@@ -1324,7 +1325,7 @@ func TestViewerAccessPreflightBatchHiddenTargetsAndExpiryRace(t *testing.T) {
 		}
 		secretRoleID := roles[idx].(map[string]any)["id"]
 		const mutation = `mutation($input:SetAccessGrantsInput!) { setAccessGrants(input:$input) {
-			audience recipient { ... on User { id } } grants { revision nodes { audience managed recipientID } }
+			audience recipient { ... on User { id } } grants { revision nodes { audience managed recipientID assignmentSource } }
 		} }`
 		input := map[string]any{
 			"teamSlug": "vault-team", "audience": "TEAM_MEMBERS", "expectedRevision": initial["revision"],
@@ -1333,6 +1334,12 @@ func TestViewerAccessPreflightBatchHiddenTargetsAndExpiryRace(t *testing.T) {
 		saved := run(tadminActor, mutation, map[string]any{"input": input})["setAccessGrants"].(map[string]any)
 		if saved["audience"] != "TEAM_MEMBERS" || saved["recipient"] != nil {
 			t.Errorf("unexpected recipient for audience grant: %v", saved)
+		}
+		if nodes := saved["grants"].(map[string]any)["nodes"].([]any); !slices.ContainsFunc(nodes, func(node any) bool {
+			grant := node.(map[string]any)
+			return grant["assignmentSource"] == "DIRECT" && grant["managed"] == false
+		}) {
+			t.Errorf("expected the added group assignment to be direct: %v", nodes)
 		}
 		checkSecret := func(want bool) {
 			t.Helper()
@@ -1355,15 +1362,46 @@ func TestViewerAccessPreflightBatchHiddenTargetsAndExpiryRace(t *testing.T) {
 		input["revokeReason"] = "Disable member secret viewing"
 		run(tadminActor, mutation, map[string]any{"input": input})
 		checkSecret(false)
-		const setViewer = `mutation { setTeamMemberRole(input:{teamSlug:"vault-team", userEmail:"dev@example.com", role:VIEWER}) {
-			member { role }
+		const setViewer = `mutation { setTeamMembershipType(input:{teamSlug:"vault-team", userEmail:"dev@example.com", membershipType:VIEWER}) {
+			member { membershipType role }
 		} }`
-		if result := run(tadminActor, setViewer, nil)["setTeamMemberRole"].(map[string]any); result["member"].(map[string]any)["role"] != "VIEWER" {
-			t.Errorf("unexpected roster role: %v", result)
+		if result := run(tadminActor, setViewer, nil)["setTeamMembershipType"].(map[string]any); !cmp.Equal(result["member"], map[string]any{"membershipType": "VIEWER", "role": "VIEWER"}) {
+			t.Errorf("unexpected membership type: %v", result)
 		}
-		const membership = `{ team(slug:"vault-team") { viewerIsMember member(email:"dev@example.com") { role } } }`
-		if result := run(devActor, membership, nil)["team"].(map[string]any); result["viewerIsMember"] != true || result["member"].(map[string]any)["role"] != "VIEWER" {
+		const membership = `{ team(slug:"vault-team") { viewerIsMember member(email:"dev@example.com") { membershipType } } }`
+		if result := run(devActor, membership, nil)["team"].(map[string]any); result["viewerIsMember"] != true || result["member"].(map[string]any)["membershipType"] != "VIEWER" {
 			t.Errorf("Viewer should still be on the roster: %v", result)
+		}
+		const sortedMemberships = `{ team(slug:"vault-team") {
+			current: members(orderBy:{field:MEMBERSHIP_TYPE, direction:ASC}) { nodes { membershipType } }
+			legacy: members(orderBy:{field:ROLE, direction:ASC}) { nodes { membershipType } }
+		} }`
+		want := []any{map[string]any{"membershipType": "OWNER"}, map[string]any{"membershipType": "VIEWER"}}
+		sorted := run(devActor, sortedMemberships, nil)["team"].(map[string]any)
+		for _, field := range []string{"current", "legacy"} {
+			if diff := cmp.Diff(want, sorted[field].(map[string]any)["nodes"]); diff != "" {
+				t.Errorf("%s membership ordering (-want +got):\n%s", field, diff)
+			}
+		}
+		const legacy = `mutation($role: TeamMemberRole!) {
+			setTeamMemberRole(input: {teamSlug:"vault-team", userEmail:"dev@example.com", role:$role}) {
+				member { role }
+			}
+		}`
+		if result := run(tadminActor, legacy, map[string]any{"role": "MEMBER"})["setTeamMemberRole"].(map[string]any); result["member"].(map[string]any)["role"] != "MEMBER" {
+			t.Errorf("legacy clients should still be able to change membership type: %v", result)
+		}
+		const add = `mutation($input: AddTeamMemberInput!) {
+			addTeamMember(input:$input) { member { membershipType } }
+		}`
+		inputWithoutType := map[string]any{"teamSlug": "vault-team", "userEmail": "dev@example.com"}
+		for _, input := range []map[string]any{
+			inputWithoutType,
+			{"teamSlug": "vault-team", "userEmail": "dev@example.com", "membershipType": "VIEWER", "role": "OWNER"},
+		} {
+			if result := execGQL(tadminActor, add, map[string]any{"input": input}); !strings.Contains(fmt.Sprint(result["errors"]), "Supply one membership type.") {
+				t.Errorf("expected ambiguous membership input to be rejected: %v", result)
+			}
 		}
 	})
 

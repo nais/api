@@ -34,20 +34,20 @@ Test.gql("Create team", function(t)
 	}
 end)
 
-Test.gql("Set role on user that is not a member", function(t)
+Test.gql("Change membership type for a user that is not a member", function(t)
 	t.addHeader("x-user-email", user:email())
 
 	t.query(string.format([[
 		mutation {
-			setTeamMemberRole(
+			setTeamMembershipType(
 				input: {
 					teamSlug: "%s",
 					userEmail: "%s",
-					role: MEMBER
+					membershipType: MEMBER
 				}
 			) {
 				member {
-					role
+					membershipType
 				}
 			}
 		}
@@ -60,7 +60,7 @@ Test.gql("Set role on user that is not a member", function(t)
 				locations = NotNull(),
 				message = "User is not a member of the team.",
 				path = {
-					"setTeamMemberRole",
+					"setTeamMembershipType",
 				},
 			},
 		},
@@ -78,11 +78,11 @@ Test.gql("Add user that does not exist", function(t)
 				input: {
 					teamSlug: "%s"
 					userEmail: "userthatdoesnotexist@example.com"
-					role: MEMBER
+					membershipType: MEMBER
 				}
 			) {
 				member {
-					role
+					membershipType
 				}
 			}
 		}
@@ -113,11 +113,11 @@ Test.gql("Add member", function(t)
 				input: {
 					teamSlug: "%s"
 					userEmail: "%s"
-					role: MEMBER
+					membershipType: MEMBER
 				}
 			) {
 				member {
-					role
+					membershipType
 					team {
 						activityLog(first: 5) {
 							nodes {
@@ -128,7 +128,7 @@ Test.gql("Add member", function(t)
 								resourceName
 								... on TeamMemberAddedActivityLogEntry {
 									data {
-										role
+										membershipType
 										userEmail
 										userID
 									}
@@ -145,7 +145,7 @@ Test.gql("Add member", function(t)
 		data = {
 			addTeamMember = {
 				member = {
-					role = "MEMBER",
+					membershipType = "MEMBER",
 					team = {
 						activityLog = {
 							nodes = {
@@ -156,7 +156,7 @@ Test.gql("Add member", function(t)
 									resourceType = "TEAM",
 									resourceName = teamSlug,
 									data = {
-										role = "MEMBER",
+										membershipType = "MEMBER",
 										userEmail = memberToAdd:email(),
 										userID = NotNull(),
 									},
@@ -189,7 +189,7 @@ Test.pubsub("Check if pubsub message was sent", function(t)
 	})
 end)
 
-Test.gql("Change role", function(t)
+Test.gql("Change team membership type using the legacy CLI mutation", function(t)
 	t.addHeader("x-user-email", user:email())
 
 	Helper.emptyPubSubTopic("topic")
@@ -205,6 +205,7 @@ Test.gql("Change role", function(t)
 			) {
 				member {
 					role
+					membershipType
 					team {
 						activityLog(first: 5) {
 							nodes {
@@ -213,9 +214,9 @@ Test.gql("Change role", function(t)
 								actor
 								resourceType
 								resourceName
-								... on TeamMemberSetRoleActivityLogEntry {
+								... on TeamMembershipTypeChangedActivityLogEntry {
 									data {
-										role
+										membershipType
 										userEmail
 										userID
 									}
@@ -233,17 +234,18 @@ Test.gql("Change role", function(t)
 			setTeamMemberRole = {
 				member = {
 					role = "OWNER",
+					membershipType = "OWNER",
 					team = {
 						activityLog = {
 							nodes = {
 								{
-									__typename = "TeamMemberSetRoleActivityLogEntry",
-									message = "Set member role",
+									__typename = "TeamMembershipTypeChangedActivityLogEntry",
+									message = "Changed membership type",
 									actor = user:email(),
 									resourceType = "TEAM",
 									resourceName = teamSlug,
 									data = {
-										role = "OWNER",
+										membershipType = "OWNER",
 										userEmail = memberToAdd:email(),
 										userID = NotNull(),
 									},
@@ -271,7 +273,7 @@ Test.gql("Change role", function(t)
 	}
 end)
 
-Test.pubsub("Check if pubsub message was sent after role change", function(t)
+Test.pubsub("Check if pubsub message was sent after membership type changed", function(t)
 	t.check("topic", {
 		attributes = {
 			CorrelationID = NotNull(),
@@ -283,7 +285,7 @@ Test.pubsub("Check if pubsub message was sent after role change", function(t)
 	})
 end)
 
-Test.gql("Add owner", function(t)
+Test.gql("Add owner using the legacy CLI input", function(t)
 	t.addHeader("x-user-email", user:email())
 
 	t.query(string.format([[
@@ -297,6 +299,7 @@ Test.gql("Add owner", function(t)
 			) {
 				member {
 					role
+					membershipType
 					team {
 						members {
 							nodes {
@@ -318,6 +321,7 @@ Test.gql("Add owner", function(t)
 			addTeamMember = {
 				member = {
 					role = "OWNER",
+					membershipType = "OWNER",
 					team = {
 						members = {
 							nodes = {
@@ -435,8 +439,8 @@ Test.gql("Remove owner", function(t)
 								resourceName = teamSlug,
 							},
 							{
-								__typename = "TeamMemberSetRoleActivityLogEntry",
-								message = "Set member role",
+								__typename = "TeamMembershipTypeChangedActivityLogEntry",
+								message = "Changed membership type",
 								actor = user:email(),
 								resourceType = "TEAM",
 								resourceName = teamSlug,

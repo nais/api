@@ -74,7 +74,7 @@ extend type Mutation {
 }
 
 extend type Team {
-	"Recipients with active grants issued directly on this team. Team owners and team members come first, in that order, followed by other recipients alphabetically."
+	"Recipients with active grants issued directly on this team. Team owners and regular team members come first, in that order, followed by other recipients alphabetically."
 	accessGrantSubjects(
 		"Filter recipients and the grants they hold directly on this team."
 		filter: AccessGrantSubjectFilter
@@ -318,8 +318,18 @@ enum AccessGrantAudience {
 	TENANT_USERS
 	"Users listed as owners of the selected team. Only available at team scope."
 	TEAM_OWNERS
-	"Users listed as regular members of the selected team. Does not include owners or Viewers. Only available at team scope."
+	"Regular team members. Does not include owners or Viewers. Only available at team scope."
 	TEAM_MEMBERS
+}
+
+"How an access role assignment was created."
+enum AccessGrantAssignmentSource {
+	"A role assigned directly to a user, service account, or group."
+	DIRECT
+	"An automatic role assignment for team owners or regular team members."
+	TEAM_MEMBERSHIP
+	"A role assignment controlled by another source, such as a directory group or a repository link."
+	MANAGED
 }
 
 "Selects which access roles to list."
@@ -376,6 +386,8 @@ type AccessGrant implements Node {
 	createdAt: Time!
 	"The reason given when the grant was revoked."
 	revokeReason: String
+	"Where this access role assignment comes from."
+	assignmentSource: AccessGrantAssignmentSource!
 	"Whether this grant is controlled by its source and cannot be changed through access management."
 	managed: Boolean!
 }

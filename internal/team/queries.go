@@ -240,9 +240,9 @@ func GetMemberByEmail(ctx context.Context, teamSlug slug.Slug, email string) (*T
 		return nil, err
 	}
 	return &TeamMember{
-		Role:     teamMemberRoleFromSqlTeamRole(m.RoleName),
-		TeamSlug: teamSlug,
-		UserID:   m.ID,
+		MembershipType: membershipTypeFromSQLRole(m.RoleName),
+		TeamSlug:       teamSlug,
+		UserID:         m.ID,
 	}, nil
 }
 
@@ -353,15 +353,15 @@ func ConfirmDeleteKey(ctx context.Context, teamSlug slug.Slug, deleteKey uuid.UU
 	})
 }
 
-func AddMember(ctx context.Context, input AddTeamMemberInput, actor *authz.Actor) error {
-	if input.Role == TeamMemberRoleOwner {
-		if err := iam.AuthorizeOwnerRosterChange(ctx, input.TeamSlug, input.UserID, true); err != nil {
+func AddMember(ctx context.Context, teamSlug slug.Slug, userID uuid.UUID, userEmail string, membershipType TeamMembershipType, actor *authz.Actor) error {
+	if membershipType == TeamMembershipTypeOwner {
+		if err := iam.AuthorizeOwnerRosterChange(ctx, teamSlug, userID, true); err != nil {
 			return err
 		}
 	}
 	_, err := db(ctx).GetMember(ctx, teamsql.GetMemberParams{
-		TeamSlug: input.TeamSlug,
-		UserID:   input.UserID,
+		TeamSlug: teamSlug,
+		UserID:   userID,
 	})
 	if !errors.Is(err, pgx.ErrNoRows) {
 		return apierror.Errorf("User is already a member of the team.")
@@ -369,9 +369,9 @@ func AddMember(ctx context.Context, input AddTeamMemberInput, actor *authz.Actor
 
 	return database.Transaction(ctx, func(ctx context.Context) error {
 		params := teamsql.AddMemberParams{
-			UserID:   input.UserID,
-			RoleName: teamMemberRoleToSqlRole(input.Role),
-			TeamSlug: input.TeamSlug,
+			UserID:   userID,
+			RoleName: membershipType.sqlRole(),
+			TeamSlug: teamSlug,
 		}
 		if err := db(ctx).AddMember(ctx, params); err != nil {
 			return err
@@ -381,12 +381,12 @@ func AddMember(ctx context.Context, input AddTeamMemberInput, actor *authz.Actor
 			Action:       activitylog.ActivityLogEntryActionAdded,
 			Actor:        actor.User,
 			ResourceType: activityLogEntryResourceTypeTeam,
-			ResourceName: input.TeamSlug.String(),
-			TeamSlug:     new(input.TeamSlug),
+			ResourceName: teamSlug.String(),
+			TeamSlug:     new(teamSlug),
 			Data: &TeamMemberAddedActivityLogEntryData{
-				Role:      input.Role,
-				UserUUID:  input.UserID,
-				UserEmail: input.UserEmail,
+				MembershipType: membershipType,
+				UserUUID:       userID,
+				UserEmail:      userEmail,
 			},
 		})
 	})
@@ -402,7 +402,7 @@ func RemoveMember(ctx context.Context, input RemoveTeamMemberInput, actor *authz
 	} else if err != nil {
 		return err
 	}
-	if m.RoleName == teamMemberRoleToSqlRole(TeamMemberRoleOwner) {
+	if m.RoleName == TeamMembershipTypeOwner.sqlRole() {
 		if err := iam.AuthorizeOwnerRosterChange(ctx, input.TeamSlug, input.UserID, false); err != nil {
 			return err
 		}
@@ -435,7 +435,7 @@ func RemoveMember(ctx context.Context, input RemoveTeamMemberInput, actor *authz
 	})
 }
 
-func SetMemberRole(ctx context.Context, input SetTeamMemberRoleInput, actor *authz.Actor) error {
+func SetMembershipType(ctx context.Context, input SetTeamMembershipTypeInput, actor *authz.Actor) error {
 	m, err := db(ctx).GetMember(ctx, teamsql.GetMemberParams{
 		TeamSlug: input.TeamSlug,
 		UserID:   input.UserID,
@@ -446,12 +446,12 @@ func SetMemberRole(ctx context.Context, input SetTeamMemberRoleInput, actor *aut
 		return err
 	}
 
-	roleName := teamMemberRoleToSqlRole(input.Role)
+	roleName := input.MembershipType.sqlRole()
 	if m.RoleName == roleName {
-		return apierror.Errorf("Member already has the %q role.", input.Role)
+		return apierror.Errorf("Member already has the %q membership type.", input.MembershipType)
 	}
-	if input.Role == TeamMemberRoleOwner || m.RoleName == teamMemberRoleToSqlRole(TeamMemberRoleOwner) {
-		if err := iam.AuthorizeOwnerRosterChange(ctx, input.TeamSlug, input.UserID, input.Role == TeamMemberRoleOwner); err != nil {
+	if input.MembershipType == TeamMembershipTypeOwner || m.RoleName == TeamMembershipTypeOwner.sqlRole() {
+		if err := iam.AuthorizeOwnerRosterChange(ctx, input.TeamSlug, input.UserID, input.MembershipType == TeamMembershipTypeOwner); err != nil {
 			return err
 		}
 	}
@@ -471,15 +471,15 @@ func SetMemberRole(ctx context.Context, input SetTeamMemberRoleInput, actor *aut
 		}
 
 		return activitylog.Create(ctx, activitylog.CreateInput{
-			Action:       activityLogEntryActionSetMemberRole,
+			Action:       activityLogEntryActionChangeMembershipType,
 			Actor:        actor.User,
 			ResourceType: activityLogEntryResourceTypeTeam,
 			ResourceName: input.TeamSlug.String(),
 			TeamSlug:     new(input.TeamSlug),
-			Data: &TeamMemberSetRoleActivityLogEntryData{
-				Role:      input.Role,
-				UserUUID:  input.UserID,
-				UserEmail: input.UserEmail,
+			Data: &TeamMembershipTypeChangedActivityLogEntryData{
+				MembershipType: input.MembershipType,
+				UserUUID:       input.UserID,
+				UserEmail:      input.UserEmail,
 			},
 		})
 	})

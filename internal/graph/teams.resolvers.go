@@ -163,6 +163,14 @@ func (r *mutationResolver) AddTeamMember(ctx context.Context, input team.AddTeam
 		return nil, err
 	}
 
+	if (input.MembershipType == nil) == (input.Role == nil) {
+		return nil, apierror.Errorf("Supply one membership type.")
+	}
+	membershipType := input.MembershipType
+	if membershipType == nil {
+		membershipType = input.Role
+	}
+
 	if _, err := team.Get(ctx, input.TeamSlug); err != nil {
 		return nil, err
 	}
@@ -172,8 +180,7 @@ func (r *mutationResolver) AddTeamMember(ctx context.Context, input team.AddTeam
 		return nil, err
 	}
 
-	input.UserID = u.UUID
-	if err := team.AddMember(ctx, input, actor); err != nil {
+	if err := team.AddMember(ctx, input.TeamSlug, u.UUID, input.UserEmail, *membershipType, actor); err != nil {
 		return nil, err
 	}
 
@@ -182,9 +189,9 @@ func (r *mutationResolver) AddTeamMember(ctx context.Context, input team.AddTeam
 
 	return &team.AddTeamMemberPayload{
 		Member: &team.TeamMember{
-			Role:     input.Role,
-			TeamSlug: input.TeamSlug,
-			UserID:   u.UUID,
+			MembershipType: *membershipType,
+			TeamSlug:       input.TeamSlug,
+			UserID:         u.UUID,
 		},
 	}, nil
 }
@@ -219,7 +226,7 @@ func (r *mutationResolver) RemoveTeamMember(ctx context.Context, input team.Remo
 	}, nil
 }
 
-func (r *mutationResolver) SetTeamMemberRole(ctx context.Context, input team.SetTeamMemberRoleInput) (*team.SetTeamMemberRolePayload, error) {
+func (r *mutationResolver) SetTeamMembershipType(ctx context.Context, input team.SetTeamMembershipTypeInput) (*team.SetTeamMembershipTypePayload, error) {
 	actor := authz.ActorFromContext(ctx)
 
 	if err := iam.CheckScope(ctx, team.PermissionMembersManage, &input.TeamSlug, input.TeamSlug.String()); err != nil {
@@ -236,20 +243,26 @@ func (r *mutationResolver) SetTeamMemberRole(ctx context.Context, input team.Set
 	}
 
 	input.UserID = u.UUID
-	if err := team.SetMemberRole(ctx, input, actor); err != nil {
+	if err := team.SetMembershipType(ctx, input, actor); err != nil {
 		return nil, err
 	}
 
 	correlationID := uuid.New()
 	r.triggerTeamUpdatedEvent(ctx, input.TeamSlug, correlationID)
 
-	return &team.SetTeamMemberRolePayload{
+	return &team.SetTeamMembershipTypePayload{
 		Member: &team.TeamMember{
-			Role:     input.Role,
-			TeamSlug: input.TeamSlug,
-			UserID:   u.UUID,
+			MembershipType: input.MembershipType,
+			TeamSlug:       input.TeamSlug,
+			UserID:         u.UUID,
 		},
 	}, nil
+}
+
+func (r *mutationResolver) SetTeamMemberRole(ctx context.Context, input team.SetTeamMemberRoleInput) (*team.SetTeamMembershipTypePayload, error) {
+	return r.SetTeamMembershipType(ctx, team.SetTeamMembershipTypeInput{
+		TeamSlug: input.TeamSlug, UserEmail: input.UserEmail, MembershipType: input.Role,
+	})
 }
 
 func (r *queryResolver) Teams(ctx context.Context, first *int, after *pagination.Cursor, last *int, before *pagination.Cursor, orderBy *team.TeamOrder, filter *team.TeamFilter) (*pagination.Connection[*team.Team], error) {

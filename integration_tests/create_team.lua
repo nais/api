@@ -89,7 +89,7 @@ Test.gql("Create team", function(t)
 					slug
 					viewerIsOwner
 					member(email: "%s") {
-						role
+						membershipType
 						user { id }
 					}
 				}
@@ -104,14 +104,14 @@ Test.gql("Create team", function(t)
 					id = Save("teamID"),
 					slug = "newteam",
 					viewerIsOwner = true,
-					member = { role = "OWNER", user = { id = NotNull() } },
+					member = { membershipType = "OWNER", user = { id = NotNull() } },
 				},
 			},
 		},
 	}
 end)
 
-Test.gql("Team creator inherits the roster Owner grant", function(t)
+Test.gql("Team creator receives Team administration through ownership", function(t)
 	t.addHeader("x-user-email", user:email())
 	t.query [[
 		query {
@@ -162,7 +162,7 @@ Test.gql("Team creator inherits the roster Owner grant", function(t)
 			secretViewer: node(id: "%s") { ... on AccessRole { name } }
 		}
 	]], State.ownerRoleID, State.secretRoleID))
-	t.check { data = { owner = { name = "Owner" }, secretViewer = { name = "Secret value viewer" } } }
+	t.check { data = { owner = { name = "Team administration" }, secretViewer = { name = "Secret value viewer" } } }
 end)
 
 Test.gql("Another user does not own the new team", function(t)

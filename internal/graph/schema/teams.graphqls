@@ -79,23 +79,27 @@ extend type Mutation {
 	"""
 	Add a team member
 
-	If the user is already a member or an owner of the team, the mutation will result in an error.
+	If the user is already on the team roster, the mutation will result in an error.
 	"""
 	addTeamMember(input: AddTeamMemberInput!): AddTeamMemberPayload!
 
 	"""
 	Remove a team member
 
-	If the user is not already a member or an owner of the team, the mutation will result in an error.
+	If the user is not on the team roster, the mutation will result in an error.
 	"""
 	removeTeamMember(input: RemoveTeamMemberInput!): RemoveTeamMemberPayload!
 
 	"""
-	Assign a role to a team member
+	Change a user's membership type on a team. This does not edit their direct access role assignments.
 
-	The user must already be a member of the team for this mutation to succeed.
+	The user must already be on the team roster.
 	"""
+	setTeamMembershipType(input: SetTeamMembershipTypeInput!): SetTeamMembershipTypePayload!
+
+	"Change a user's membership type on a team using the legacy API."
 	setTeamMemberRole(input: SetTeamMemberRoleInput!): SetTeamMemberRolePayload!
+		@deprecated(reason: "Use `setTeamMembershipType` to change team membership.")
 }
 
 """
@@ -151,7 +155,7 @@ type Team implements Node {
 	"Whether or not the viewer is an owner of the team."
 	viewerIsOwner: Boolean!
 		@deprecated(
-			reason: "Use `viewerAccess` to check specific team permissions for the current caller instead of relying on role names."
+			reason: "Use `viewerAccess` to check specific team permissions instead of relying on membership type."
 		)
 
 	"Whether the signed-in user is on the team roster, including as a Viewer."
@@ -187,6 +191,7 @@ type TeamEnvironment implements Node {
 	team: Team!
 }
 
+"A user on a team's roster."
 type TeamMember {
 	"Team instance."
 	team: Team!
@@ -194,8 +199,11 @@ type TeamMember {
 	"User instance."
 	user: User!
 
-	"The role that the user has in the team."
-	role: TeamMemberRole!
+	"How the user belongs to this team, independent of any direct access role assignments."
+	membershipType: TeamMembershipType!
+
+	"The user's membership type, exposed for legacy clients."
+	role: TeamMemberRole! @deprecated(reason: "Use `membershipType`.")
 }
 
 type CreateTeamPayload {
@@ -239,8 +247,15 @@ type RemoveTeamMemberPayload {
 	team: Team
 }
 
+"The result of changing a user's team membership type."
+type SetTeamMembershipTypePayload {
+	"The team member with the updated membership type."
+	member: TeamMember
+}
+
+"The result of changing a user's membership type using the legacy API."
 type SetTeamMemberRolePayload {
-	"The updated team member."
+	"The team member with the updated membership type."
 	member: TeamMember
 }
 
@@ -387,6 +402,7 @@ input ConfirmTeamDeletionInput {
 	key: String!
 }
 
+"Selects a user and their membership type when adding them to a team."
 input AddTeamMemberInput {
 	"Slug of the team that should receive a new member."
 	teamSlug: Slug!
@@ -394,8 +410,11 @@ input AddTeamMemberInput {
 	"The email address of the user to add to the team."
 	userEmail: String!
 
-	"The role that the user will have in the team."
-	role: TeamMemberRole!
+	"The membership type to give the user. Supply this or the deprecated `role` field, not both."
+	membershipType: TeamMembershipType
+
+	"The membership type to give the user, for legacy clients."
+	role: TeamMemberRole @deprecated(reason: "Use `membershipType`.")
 }
 
 input RemoveTeamMemberInput {
@@ -406,6 +425,19 @@ input RemoveTeamMemberInput {
 	userEmail: String!
 }
 
+"Selects a user's new membership type on a team."
+input SetTeamMembershipTypeInput {
+	"The slug of the team."
+	teamSlug: Slug!
+
+	"The email address of the user."
+	userEmail: String!
+
+	"The user's new membership type."
+	membershipType: TeamMembershipType!
+}
+
+"Selects a user's new membership type using the legacy API."
 input SetTeamMemberRoleInput {
 	"The slug of the team."
 	teamSlug: Slug!
@@ -413,7 +445,7 @@ input SetTeamMemberRoleInput {
 	"The email address of the user."
 	userEmail: String!
 
-	"The role to assign."
+	"The user's new membership type."
 	role: TeamMemberRole!
 }
 
@@ -431,19 +463,34 @@ enum TeamMemberOrderField {
 	"The email address of the user."
 	EMAIL
 
-	"The role the user has in the team."
-	ROLE
+	"The user's membership type."
+	MEMBERSHIP_TYPE
+
+	"The user's membership type, for legacy clients."
+	ROLE @deprecated(reason: "Use `MEMBERSHIP_TYPE`.")
 }
 
-"Team member roles."
-enum TeamMemberRole {
-	"Regular team member. Receives the team’s member grants and syncs to external groups."
+"How a user belongs to a team. Membership determines which team groups apply, but does not list all of the user's access."
+enum TeamMembershipType {
+	"Regular team member. Receives access assigned to regular team members and syncs to external groups."
 	MEMBER
 
-	"Team owner. Receives the team’s owner grants and syncs to external groups."
+	"Team owner. Receives access assigned to team owners and syncs to external groups."
 	OWNER
 
-	"Read-only membership. Viewers do not receive team owner or member grants and do not sync to external groups."
+	"Read-only access by default. Viewers do not join the owner, regular member, or external groups, but may receive separate access assignments."
+	VIEWER
+}
+
+"Legacy representation of `TeamMembershipType`."
+enum TeamMemberRole {
+	"Regular team member."
+	MEMBER
+
+	"Team owner."
+	OWNER
+
+	"Viewer, with read-only access by default."
 	VIEWER
 }
 
@@ -619,9 +666,13 @@ type TeamMemberAddedActivityLogEntry implements ActivityLogEntry & Node {
 	data: TeamMemberAddedActivityLogEntryData!
 }
 
+"Details of a user joining the team roster."
 type TeamMemberAddedActivityLogEntryData {
-	"The role that the user was added with."
-	role: TeamMemberRole!
+	"The membership type the user was added with."
+	membershipType: TeamMembershipType!
+
+	"The membership type the user was added with, for legacy clients."
+	role: TeamMemberRole! @deprecated(reason: "Use `membershipType`.")
 
 	"The ID of the user that was added."
 	userID: ID!
@@ -670,7 +721,8 @@ type TeamMemberRemovedActivityLogEntryData {
 	userEmail: String!
 }
 
-type TeamMemberSetRoleActivityLogEntry implements ActivityLogEntry & Node {
+"An activity recorded when a user's team membership type changes."
+type TeamMembershipTypeChangedActivityLogEntry implements ActivityLogEntry & Node {
 	"ID of the entry."
 	id: ID!
 
@@ -699,17 +751,18 @@ type TeamMemberSetRoleActivityLogEntry implements ActivityLogEntry & Node {
 	environmentName: String
 
 	"Data associated with the action."
-	data: TeamMemberSetRoleActivityLogEntryData!
+	data: TeamMembershipTypeChangedActivityLogEntryData!
 }
 
-type TeamMemberSetRoleActivityLogEntryData {
-	"The role that the user was assigned."
-	role: TeamMemberRole!
+"Details of a change to a user's team membership type."
+type TeamMembershipTypeChangedActivityLogEntryData {
+	"The user's new membership type."
+	membershipType: TeamMembershipType!
 
-	"The ID of the user that was added."
+	"The ID of the user whose membership changed."
 	userID: ID!
 
-	"The email address of the user that was added."
+	"The email address of the user whose membership changed."
 	userEmail: String!
 }
 
@@ -848,7 +901,7 @@ extend enum ActivityLogActivityType {
 	TEAM_MEMBER_ADDED
 	"Team member was removed."
 	TEAM_MEMBER_REMOVED
-	"Team member role was set."
+	"A user's team membership type changed."
 	TEAM_MEMBER_SET_ROLE
 	"Team environment was updated."
 	TEAM_ENVIRONMENT_UPDATED

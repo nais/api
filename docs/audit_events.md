@@ -101,7 +101,7 @@ type AuditEventMemberAdded implements AuditEvent {
 
 type AuditEventMemberAddedData {
 	memberEmail: String!
-	role: TeamRole!
+	membershipType: TeamMembershipType!
 }
 ```
 

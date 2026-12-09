@@ -26,7 +26,7 @@ func init() {
 		iam.Action(PermissionDelete, "Request and confirm permanent deletion of a team.",
 			iam.HumanOnly(),
 			iam.LegacyAuthz("teams:delete")),
-		iam.Action(PermissionMembersManage, "Manage team roster membership. Owner changes also require authority to manage Owner grants.",
+		iam.Action(PermissionMembersManage, "Manage team membership. Adding or removing ownership also requires authority to assign or remove Team administration.",
 			iam.HumanAndServiceAccount(),
 			iam.LegacyAuthz("teams:members:admin"),
 			iam.Indirect("Modifies reconciled external Google, Entra ID, and GitHub group membership.")),

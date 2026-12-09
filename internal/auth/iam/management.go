@@ -747,7 +747,7 @@ func authorizeBindingManagement(ctx context.Context, actor Principal, check bind
 	return authorizeBindingManagementWithPolicy(ctx, actor, check, nil)
 }
 
-// AuthorizeOwnerRosterChange applies the same authority as a direct Owner grant.
+// AuthorizeOwnerRosterChange applies the same authority as a direct Team administration assignment.
 func AuthorizeOwnerRosterChange(ctx context.Context, teamSlug slug.Slug, userID uuid.UUID, adding bool) error {
 	actor, err := PrincipalFromContext(ctx)
 	if err != nil {

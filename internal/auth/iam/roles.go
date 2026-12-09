@@ -82,13 +82,13 @@ var predefinedRoleMetadata = []predefinedRoleMeta{
 	},
 	{
 		id:          RoleIDTeamOwner,
-		name:        "Owner",
+		name:        "Team administration",
 		description: "Manages team resources, membership, and access grants. Viewing secret values requires a separate grant.",
 		category:    RoleCategoryTeamAccess,
 	},
 	{
 		id:          RoleIDTeamMember,
-		name:        "Editor",
+		name:        "Team resource editing",
 		description: "Manages team resources and settings, but not membership, access grants, team deletion, or viewing secret values.",
 		category:    RoleCategoryTeamAccess,
 	},
