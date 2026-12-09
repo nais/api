@@ -74,6 +74,7 @@ type Postgres struct {
 	MajorVersion         string                 `json:"majorVersion"`
 	Extensions           []string               `json:"extensions"`
 	HighAvailability     bool                   `json:"highAvailability"`
+	AutoExplain          bool                   `json:"autoExplain"`
 	Resources            PostgresResources      `json:"resources"`
 	Labels               []*model.ResourceLabel `json:"labels"`
 	CreatedAt            time.Time              `json:"createdAt"`
@@ -333,6 +334,7 @@ func toPostgres(u *unstructured.Unstructured, environmentName string) (*Postgres
 	return &Postgres{
 		Name: obj.Name, EnvironmentName: environmentName, TeamSlug: slug.Slug(obj.Namespace),
 		MajorVersion: obj.Spec.MajorVersion, Extensions: extensions, HighAvailability: obj.Spec.HighAvailability,
+		AutoExplain: obj.Spec.AutoExplain,
 		Resources: PostgresResources{
 			CPU: quantity(obj.Spec.Resources.Cpu), Memory: quantity(obj.Spec.Resources.Memory),
 			DiskSize: quantity(obj.Spec.Resources.DiskSize),
@@ -539,6 +541,7 @@ type UpdatePostgresInput struct {
 	EnvironmentName     string                 `json:"environmentName"`
 	TeamSlug            slug.Slug              `json:"teamSlug"`
 	HighAvailability    *bool                  `json:"highAvailability,omitempty"`
+	AutoExplain         *bool                  `json:"autoExplain,omitempty"`
 	CPU                 *string                `json:"cpu,omitempty"`
 	Memory              *string                `json:"memory,omitempty"`
 	DiskSize            *string                `json:"diskSize,omitempty"`

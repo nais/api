@@ -1867,6 +1867,7 @@ type ComplexityRoot struct {
 
 	Postgres struct {
 		ActivityLog         func(childComplexity int, first *int, after *pagination.Cursor, last *int, before *pagination.Cursor, filter *activitylog.ActivityLogFilter) int
+		AutoExplain         func(childComplexity int) int
 		BackupRetentionDays func(childComplexity int) int
 		Configuration       func(childComplexity int) int
 		Cost                func(childComplexity int) int
@@ -11944,6 +11945,13 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Postgres.ActivityLog(childComplexity, args["first"].(*int), args["after"].(*pagination.Cursor), args["last"].(*int), args["before"].(*pagination.Cursor), args["filter"].(*activitylog.ActivityLogFilter)), true
+
+	case "Postgres.autoExplain":
+		if e.ComplexityRoot.Postgres.AutoExplain == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Postgres.AutoExplain(childComplexity), true
 
 	case "Postgres.backupRetentionDays":
 		if e.ComplexityRoot.Postgres.BackupRetentionDays == nil {
@@ -30260,6 +30268,8 @@ type Postgres implements Node {
 	extensions: [String!]!
 	"Whether high availability is configured."
 	highAvailability: Boolean!
+	"Whether automatic execution plan logging for queries taking at least one second is configured. Defaults to false."
+	autoExplain: Boolean!
 	"Requested CPU, memory and disk size, when present on this Postgres."
 	resources: PostgresResources!
 	"Workloads referencing this Postgres. Each workload is included once."
@@ -30828,6 +30838,12 @@ input UpdatePostgresInput {
 	teamSlug: Slug!
 	"Add a third instance and enable synchronous replication."
 	highAvailability: Boolean
+	"""
+	Enable or disable automatic execution plan logging. Omitted or null leaves the current value unchanged.
+	Both enabling and disabling require a rolling restart.
+	Adds instrumentation overhead, and logged SQL text and plans may contain sensitive values.
+	"""
+	autoExplain: Boolean
 	"Requested CPU, for example '100m'."
 	cpu: String
 	"Requested memory, for example '512Mi'."
@@ -41600,6 +41616,8 @@ func (ec *executionContext) childFields_Postgres(ctx context.Context, field grap
 		return ec.fieldContext_Postgres_extensions(ctx, field)
 	case "highAvailability":
 		return ec.fieldContext_Postgres_highAvailability(ctx, field)
+	case "autoExplain":
+		return ec.fieldContext_Postgres_autoExplain(ctx, field)
 	case "resources":
 		return ec.fieldContext_Postgres_resources(ctx, field)
 	case "workloads":

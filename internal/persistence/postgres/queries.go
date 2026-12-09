@@ -761,6 +761,7 @@ func Update(ctx context.Context, input UpdatePostgresInput) (*UpdatePostgresPayl
 	for _, f := range []func(*nais_io_v1.Postgres, UpdatePostgresInput) ([]*PostgresUpdatedActivityLogEntryDataUpdatedField, error){
 		updatePostgresUserLabels,
 		updateHighAvailability,
+		updateAutoExplain,
 		updateResources,
 		updateExtensions,
 		updateBackupRetentionDays,
@@ -902,6 +903,19 @@ func updateHighAvailability(pg *nais_io_v1.Postgres, input UpdatePostgresInput) 
 		Field:    "highAvailability",
 		OldValue: new(strconv.FormatBool(old)),
 		NewValue: new(strconv.FormatBool(pg.Spec.HighAvailability)),
+	}}, nil
+}
+
+func updateAutoExplain(pg *nais_io_v1.Postgres, input UpdatePostgresInput) ([]*PostgresUpdatedActivityLogEntryDataUpdatedField, error) {
+	if input.AutoExplain == nil || pg.Spec.AutoExplain == *input.AutoExplain {
+		return nil, nil
+	}
+	old := pg.Spec.AutoExplain
+	pg.Spec.AutoExplain = *input.AutoExplain
+	return []*PostgresUpdatedActivityLogEntryDataUpdatedField{{
+		Field:    "autoExplain",
+		OldValue: new(strconv.FormatBool(old)),
+		NewValue: new(strconv.FormatBool(pg.Spec.AutoExplain)),
 	}}, nil
 }
 
