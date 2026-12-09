@@ -157,7 +157,7 @@ subscriptions. Already queued deliveries and retries are also skipped if their e
 is ignored. Activity log entries remain available through the activity log.
 
 `DEPLOYMENT`, `APPLICATION_SCALED`, `CLUSTER_AUDIT`, and `VULNERABILITY_UPDATED`
-are excluded, along with Reconciler, Tunnel, and Unleash events.
+are excluded, along with Reconciler and Unleash events.
 
 ### Event payloads
 

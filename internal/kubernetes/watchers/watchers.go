@@ -13,7 +13,6 @@ import (
 	"github.com/nais/api/internal/persistence/sqlinstance"
 	"github.com/nais/api/internal/persistence/valkey"
 	"github.com/nais/api/internal/team"
-	"github.com/nais/api/internal/tunnel"
 	"github.com/nais/api/internal/unleash"
 	"github.com/nais/api/internal/workload"
 	"github.com/nais/api/internal/workload/application"
@@ -53,7 +52,6 @@ type (
 	ReplicaSetWatcher              = watcher.Watcher[*appsv1.ReplicaSet]
 	DeploymentWatcher              = watcher.Watcher[*appsv1.Deployment]
 	HorizontalPodAutoscalerWatcher = watcher.Watcher[*autoscalingv2.HorizontalPodAutoscaler]
-	TunnelWatcher                  = watcher.Watcher[*tunnel.Tunnel]
 	NaisValkeyWatcher              = watcher.Watcher[*valkey.Valkey]
 )
 
@@ -81,7 +79,6 @@ type Watchers struct {
 	ReplicaSetWatcher              *ReplicaSetWatcher
 	DeploymentWatcher              *DeploymentWatcher
 	HorizontalPodAutoscalerWatcher *HorizontalPodAutoscalerWatcher
-	TunnelWatcher                  *TunnelWatcher
 	NaisValkeyWatcher              *NaisValkeyWatcher
 }
 
@@ -114,7 +111,6 @@ func SetupWatchers(
 		ReplicaSetWatcher:              instancegroup.NewWatcher(ctx, watcherMgr),
 		DeploymentWatcher:              application.NewDeploymentWatcher(ctx, watcherMgr),
 		HorizontalPodAutoscalerWatcher: application.NewHorizontalPodAutoscalerWatcher(ctx, watcherMgr),
-		TunnelWatcher:                  tunnel.NewWatcher(ctx, watcherMgr),
 		NaisValkeyWatcher:              valkey.NewNaisValkeyWatcher(ctx, watcherMgr),
 	}
 	if unleashEnabled {
