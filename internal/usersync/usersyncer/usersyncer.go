@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"net/http"
 	"strings"
 	"sync"
 	"time"
@@ -15,32 +14,41 @@ import (
 	"github.com/nais/api/internal/user"
 	"github.com/nais/api/internal/usersync/usersyncsql"
 	"github.com/sirupsen/logrus"
-	zitadeluser "github.com/zitadel/zitadel-go/v3/pkg/client/user/v2"
-	"github.com/zitadel/zitadel-go/v3/pkg/client/zitadel/object/v2"
-	zitadelgrpcuser "github.com/zitadel/zitadel-go/v3/pkg/client/zitadel/user/v2"
 	"go.opentelemetry.io/otel"
-	admindirectoryv1 "google.golang.org/api/admin/directory/v1"
-	"google.golang.org/api/impersonate"
-	"google.golang.org/api/option"
 )
 
-type ZitadelWrapper struct {
-	*zitadeluser.Client
-	IDP                string
-	OrganizationID     string
-	NaisOrganizationID string
+// Profile is the identity shared between directories.
+type Profile struct {
+	ExternalID, Email               string
+	FullName, GivenName, FamilyName string
+}
+
+// UserSource returns a complete snapshot; a failed read must return an error.
+type UserSource interface {
+	Users(context.Context) ([]Profile, error)
+}
+
+type TenantDirectory interface {
+	UserSource
+	AdminIDs(context.Context) ([]string, error)
+	AdminCandidate(ctx context.Context, id string, grant bool) (email string, err error)
+	UpdateAdminGroup(ctx context.Context, id, email string, admin bool) error
+}
+
+// TenantExporter reconciles the destination against the complete tenant snapshot.
+type TenantExporter interface {
+	ExportTenantUsers(context.Context, []Profile) error
 }
 
 type Usersynchronizer struct {
-	pool             *pgxpool.Pool
-	querier          *usersyncsql.Queries
-	adminGroupPrefix string
-	userGroupPrefix  string
-	tenantDomain     string
-	service          *admindirectoryv1.Service
-	log              logrus.FieldLogger
-	zitadelClient    *ZitadelWrapper
-	metrics          *syncMetrics
+	pool           *pgxpool.Pool
+	querier        *usersyncsql.Queries
+	tenantDomain   string
+	directory      TenantDirectory
+	log            logrus.FieldLogger
+	naisUserSource UserSource
+	exporter       TenantExporter
+	metrics        *syncMetrics
 }
 
 type userMap struct {
@@ -49,116 +57,72 @@ type userMap struct {
 	byEmail      map[string]*usersyncsql.User
 }
 
-type sourceUser struct {
-	ID           string
-	Email        string
-	Name         admindirectoryv1.UserName
-	isTenantUser bool
-}
-
-func (u *sourceUser) source() user.UserSource {
-	if u.isTenantUser {
-		return user.UserSourceTenant
-	}
-	return user.UserSourceNais
-}
-
 type UserChanges struct {
-	Created, Updated, Deleted int
+	Created, Updated, Deleted     int
+	AdminGrants, AdminRevocations int
 }
 
 type SyncResult struct {
 	// Counts are nil if a complete snapshot was not available for the source.
-	GoogleUsers, NaisUsers *int
+	TenantUsers, NaisUsers *int
 	// Changes only counts committed database changes.
 	Changes UserChanges
 }
 
-func New(pool *pgxpool.Pool, adminGroupPrefix, userGroupPrefix, tenantDomain string, zitadelWrapper *ZitadelWrapper, service *admindirectoryv1.Service, log logrus.FieldLogger) *Usersynchronizer {
-	return &Usersynchronizer{
-		pool:             pool,
-		querier:          usersyncsql.New(pool),
-		adminGroupPrefix: adminGroupPrefix,
-		userGroupPrefix:  userGroupPrefix,
-		tenantDomain:     tenantDomain,
-		service:          service,
-		log:              log,
-		zitadelClient:    zitadelWrapper,
-	}
-}
-
-func NewFromConfig(ctx context.Context, pool *pgxpool.Pool, serviceAccount, subjectEmail, tenantDomain, adminGroupPrefix, userGroupPrefix string, zitadelWrapper *ZitadelWrapper, log logrus.FieldLogger) (*Usersynchronizer, error) {
-	ts, err := impersonate.CredentialsTokenSource(ctx, impersonate.CredentialsConfig{
-		Scopes: []string{
-			admindirectoryv1.AdminDirectoryUserReadonlyScope,
-			admindirectoryv1.AdminDirectoryGroupScope,
-		},
-		Subject:         subjectEmail,
-		TargetPrincipal: serviceAccount,
-	})
-	if err != nil {
-		return nil, fmt.Errorf("create token source: %w", err)
-	}
-
-	srv, err := admindirectoryv1.NewService(ctx, option.WithTokenSource(ts))
-	if err != nil {
-		return nil, fmt.Errorf("create admin directory client: %w", err)
-	}
-
+func New(pool *pgxpool.Pool, tenantDomain string, directory TenantDirectory, naisUserSource UserSource, exporter TenantExporter, log logrus.FieldLogger) (*Usersynchronizer, error) {
 	metrics, err := newSyncMetrics(otel.Meter("nais_usersync"))
 	if err != nil {
 		return nil, fmt.Errorf("set up user sync metrics: %w", err)
 	}
-	s := New(pool, adminGroupPrefix, userGroupPrefix, tenantDomain, zitadelWrapper, srv, log)
-	s.metrics = metrics
-	return s, nil
+	return &Usersynchronizer{
+		pool:           pool,
+		querier:        usersyncsql.New(pool),
+		tenantDomain:   tenantDomain,
+		directory:      directory,
+		log:            log,
+		naisUserSource: naisUserSource,
+		exporter:       exporter,
+		metrics:        metrics,
+	}, nil
 }
 
-// Sync fetches tenant users from Google Directory, optionally restricted to a group,
-// and, when configured, active nais.io users from Zitadel. Both complete snapshots are fetched before changing
+// Sync fetches tenant users from the configured directory, optionally restricted to a group,
+// and, when configured, active nais.io users. Both complete snapshots are fetched before changing
 // the API database. Users are created or updated, and users absent from both
-// sources are removed. Only tenant users are synchronized into Zitadel.
+// sources are removed. Only tenant users are synchronized to the export destination.
 //
-// The admin group in Google Directory determines who has the admin role in Nais API.
+// The directory's admin group determines who has the admin role in Nais API.
 func (s *Usersynchronizer) Sync(ctx context.Context) (result SyncResult, err error) {
 	var export sync.WaitGroup
 	defer export.Wait()
-	if s.metrics != nil {
-		// Record the API run before waiting for the independent Zitadel export.
-		start := time.Now()
-		defer func() { s.metrics.recordRun(ctx, start, time.Now(), err == nil) }()
-	}
+	// Record the API run before waiting for the independent tenant export.
+	start := time.Now()
+	defer func() { s.metrics.recordRun(ctx, start, time.Now(), err == nil) }()
 
-	googleUsers, err := s.getGoogleUsers(ctx)
+	tenantUsers, err := s.directory.Users(ctx)
 	if err != nil {
-		return result, fmt.Errorf("get users from Google Directory: %w", err)
+		return result, fmt.Errorf("get users from tenant directory: %w", err)
 	}
 
-	var naisUsers []*sourceUser
-	importNaisUsers := s.zitadelClient != nil && s.zitadelClient.NaisOrganizationID != ""
-	if importNaisUsers {
-		naisUsers, err = s.zitadelClient.activeHumanUsers(ctx, s.zitadelClient.NaisOrganizationID)
+	var naisUsers []Profile
+	if s.naisUserSource != nil {
+		naisUsers, err = s.naisUserSource.Users(ctx)
 		if err != nil {
-			return result, fmt.Errorf("get nais.io users from Zitadel: %w", err)
+			return result, fmt.Errorf("get nais.io users: %w", err)
 		}
-	}
-	result.GoogleUsers = new(len(googleUsers))
-	if importNaisUsers {
 		result.NaisUsers = new(len(naisUsers))
+		s.metrics.recordSnapshot(ctx, "nais_io", *result.NaisUsers)
 	}
-	if s.metrics != nil {
-		s.metrics.recordSnapshot(ctx, "google", *result.GoogleUsers)
-		if result.NaisUsers != nil {
-			s.metrics.recordSnapshot(ctx, "nais_io", *result.NaisUsers)
-		}
-	}
+	result.TenantUsers = new(len(tenantUsers))
+	s.metrics.recordTenantSnapshot(ctx, *result.TenantUsers)
 
-	if s.zitadelClient != nil && s.zitadelClient.IDP != "" {
+	if s.exporter != nil {
 		export.Go(func() {
-			success := s.zitadelUserSync(ctx, googleUsers)
-			if s.metrics != nil {
-				s.metrics.exportRuns.Add(ctx, 1, resultAttr(success))
+			err := s.exporter.ExportTenantUsers(ctx, tenantUsers)
+			if err != nil {
+				s.log.WithError(err).Error("export tenant users")
 			}
+			s.metrics.exportRuns.Add(ctx, 1, resultAttr(err == nil))
 		})
 	}
 
@@ -182,220 +146,75 @@ func (s *Usersynchronizer) Sync(ctx context.Context) (result SyncResult, err err
 		return result, fmt.Errorf("get existing users: %w", err)
 	}
 
-	googleUserMap := make(map[string]*usersyncsql.User)
+	tenantUserMap := make(map[string]*usersyncsql.User)
 	var changes UserChanges
-	for _, gu := range append(googleUsers, naisUsers...) {
-		user, created, err := getOrCreateUser(ctx, querier, gu, users, s.log)
+	for _, profile := range tenantUsers {
+		stored, err := s.syncProfile(ctx, querier, profile, user.UserSourceTenant, users, &changes)
 		if err != nil {
-			return result, fmt.Errorf("get or create user %q: %w", gu.Email, err)
+			return result, err
 		}
-
-		if created {
-			changes.Created++
+		tenantUserMap[profile.ExternalID] = stored
+	}
+	for _, profile := range naisUsers {
+		if _, err := s.syncProfile(ctx, querier, profile, user.UserSourceNais, users, &changes); err != nil {
+			return result, err
 		}
-		outdated, profileChanged := userIsOutdated(user, gu)
-		if outdated {
-			if err := querier.Update(ctx, usersyncsql.UpdateParams{
-				ID:         user.ID,
-				Name:       gu.Name.FullName,
-				Email:      gu.Email,
-				ExternalID: gu.ID,
-				Source:     new(string(gu.source())),
-			}); err != nil {
-				return result, fmt.Errorf("update user %q: %w", gu.Email, err)
-			}
-			changes.Updated++
-		}
-
-		if profileChanged {
-			if err := querier.CreateLogEntry(ctx, usersyncsql.CreateLogEntryParams{
-				Action:       usersyncsql.UsersyncLogEntryActionUpdateUser,
-				UserID:       user.ID,
-				UserName:     gu.Name.FullName,
-				UserEmail:    gu.Email,
-				OldUserName:  &user.Name,
-				OldUserEmail: &user.Email,
-			}); err != nil {
-				s.log.WithError(err).Errorf("create user sync log entry")
-			}
-		}
-
-		if gu.isTenantUser {
-			googleUserMap[gu.ID] = user
-		}
-
-		// Keep track of users absent from both source snapshots.
-		delete(users.byID, user.ID)
 	}
 
 	if err := deleteUnknownUsers(ctx, querier, users.byID, s.log); err != nil {
 		return result, err
 	}
 	changes.Deleted = len(users.byID)
-
-	if err := assignAdmins(ctx, querier, s.service.Members, s.adminGroupEmail(), googleUserMap, s.log); err != nil {
+	if err := assignAdmins(ctx, querier, s.directory, tenantUserMap, &changes, s.log); err != nil {
 		return result, err
 	}
-
 	if err := tx.Commit(ctx); err != nil {
 		return result, err
 	}
-	if s.metrics != nil {
-		s.metrics.recordChanges(ctx, changes)
-	}
+	s.metrics.recordChanges(ctx, changes)
 	result.Changes = changes
 	return result, nil
 }
 
-func (s *Usersynchronizer) zitadelUserSync(ctx context.Context, googleUsers []*sourceUser) bool {
-	success := true
-	start := time.Now()
-	defer func() {
-		s.log.WithField("duration", time.Since(start).String()).Debugf("Zitadel user sync done")
-	}()
-
-	limit, offset := uint32(250), uint64(0)
-	existingUsers := make(map[string]*zitadelgrpcuser.User)
-
-	for {
-		resp, err := s.zitadelClient.ListUsers(ctx, &zitadelgrpcuser.ListUsersRequest{
-			Query: &object.ListQuery{
-				Offset: offset,
-				Limit:  limit,
-			},
-			Queries: []*zitadelgrpcuser.SearchQuery{
-				{
-					Query: &zitadelgrpcuser.SearchQuery_TypeQuery{
-						TypeQuery: &zitadelgrpcuser.TypeQuery{Type: zitadelgrpcuser.Type_TYPE_HUMAN},
-					},
-				},
-				{
-					Query: &zitadelgrpcuser.SearchQuery_OrganizationIdQuery{
-						OrganizationIdQuery: &zitadelgrpcuser.OrganizationIdQuery{
-							OrganizationId: s.zitadelClient.OrganizationID,
-						},
-					},
-				},
-				{
-					Query: &zitadelgrpcuser.SearchQuery_StateQuery{
-						StateQuery: &zitadelgrpcuser.StateQuery{State: zitadelgrpcuser.UserState_USER_STATE_ACTIVE},
-					},
-				},
-			},
-			SortingColumn: zitadelgrpcuser.UserFieldName_USER_FIELD_NAME_EMAIL,
-		})
-		if err != nil {
-			s.log.WithError(err).Errorf("list users")
-			return false
-		}
-
-		for _, user := range resp.Result {
-			if user.GetHuman() == nil {
-				s.log.WithField("user_id", user.UserId).Errorf("user is not human")
-				success = false
-				continue
-			}
-
-			existingUsers[user.UserId] = user
-		}
-		if len(resp.Result) < int(limit) {
-			break
-		}
-
-		offset += uint64(limit)
+func (s *Usersynchronizer) syncProfile(ctx context.Context, querier usersyncsql.Querier, profile Profile, source user.UserSource, users *userMap, changes *UserChanges) (*usersyncsql.User, error) {
+	user, created, err := getOrCreateUser(ctx, querier, profile, source, users, s.log)
+	if err != nil {
+		return nil, fmt.Errorf("get or create user %q: %w", profile.Email, err)
 	}
-	for _, gu := range googleUsers {
-		if u, exists := existingUsers[gu.ID]; exists {
-			name := u.GetHuman().GetProfile().GetDisplayName()
-			guName := gu.Name.GivenName + " " + gu.Name.FamilyName
-			email := u.GetHuman().GetEmail().GetEmail()
 
-			if name != guName || email != gu.Email {
-				log := s.log.WithFields(logrus.Fields{
-					"name":      guName,
-					"email":     gu.Email,
-					"old_name":  name,
-					"old_email": email,
-				})
-				log.Debugf("update user in Zitadel")
-				_, err := s.zitadelClient.UpdateHumanUser(ctx, &zitadelgrpcuser.UpdateHumanUserRequest{
-					UserId:   gu.ID,
-					Username: &gu.Email,
-					Profile: &zitadelgrpcuser.SetHumanProfile{
-						GivenName:   gu.Name.GivenName,
-						FamilyName:  gu.Name.FamilyName,
-						DisplayName: &guName,
-					},
-					Email: &zitadelgrpcuser.SetHumanEmail{
-						Email: gu.Email,
-						Verification: &zitadelgrpcuser.SetHumanEmail_IsVerified{
-							IsVerified: true,
-						},
-					},
-				})
-				if err != nil {
-					log.WithError(err).Errorf("update user in Zitadel")
-					success = false
-				}
-			}
-
-			delete(existingUsers, gu.ID)
-			continue
+	if created {
+		changes.Created++
+	}
+	outdated, profileChanged := userIsOutdated(user, profile, source)
+	if outdated {
+		if err := querier.Update(ctx, usersyncsql.UpdateParams{
+			ID:         user.ID,
+			Name:       profile.FullName,
+			Email:      profile.Email,
+			ExternalID: profile.ExternalID,
+			Source:     new(string(source)),
+		}); err != nil {
+			return nil, fmt.Errorf("update user %q: %w", profile.Email, err)
 		}
+		changes.Updated++
+	}
 
-		log := s.log.WithFields(logrus.Fields{
-			"given_name":  gu.Name.GivenName,
-			"family_name": gu.Name.FamilyName,
-			"email":       gu.Email,
-		})
-		log.Debugf("add user to Zitadel")
-		_, err := s.zitadelClient.AddHumanUser(ctx, &zitadelgrpcuser.AddHumanUserRequest{
-			UserId:   &gu.ID,
-			Username: &gu.Email,
-			Email: &zitadelgrpcuser.SetHumanEmail{
-				Email: gu.Email,
-				Verification: &zitadelgrpcuser.SetHumanEmail_IsVerified{
-					IsVerified: true,
-				},
-			},
-			Organization: &object.Organization{
-				Org: &object.Organization_OrgDomain{
-					OrgDomain: s.tenantDomain,
-				},
-			},
-			Profile: &zitadelgrpcuser.SetHumanProfile{
-				GivenName:   gu.Name.GivenName,
-				FamilyName:  gu.Name.FamilyName,
-				DisplayName: new(gu.Name.GivenName + " " + gu.Name.FamilyName),
-			},
-			IdpLinks: []*zitadelgrpcuser.IDPLink{
-				{
-					IdpId:    s.zitadelClient.IDP,
-					UserId:   gu.ID,
-					UserName: gu.Email,
-				},
-			},
-		})
-		if err != nil {
-			log.WithError(err).Errorf("add user to Zitadel")
-			success = false
-			continue
+	if profileChanged {
+		if err := querier.CreateLogEntry(ctx, usersyncsql.CreateLogEntryParams{
+			Action:       usersyncsql.UsersyncLogEntryActionUpdateUser,
+			UserID:       user.ID,
+			UserName:     profile.FullName,
+			UserEmail:    profile.Email,
+			OldUserName:  &user.Name,
+			OldUserEmail: &user.Email,
+		}); err != nil {
+			s.log.WithError(err).Errorf("create user sync log entry")
 		}
 	}
 
-	for userID, user := range existingUsers {
-		log := s.log.WithFields(logrus.Fields{
-			"user_id": userID,
-			"name":    user.GetHuman().GetProfile().GetDisplayName(),
-			"email":   user.GetHuman().GetEmail().GetEmail(),
-		})
-		log.Debugf("delete user from Zitadel")
-		if _, err := s.zitadelClient.DeleteUser(ctx, &zitadelgrpcuser.DeleteUserRequest{UserId: userID}); err != nil {
-			log.WithError(err).Errorf("delete user from Zitadel")
-			success = false
-		}
-	}
-	return success
+	// Only users absent from both complete snapshots are deleted.
+	delete(users.byID, user.ID)
+	return user, nil
 }
 
 func AssignDefaultPermissionsToUser(ctx context.Context, querier usersyncsql.Querier, userID uuid.UUID) error {
@@ -433,12 +252,20 @@ func deleteUnknownUsers(ctx context.Context, querier usersyncsql.Querier, unknow
 }
 
 // assignAdmins reconciles admin access with the tenant's admin group.
-func assignAdmins(ctx context.Context, querier usersyncsql.Querier, membersService *admindirectoryv1.MembersService, adminGroup string, googleUsers map[string]*usersyncsql.User, log logrus.FieldLogger) error {
-	admins, err := getAdminGroupMembers(ctx, membersService, adminGroup, googleUsers, log)
+func assignAdmins(ctx context.Context, querier usersyncsql.Querier, directory TenantDirectory, tenantUsers map[string]*usersyncsql.User, changes *UserChanges, log logrus.FieldLogger) error {
+	ids, err := directory.AdminIDs(ctx)
 	if err != nil {
 		return err
 	}
 
+	admins := make(map[uuid.UUID]*usersyncsql.User)
+	for _, id := range ids {
+		if admin, ok := tenantUsers[id]; ok {
+			admins[admin.ID] = admin
+		} else {
+			log.WithField("external_id", id).Debug("admin group member is not a synced tenant user")
+		}
+	}
 	existingAdmins, err := querier.ListGlobalAdmins(ctx)
 	if err != nil {
 		return err
@@ -450,6 +277,7 @@ func assignAdmins(ctx context.Context, querier usersyncsql.Querier, membersServi
 			if err := querier.RevokeGlobalAdmin(ctx, existingAdmin.ID); err != nil {
 				return err
 			}
+			changes.AdminRevocations++
 
 			if err := querier.CreateLogEntry(ctx, usersyncsql.CreateLogEntryParams{
 				Action:    usersyncsql.UsersyncLogEntryActionRevokeRole,
@@ -471,6 +299,7 @@ func assignAdmins(ctx context.Context, querier usersyncsql.Querier, membersServi
 		if err := querier.AssignGlobalAdmin(ctx, admin.ID); err != nil {
 			return err
 		}
+		changes.AdminGrants++
 
 		if err := querier.CreateLogEntry(ctx, usersyncsql.CreateLogEntryParams{
 			Action:    usersyncsql.UsersyncLogEntryActionAssignRole,
@@ -486,75 +315,35 @@ func assignAdmins(ctx context.Context, querier usersyncsql.Querier, membersServi
 	return nil
 }
 
-// getAdminGroupMembers fetches all users in the admin group from the Google Directory of the tenant.
-func getAdminGroupMembers(ctx context.Context, membersService *admindirectoryv1.MembersService, adminGroup string, googleUsers map[string]*usersyncsql.User, log logrus.FieldLogger) (map[uuid.UUID]*usersyncsql.User, error) {
-	admins := make(map[uuid.UUID]*usersyncsql.User)
-	groupMembers, err := listActiveGroupUsers(ctx, membersService, adminGroup)
-	if err != nil {
-		if hasGoogleStatus(err, http.StatusNotFound) {
-			// Treat a missing group as empty, revoking admin access for all users.
-			log.WithField("group_name", adminGroup).Warnf("api admins group does not exist")
-			return admins, nil
-		}
-
-		return nil, fmt.Errorf("list members in api admins group: %w", err)
-	}
-
-	for _, member := range groupMembers {
-		admin, exists := googleUsers[member.Id]
-		if !exists {
-			log.WithField("email", member.Email).Debugf("admin group member is not a synced Google user")
-			continue
-		}
-
-		admins[admin.ID] = admin
-	}
-
-	return admins, nil
-}
-
-func listActiveGroupUsers(ctx context.Context, svc *admindirectoryv1.MembersService, group string) ([]*admindirectoryv1.Member, error) {
-	var members []*admindirectoryv1.Member
-	err := svc.List(group).IncludeDerivedMembership(true).Pages(ctx, func(page *admindirectoryv1.Members) error {
-		for _, member := range page.Members {
-			if member.Type == "USER" && member.Status == "ACTIVE" {
-				members = append(members, member)
-			}
-		}
-		return nil
-	})
-	return members, err
-}
-
 // userIsOutdated reports whether the user needs an update and whether that update changes the profile.
-func userIsOutdated(user *usersyncsql.User, gu *sourceUser) (outdated, profileChanged bool) {
-	profileChanged = user.Name != gu.Name.FullName || !strings.EqualFold(user.Email, gu.Email) || user.ExternalID != gu.ID
-	outdated = profileChanged || user.Source == nil || *user.Source != string(gu.source())
+func userIsOutdated(user *usersyncsql.User, profile Profile, source user.UserSource) (outdated, profileChanged bool) {
+	profileChanged = user.Name != profile.FullName || !strings.EqualFold(user.Email, profile.Email) || user.ExternalID != profile.ExternalID
+	outdated = profileChanged || user.Source == nil || *user.Source != string(source)
 	return outdated, profileChanged
 }
 
 // getOrCreateUser matches globally unique email addresses across user sources.
-func getOrCreateUser(ctx context.Context, querier usersyncsql.Querier, remote *sourceUser, existingUsers *userMap, log logrus.FieldLogger) (*usersyncsql.User, bool, error) {
+func getOrCreateUser(ctx context.Context, querier usersyncsql.Querier, remote Profile, source user.UserSource, existingUsers *userMap, log logrus.FieldLogger) (*usersyncsql.User, bool, error) {
 	if existingUser, exists := existingUsers.byEmail[remote.Email]; exists {
 		return existingUser, false, nil
 	}
 
 	// Preserve the existing support for email changes without losing roles or sessions.
-	if existingUser, exists := existingUsers.byExternalID[remote.ID]; exists {
+	if existingUser, exists := existingUsers.byExternalID[remote.ExternalID]; exists {
 		return existingUser, false, nil
 	}
 
 	createdUser, err := querier.Create(ctx, usersyncsql.CreateParams{
-		Name:       remote.Name.FullName,
+		Name:       remote.FullName,
 		Email:      remote.Email,
-		ExternalID: remote.ID,
-		Source:     new(string(remote.source())),
+		ExternalID: remote.ExternalID,
+		Source:     new(string(source)),
 	})
 	if err != nil {
 		return nil, false, err
 	}
 
-	if remote.isTenantUser {
+	if source == user.UserSourceTenant {
 		if err := AssignDefaultPermissionsToUser(ctx, querier, createdUser.ID); err != nil {
 			return nil, false, err
 		}
@@ -570,54 +359,6 @@ func getOrCreateUser(ctx context.Context, querier usersyncsql.Querier, remote *s
 	}
 
 	return createdUser, true, nil
-}
-
-// getGoogleUsers fetches eligible tenant users from Google Directory.
-func (s *Usersynchronizer) getGoogleUsers(ctx context.Context) ([]*sourceUser, error) {
-	var allowedIDs map[string]struct{}
-	if s.userGroupPrefix != "" {
-		group := s.userGroupPrefix + "@" + s.tenantDomain
-		members, err := listActiveGroupUsers(ctx, s.service.Members, group)
-		if err != nil {
-			// A failed lookup is not an empty snapshot: that would delete users.
-			return nil, fmt.Errorf("list members in user sync group %q: %w", group, err)
-		}
-		allowedIDs = make(map[string]struct{}, len(members))
-		for _, member := range members {
-			allowedIDs[member.Id] = struct{}{}
-		}
-	}
-
-	users := make([]*sourceUser, 0)
-	callback := func(fragments *admindirectoryv1.Users) error {
-		s.log.WithField("num", len(fragments.Users)).Debugf("fetched batch of users from Google Directory")
-		for _, user := range fragments.Users {
-			if _, allowed := allowedIDs[user.Id]; allowedIDs != nil && !allowed {
-				continue
-			}
-			users = append(users, &sourceUser{
-				ID:           user.Id,
-				Email:        strings.ToLower(user.PrimaryEmail),
-				Name:         *user.Name,
-				isTenantUser: true,
-			})
-		}
-		return nil
-	}
-
-	s.log.Debugf("start fetching users from Google Directory")
-	t := time.Now()
-	err := s.service.Users.
-		List().
-		Domain(s.tenantDomain).
-		ShowDeleted("false").
-		Query("isSuspended=false").
-		Pages(ctx, callback)
-	s.log.WithFields(logrus.Fields{
-		"duration":  time.Since(t),
-		"num_users": len(users),
-	}).Debugf("finished fetching users from Google Directory")
-	return users, err
 }
 
 // getUsers return a collection of maps of users by ID, external ID and email.

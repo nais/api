@@ -23,6 +23,7 @@ import (
 	"github.com/nais/api/internal/slug"
 	"github.com/nais/api/internal/team"
 	"github.com/nais/api/internal/user"
+	"github.com/nais/api/internal/usersync/localdirectory"
 	"github.com/nais/api/internal/usersync/usersyncer"
 	"github.com/nais/api/internal/usersync/usersyncsql"
 	"github.com/sethvargo/go-envconfig"
@@ -52,6 +53,7 @@ type seedConfig struct {
 	NumMembersPerTeam *int
 	ForceSeed         *bool
 	ProvisionPubSub   *bool
+	UserSyncDir       string
 }
 
 func newSeedConfig(ctx context.Context) (*seedConfig, error) {
@@ -66,6 +68,7 @@ func newSeedConfig(ctx context.Context) (*seedConfig, error) {
 	cfg.NumMembersPerTeam = flag.Int("members", 10, "number of members per team")
 	cfg.ForceSeed = flag.Bool("force", false, "seed regardless of existing database content")
 	cfg.ProvisionPubSub = flag.Bool("provision_pub_sub", true, "set up pubsub credentials")
+	flag.StringVar(&cfg.UserSyncDir, "usersync-dir", "", "initialize local usersync group files in this directory")
 	flag.Parse()
 
 	return cfg, nil
@@ -162,6 +165,13 @@ func run(ctx context.Context, cfg *seedConfig, log logrus.FieldLogger) error {
 		return err
 	}
 	defer pool.Close()
+	seedGroupFiles := func(replace bool) error {
+		users, err := usersyncsql.New(pool).List(ctx)
+		if err != nil {
+			return err
+		}
+		return localdirectory.SeedGroupFiles(cfg.UserSyncDir, users, replace)
+	}
 
 	ctx = database.NewLoaderContext(ctx, pool)
 	ctx = activitylog.NewLoaderContext(ctx, pool)
@@ -177,6 +187,10 @@ func run(ctx context.Context, cfg *seedConfig, log logrus.FieldLogger) error {
 		if existingUsers, err := getAllUsers(ctx); err != nil {
 			return fmt.Errorf("fetch existing users: %w", err)
 		} else if len(existingUsers) != 0 {
+			if cfg.UserSyncDir != "" {
+				log.Info("database already seeded; initializing missing usersync group files")
+				return seedGroupFiles(false)
+			}
 			return fmt.Errorf("database already has users, abort")
 		}
 
@@ -241,6 +255,7 @@ func run(ctx context.Context, cfg *seedConfig, log logrus.FieldLogger) error {
 				Name:       name,
 				Email:      email,
 				ExternalID: uuid.New().String(),
+				Source:     new(string(user.UserSourceTenant)),
 			})
 			if err != nil {
 				return nil, fmt.Errorf("create user: %w", err)
@@ -410,6 +425,11 @@ func run(ctx context.Context, cfg *seedConfig, log logrus.FieldLogger) error {
 		return fmt.Errorf("error during transaction: %w", err)
 	}
 
+	if cfg.UserSyncDir != "" {
+		if err := seedGroupFiles(true); err != nil {
+			return fmt.Errorf("seed usersync group files: %w", err)
+		}
+	}
 	log.Infof("done")
 	return nil
 }

@@ -34,6 +34,8 @@ go test -v -tags=integration_test -run "TestIntegration/<testname>" ./integratio
 
 ## Workflow
 
+**Never commit directly to `main`.** Immediately before every commit, including an amend or a commit of already-staged changes, run `git branch --show-current`. If it reports `main` or no branch, create and switch to a descriptive topic branch with `git switch -c <topic-branch>` and verify the branch again before committing.
+
 1. **Before changing code**: Read the relevant files to understand existing patterns. Whenever modifying `.graphqls` files, first read and follow `.github/instructions/graphql.instructions.md`.
 2. **After changing `.graphqls` files**: Run `mise run generate:graphql`
    1. If models end up in `internal/graph/model/donotuse/models_gen.go`, move them to the appropriate package/domain and regenerate

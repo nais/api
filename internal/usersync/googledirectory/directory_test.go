@@ -1,4 +1,4 @@
-package usersyncer
+package googledirectory
 
 import (
 	"errors"
@@ -8,6 +8,7 @@ import (
 
 	"github.com/google/go-cmp/cmp"
 	"github.com/nais/api/internal/test"
+	"github.com/nais/api/internal/usersync/usersyncer"
 	logrustest "github.com/sirupsen/logrus/hooks/test"
 	admindirectoryv1 "google.golang.org/api/admin/directory/v1"
 	"google.golang.org/api/googleapi"
@@ -95,11 +96,15 @@ func TestGetGoogleUsers(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			s := New(nil, "console-admins", tc.prefix, domain, nil, svc, log)
+			directory := New(svc, domain, "console-admins", tc.prefix, log)
 			if tc.wantCode != 0 {
 				// A nil pool means Sync must return before attempting any writes.
+				s, err := usersyncer.New(nil, domain, directory, nil, nil, log)
+				if err != nil {
+					t.Fatal(err)
+				}
 				result, err := s.Sync(ctx)
-				if result != (SyncResult{}) {
+				if result != (usersyncer.SyncResult{}) {
 					t.Errorf("failed source lookup should not report counts, got %+v", result)
 				}
 				var apiErr *googleapi.Error
@@ -108,13 +113,13 @@ func TestGetGoogleUsers(t *testing.T) {
 				}
 				return
 			}
-			users, err := s.getGoogleUsers(ctx)
+			users, err := directory.Users(ctx)
 			if err != nil {
 				t.Fatal(err)
 			}
 			var ids []string
 			for _, user := range users {
-				ids = append(ids, user.ID)
+				ids = append(ids, user.ExternalID)
 			}
 			if diff := cmp.Diff(tc.wantIDs, ids); diff != "" {
 				t.Errorf("synced user IDs (-want +got):\n%s", diff)

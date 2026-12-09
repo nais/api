@@ -7,13 +7,18 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"os"
+	"path/filepath"
 	"testing"
 
+	"github.com/google/go-cmp/cmp"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/nais/api/internal/database"
 	"github.com/nais/api/internal/graph/pagination"
 	"github.com/nais/api/internal/test"
 	"github.com/nais/api/internal/user"
+	"github.com/nais/api/internal/usersync/googledirectory"
+	"github.com/nais/api/internal/usersync/localdirectory"
 	"github.com/nais/api/internal/usersync/usersyncer"
 	"github.com/nais/api/internal/usersync/usersyncsql"
 	"github.com/sirupsen/logrus"
@@ -44,6 +49,113 @@ func TestSync(t *testing.T) {
 		ctx = user.NewLoaderContext(ctx, pool)
 		return ctx, pool
 	}
+	t.Run("local group edits and admin mutations survive subsequent syncs", func(t *testing.T) {
+		ctx, pool := setup(t)
+		dir := t.TempDir()
+		members := []*usersyncsql.User{{ExternalID: "dev", Name: "Dev Usersen", Email: "dev@example.com"}}
+		if err := localdirectory.SeedGroupFiles(dir, members, true); err != nil {
+			t.Fatal(err)
+		}
+		directory := localdirectory.Directory(dir)
+		org := localdirectory.Organization{Dir: directory}
+		s, err := usersyncer.New(pool, domain, directory, org, org, log)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := s.Sync(ctx); err != nil {
+			t.Fatal(err)
+		}
+		dev, err := user.GetByEmail(ctx, "dev@example.com")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := s.SetAdmin(ctx, dev, true); err != nil {
+			t.Fatal(err)
+		}
+		if err := localdirectory.SeedGroupFiles(dir, members, false); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := s.Sync(ctx); err != nil {
+			t.Fatal(err)
+		}
+		q := usersyncsql.New(pool)
+		admins, err := q.ListGlobalAdmins(ctx)
+		if err != nil || len(admins) != 1 || admins[0].ID != dev.UUID {
+			t.Fatalf("expected dev to remain admin after sync, got %v, %v", admins, err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, "import-google-users.csv"), []byte("id,name,email\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Remove(filepath.Join(dir, "import-google-admins.csv")); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := s.Sync(ctx); err == nil {
+			t.Fatal("sync with missing admin file succeeded")
+		}
+		if users, err := q.List(ctx); err != nil || len(users) != 1 {
+			t.Fatalf("failed sync did not preserve user: %v, %v", users, err)
+		}
+		if err := localdirectory.SeedGroupFiles(dir, members, false); err != nil {
+			t.Fatal(err)
+		}
+		if result, err := s.Sync(ctx); err != nil || result.Changes.Deleted != 1 {
+			t.Fatalf("expected removal from import-google-users.csv to delete dev, got %+v, %v", result, err)
+		}
+	})
+
+	t.Run("local Zitadel import and export", func(t *testing.T) {
+		ctx, pool := setup(t)
+		dir := t.TempDir()
+		members := []*usersyncsql.User{
+			{ExternalID: "dev", Name: "Dev Usersen", Email: "dev@example.com"},
+			{ExternalID: "admin", Name: "Admin Usersen", Email: "admin@example.com", Admin: true},
+		}
+		if err := localdirectory.SeedGroupFiles(dir, members, true); err != nil {
+			t.Fatal(err)
+		}
+		directory := localdirectory.Directory(dir)
+		org := localdirectory.Organization{Dir: directory}
+		s, err := usersyncer.New(pool, domain, directory, org, org, log)
+		if err != nil {
+			t.Fatal(err)
+		}
+		csv := filepath.Join(dir, "import-zitadel-nais-users.csv")
+		export := filepath.Join(dir, "export-zitadel-tenant-users.csv")
+		write := func(path, contents string) {
+			t.Helper()
+			if err := os.WriteFile(path, []byte(contents), 0o600); err != nil {
+				t.Fatal(err)
+			}
+		}
+		const header = "id,name,email\n"
+		write(csv, header+`nais-1,"Doe, Jane",jane@nais.io`)
+		// Exercise update, create and delete in the tenant organization in a single sync.
+		write(export, header+"dev,Old,old@example.com\ndeparted,Departed,gone@example.com\n")
+		if _, err := s.Sync(ctx); err != nil {
+			t.Fatal(err)
+		}
+		viewer, err := user.GetByEmail(ctx, "jane@nais.io")
+		if err != nil || viewer.Name != "Doe, Jane" || viewer.Source == nil || *viewer.Source != user.UserSourceNais {
+			t.Fatalf("expected a NAIS user from the quoted CSV record, got %+v, %v", viewer, err)
+		}
+		data, err := os.ReadFile(export)
+		if err != nil {
+			t.Fatal(err)
+		}
+		want := header + "dev,Dev Usersen,dev@example.com\nadmin,Admin Usersen,admin@example.com\n"
+		if diff := cmp.Diff(want, string(data)); diff != "" {
+			t.Fatalf("tenant export (-want +got):\n%s", diff)
+		}
+		write(csv, header+"broken,record")
+		if _, err := s.Sync(ctx); err == nil {
+			t.Fatal("sync accepted an incomplete CSV record")
+		}
+		write(csv, header)
+		if result, err := s.Sync(ctx); err != nil || result.Changes != (usersyncer.UserChanges{Deleted: 1}) {
+			t.Fatalf("expected only the removed CSV user to be deleted, got %+v, %v", result, err)
+		}
+	})
+
 	t.Run("No local users, no remote users", func(t *testing.T) {
 		ctx, pool := setup(t)
 
@@ -62,8 +174,7 @@ func TestSync(t *testing.T) {
 		}
 
 		// TODO: Add tests for Zitadel API operations
-		_, err = usersyncer.
-			New(pool, adminGroupPrefix, "", domain, nil, svc, log).
+		_, err = newTestSyncer(t, pool, googledirectory.New(svc, domain, adminGroupPrefix, "", log), nil, nil, log).
 			Sync(ctx)
 		if err != nil {
 			t.Fatal(err)
@@ -123,8 +234,7 @@ func TestSync(t *testing.T) {
 			t.Fatal(err)
 		}
 
-		_, err = usersyncer.
-			New(pool, adminGroupPrefix, "", domain, nil, svc, log).
+		_, err = newTestSyncer(t, pool, googledirectory.New(svc, domain, adminGroupPrefix, "", log), nil, nil, log).
 			Sync(ctx)
 		if err != nil {
 			t.Fatal(err)
@@ -209,14 +319,13 @@ func TestSync(t *testing.T) {
 			t.Fatal(err)
 		}
 
-		result, err := usersyncer.
-			New(pool, adminGroupPrefix, "", domain, nil, svc, log).
+		result, err := newTestSyncer(t, pool, googledirectory.New(svc, domain, adminGroupPrefix, "", log), nil, nil, log).
 			Sync(ctx)
 		if err != nil {
 			t.Fatal(err)
 		}
 		// The user with an unchanged profile is still updated to record its source.
-		if want := (usersyncer.UserChanges{Created: 1, Updated: 3, Deleted: 1}); result.Changes != want {
+		if want := (usersyncer.UserChanges{Created: 1, Updated: 3, Deleted: 1, AdminGrants: 1, AdminRevocations: 1}); result.Changes != want {
 			t.Errorf("committed user changes: got %+v, want %+v", result.Changes, want)
 		}
 
@@ -321,7 +430,7 @@ func TestSync(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if err := usersyncer.New(pool, adminGroupPrefix, "", domain, nil, svc, log).SetAdmin(ctx, target, tc.admin); (err != nil) != tc.wantError {
+			if err := newTestSyncer(t, pool, googledirectory.New(svc, domain, adminGroupPrefix, "", log), nil, nil, log).SetAdmin(ctx, target, tc.admin); (err != nil) != tc.wantError {
 				t.Fatalf("after %s (%s): got error %v, want error: %t", tc.method, tc.status, err, tc.wantError)
 			}
 			u, err := user.GetByExternalID(ctx, target.ExternalID)
@@ -368,11 +477,11 @@ func TestSync(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		result, err := usersyncer.New(pool, adminGroupPrefix, "console-users", domain, nil, svc, log).Sync(ctx)
+		result, err := newTestSyncer(t, pool, googledirectory.New(svc, domain, adminGroupPrefix, "console-users", log), nil, nil, log).Sync(ctx)
 		if err != nil {
 			t.Fatal(err)
 		}
-		if result.GoogleUsers == nil || *result.GoogleUsers != 1 || result.NaisUsers != nil {
+		if result.TenantUsers == nil || *result.TenantUsers != 1 || result.NaisUsers != nil {
 			t.Errorf("expected only one eligible Google user in the snapshot, got %+v", result)
 		}
 
@@ -387,6 +496,38 @@ func TestSync(t *testing.T) {
 		}
 		if u, err := user.Get(ctx, removed.ID); err == nil {
 			t.Fatalf("expected removed user to be deleted, got %v", u)
+		}
+	})
+
+	t.Run("failed Google users page preserves existing users and skips export", func(t *testing.T) {
+		ctx, pool := setup(t)
+		q := usersyncsql.New(pool)
+		keep, err := q.Create(ctx, usersyncsql.CreateParams{Name: "Keep", Email: "keep@example.com", ExternalID: "keep"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		client := test.NewTestHttpClient(
+			func(*http.Request) *http.Response {
+				return test.Response("200 OK", `{"nextPageToken":"next","users":[{"id":"new","primaryEmail":"new@example.com","name":{"fullName":"New"}}]}`)
+			},
+			func(req *http.Request) *http.Response {
+				if req.URL.Query().Get("pageToken") != "next" {
+					t.Errorf("unexpected page request: %s", req.URL)
+				}
+				return test.Response("403 Forbidden", `{"error":{"code":403}}`)
+			},
+		)
+		svc, err := admindirectoryv1.NewService(ctx, option.WithHTTPClient(client))
+		if err != nil {
+			t.Fatal(err)
+		}
+		s := newTestSyncer(t, pool, googledirectory.New(svc, domain, adminGroupPrefix, "", log), nil, unexpectedExport{t}, log)
+		if result, err := s.Sync(ctx); err == nil || result != (usersyncer.SyncResult{}) {
+			t.Fatalf("expected a failed snapshot, got %+v, %v", result, err)
+		}
+		rows, err := q.List(ctx)
+		if err != nil || len(rows) != 1 || rows[0].ID != keep.ID {
+			t.Fatalf("partial Google snapshot changed the database: %v, %v", rows, err)
 		}
 	})
 
@@ -407,7 +548,7 @@ func TestSync(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		result, err := usersyncer.New(pool, adminGroupPrefix, "", domain, nil, svc, log).Sync(ctx)
+		result, err := newTestSyncer(t, pool, googledirectory.New(svc, domain, adminGroupPrefix, "", log), nil, nil, log).Sync(ctx)
 		if err == nil {
 			t.Fatal("expected sync to fail when the admin group lookup fails")
 		}
@@ -465,4 +606,13 @@ func getConnection(ctx context.Context, t *testing.T, container *postgres.Postgr
 	})
 
 	return pool
+}
+
+func newTestSyncer(t *testing.T, pool *pgxpool.Pool, tenant usersyncer.TenantDirectory, nais usersyncer.UserSource, export usersyncer.TenantExporter, log logrus.FieldLogger) *usersyncer.Usersynchronizer {
+	t.Helper()
+	s, err := usersyncer.New(pool, domain, tenant, nais, export, log)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return s
 }

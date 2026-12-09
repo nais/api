@@ -1,4 +1,4 @@
-package usersyncer
+package zitadeldirectory
 
 import (
 	"context"
@@ -32,7 +32,7 @@ func activeUser(id, email string) *zitadeluser.User {
 
 func TestActiveHumanUsers(t *testing.T) {
 	var offsets []uint64
-	z := &ZitadelWrapper{Client: &zitadelclient.Client{UserServiceClient: userService{
+	z := &Directory{NaisOrganizationID: "nais-org", Client: &zitadelclient.Client{UserServiceClient: userService{
 		list: func(ctx context.Context, req *zitadeluser.ListUsersRequest) (*zitadeluser.ListUsersResponse, error) {
 			offsets = append(offsets, req.Query.Offset)
 			if req.Query.Limit != 250 {
@@ -60,7 +60,7 @@ func TestActiveHumanUsers(t *testing.T) {
 			}}, nil
 		},
 	}}}
-	users, err := z.activeHumanUsers(t.Context(), "nais-org")
+	users, err := z.Users(t.Context())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -68,14 +68,14 @@ func TestActiveHumanUsers(t *testing.T) {
 		t.Fatalf("got %d users, offsets %v", len(users), offsets)
 	}
 	last := users[len(users)-1]
-	if last.ID != "last" || last.Email != "last@nais.io" || last.Name.FullName != "Last user" || last.isTenantUser {
+	if last.ExternalID != "last" || last.Email != "last@nais.io" || last.FullName != "Last user" {
 		t.Fatalf("unexpected mapped nais.io user: %+v", last)
 	}
 }
 
 func TestActiveHumanUsersDiscardsPartialSnapshot(t *testing.T) {
 	wantErr := errors.New("Zitadel unavailable")
-	z := &ZitadelWrapper{Client: &zitadelclient.Client{UserServiceClient: userService{
+	z := &Directory{NaisOrganizationID: "nais-org", Client: &zitadelclient.Client{UserServiceClient: userService{
 		list: func(ctx context.Context, req *zitadeluser.ListUsersRequest) (*zitadeluser.ListUsersResponse, error) {
 			if req.Query.Offset != 0 {
 				return nil, wantErr
@@ -87,7 +87,7 @@ func TestActiveHumanUsersDiscardsPartialSnapshot(t *testing.T) {
 			return &zitadeluser.ListUsersResponse{Result: users}, nil
 		},
 	}}}
-	users, err := z.activeHumanUsers(t.Context(), "nais-org")
+	users, err := z.Users(t.Context())
 	if !errors.Is(err, wantErr) || users != nil {
 		t.Fatalf("expected no partial snapshot and %v, got %v, %v", wantErr, users, err)
 	}
@@ -95,12 +95,12 @@ func TestActiveHumanUsersDiscardsPartialSnapshot(t *testing.T) {
 
 func TestActiveHumanUsersRejectsIncompleteIdentity(t *testing.T) {
 	for _, u := range []*zitadeluser.User{activeUser("", "user@nais.io"), activeUser("id", "")} {
-		z := &ZitadelWrapper{Client: &zitadelclient.Client{UserServiceClient: userService{
+		z := &Directory{NaisOrganizationID: "nais-org", Client: &zitadelclient.Client{UserServiceClient: userService{
 			list: func(context.Context, *zitadeluser.ListUsersRequest) (*zitadeluser.ListUsersResponse, error) {
 				return &zitadeluser.ListUsersResponse{Result: []*zitadeluser.User{u}}, nil
 			},
 		}}}
-		if _, err := z.activeHumanUsers(t.Context(), "nais-org"); err == nil {
+		if _, err := z.Users(t.Context()); err == nil {
 			t.Fatal("expected incomplete identity to abort snapshot")
 		}
 	}
