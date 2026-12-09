@@ -499,6 +499,38 @@ func TestSync(t *testing.T) {
 		}
 	})
 
+	t.Run("failed Google users page preserves existing users and skips export", func(t *testing.T) {
+		ctx, pool := setup(t)
+		q := usersyncsql.New(pool)
+		keep, err := q.Create(ctx, usersyncsql.CreateParams{Name: "Keep", Email: "keep@example.com", ExternalID: "keep"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		client := test.NewTestHttpClient(
+			func(*http.Request) *http.Response {
+				return test.Response("200 OK", `{"nextPageToken":"next","users":[{"id":"new","primaryEmail":"new@example.com","name":{"fullName":"New"}}]}`)
+			},
+			func(req *http.Request) *http.Response {
+				if req.URL.Query().Get("pageToken") != "next" {
+					t.Errorf("unexpected page request: %s", req.URL)
+				}
+				return test.Response("403 Forbidden", `{"error":{"code":403}}`)
+			},
+		)
+		svc, err := admindirectoryv1.NewService(ctx, option.WithHTTPClient(client))
+		if err != nil {
+			t.Fatal(err)
+		}
+		s := newTestSyncer(t, pool, googledirectory.New(svc, domain, adminGroupPrefix, "", log), nil, unexpectedExport{t}, log)
+		if result, err := s.Sync(ctx); err == nil || result != (usersyncer.SyncResult{}) {
+			t.Fatalf("expected a failed snapshot, got %+v, %v", result, err)
+		}
+		rows, err := q.List(ctx)
+		if err != nil || len(rows) != 1 || rows[0].ID != keep.ID {
+			t.Fatalf("partial Google snapshot changed the database: %v, %v", rows, err)
+		}
+	})
+
 	t.Run("Rolled back deletions are not reported as committed changes", func(t *testing.T) {
 		ctx, pool := setup(t)
 		q := usersyncsql.New(pool)

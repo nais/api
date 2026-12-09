@@ -134,7 +134,10 @@ func (s *Directory) Users(ctx context.Context) ([]usersyncer.Profile, error) {
 		"duration":  time.Since(t),
 		"num_users": len(users),
 	}).Debugf("finished fetching users from Google Directory")
-	return users, err
+	if err != nil {
+		return nil, err
+	}
+	return users, nil
 }
 
 func (s *Directory) AdminCandidate(ctx context.Context, id string, grant bool) (string, error) {

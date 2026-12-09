@@ -33,6 +33,13 @@ type naisUserService struct {
 
 type directoryTransport func(*http.Request) *http.Response
 
+type unexpectedExport struct{ t *testing.T }
+
+func (e unexpectedExport) ExportTenantUsers(context.Context, []usersyncer.Profile) error {
+	e.t.Error("attempted to export an incomplete snapshot")
+	return errors.New("unexpected export")
+}
+
 func (f directoryTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 	return f(req), nil
 }
@@ -209,7 +216,7 @@ func TestSyncNaisUsers(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if _, err := newTestSyncer(t, pool, googledirectory.New(svc, domain, adminGroupPrefix, "", log), zc, nil, log).Sync(ctx); !errors.Is(err, wantErr) {
+		if _, err := newTestSyncer(t, pool, googledirectory.New(svc, domain, adminGroupPrefix, "", log), zc, unexpectedExport{t}, log).Sync(ctx); !errors.Is(err, wantErr) {
 			t.Fatalf("expected source failure, got %v", err)
 		}
 		users, err := q.List(ctx)
