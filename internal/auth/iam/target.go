@@ -58,6 +58,7 @@ type CheckRequest struct {
 	Before               *ResourceAttributes
 	After                *ResourceAttributes
 	ResourceVersion      string
+	applyFallback        Permission
 }
 
 func CanonicalEnvironment(envOrCluster string) string {
@@ -215,10 +216,8 @@ func UpdateResourceCheck(perm Permission, teamSlug slug.Slug, environment string
 	}, nil
 }
 
-// ResolveApplyCheck resolves a Kubernetes unstructured resource submitted via REST apply
-// into the exact same canonical CheckRequest used by GraphQL operations. Route teamSlug
-// and environment are authoritative; any manifest namespace or hidden platform labels are
-// ignored for policy evaluation.
+// ResolveApplyCheck uses the same canonical attributes as GraphQL operations.
+// The route team and environment are authoritative.
 func ResolveApplyCheck(routeTeam slug.Slug, routeEnvironment string, before, desired *unstructured.Unstructured) (CheckRequest, error) {
 	if routeTeam == "" {
 		return CheckRequest{}, fmt.Errorf("%w: team slug is required", ErrInvalidTarget)
@@ -247,11 +246,13 @@ func ResolveApplyCheck(routeTeam slug.Slug, routeEnvironment string, before, des
 	}
 
 	t := routeTeam
+	permission, fallback := pol.PermissionsForWrite(before != nil)
 	if before == nil {
 		return CheckRequest{
-			Permission: pol.CreatePermission,
-			Team:       &t,
-			After:      &afterAttrs,
+			Permission:    permission,
+			Team:          &t,
+			After:         &afterAttrs,
+			applyFallback: fallback,
 		}, nil
 	}
 
@@ -261,11 +262,12 @@ func ResolveApplyCheck(routeTeam slug.Slug, routeEnvironment string, before, des
 	}
 
 	return CheckRequest{
-		Permission:      pol.UpdatePermission,
+		Permission:      permission,
 		Team:            &t,
 		Before:          &beforeAttrs,
 		After:           &afterAttrs,
 		ResourceVersion: before.GetResourceVersion(),
+		applyFallback:   fallback,
 	}, nil
 }
 

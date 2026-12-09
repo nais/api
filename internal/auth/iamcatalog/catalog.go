@@ -165,7 +165,7 @@ var operationCatalog = []OperationEntry{
 	{Transport: TransportHTTP, Operation: "GET /oauth2/callback", PrincipalSource: iam.PrincipalUser, Classification: AccessPublic, TargetKind: iam.TargetKindTenant, TargetScope: iam.ScopeTenant, CurrentCheck: "OAuth2 state + code exchange", EnforcementPoint: "internal/cmd/api/http.go:newHTTPRouter", DownstreamClient: "OIDC IDP + DB sessions", TestFixture: "internal/auth/authn/handler_integration_test.go"},
 	{Transport: TransportHTTP, Operation: "POST /graphql", PrincipalSource: iam.PrincipalUser, Classification: AccessAuthenticatedBaseline, TargetKind: iam.TargetKindTenant, TargetScope: iam.ScopeTenant, CurrentCheck: "RequireAuthenticatedUser + per-resolver checks", EnforcementPoint: "internal/cmd/api/http.go:newHTTPRouter", DownstreamClient: "GraphQL handler", TestFixture: "internal/cmd/api/http_test.go"},
 	{Transport: TransportHTTP, Operation: "ANY /api/loki/*", PrincipalSource: iam.PrincipalUser, Classification: AccessAuthenticatedBaseline, TargetKind: iam.TargetKindTenant, TargetScope: iam.ScopeTenant, CurrentCheck: "RequireAuthenticatedUser + postgres.WithLogScope query scoping", EnforcementPoint: "internal/cmd/api/http.go:newHTTPRouter", DownstreamClient: "Loki querier proxy", TestFixture: "internal/persistence/postgres/logs_test.go"},
-	{Transport: TransportHTTP, Operation: "POST /api/v1/teams/{teamSlug}/environments/{environment}/apply", PrincipalSource: iam.PrincipalUser, Classification: AccessAuthorized, TargetKind: team.TargetKindTeam, TargetScope: iam.ScopeTeam, CurrentCheck: "Resource whitelist and scoped IAM per manifest item", EnforcementPoint: "internal/apply/apply.go:ServeHTTP", DownstreamClient: "ClusterConfigMap.TeamClient (serviceuser-<team> impersonation)", TestFixture: "integration_tests/apply.lua", IntentionalChange: "Replace coarse team-wide k8s_resources:apply check with per-item create/update permission and two-state CEL evaluation."},
+	{Transport: TransportHTTP, Operation: "POST /api/v1/teams/{teamSlug}/environments/{environment}/apply", PrincipalSource: iam.PrincipalUser, Classification: AccessAuthorized, TargetKind: team.TargetKindTeam, TargetScope: iam.ScopeTeam, CurrentCheck: "Resource allowlist and scoped IAM per manifest item", EnforcementPoint: "internal/apply/apply.go:ServeHTTP", DownstreamClient: "ClusterConfigMap.TeamClient (serviceuser-<team> impersonation)", TestFixture: "integration_tests/apply.lua", IntentionalChange: "Share the apply permission for ordinary resources while keeping credential and access policy resources separate."},
 
 	// Internal HTTP observability/probe server
 	{Transport: TransportInternalHTTP, Operation: "GET /metrics", PrincipalSource: iam.PrincipalSystem, Classification: AccessInternalNetwork, TargetKind: iam.TargetKindTenant, TargetScope: iam.ScopeTenant, CurrentCheck: "internal listener + NetworkPolicy podmonitor", EnforcementPoint: "internal/cmd/api/internal_http.go:runInternalHTTPServer", DownstreamClient: "Prometheus registry"},
@@ -335,6 +335,14 @@ func OperationCatalog() []OperationEntry {
 	out := make([]OperationEntry, 0, len(operationCatalog)+len(applyPolicies))
 	out = append(out, operationCatalog...)
 	for _, p := range applyPolicies {
+		create, createFallback := p.PermissionsForWrite(false)
+		update, updateFallback := p.PermissionsForWrite(true)
+		permissions := []iam.Permission{create}
+		for _, perm := range []iam.Permission{update, createFallback, updateFallback} {
+			if perm != "" && !slices.Contains(permissions, perm) {
+				permissions = append(permissions, perm)
+			}
+		}
 		out = append(out, OperationEntry{
 			Transport:         TransportRESTApply,
 			Operation:         p.Resource.APIVersion + "/" + p.Resource.Kind,
@@ -343,11 +351,11 @@ func OperationCatalog() []OperationEntry {
 			TargetKind:        p.TargetKind,
 			TargetScope:       iam.ScopeTeam,
 			CurrentCheck:      "Scoped IAM on the existing and desired resource states",
-			Permissions:       []iam.Permission{p.CreatePermission, p.UpdatePermission},
+			Permissions:       permissions,
 			EnforcementPoint:  "internal/apply/apply.go:applyOne",
 			DownstreamClient:  "ClusterConfigMap.TeamClient (serviceuser-<team> impersonation)",
 			TestFixture:       "integration_tests/apply.lua",
-			IntentionalChange: "Enforce per-resource create/update permission and two-state CEL attributes on existing + desired state.",
+			IntentionalChange: "Check the permission for each resource and enforce CEL on both existing and desired states for updates.",
 			OpenPolicy:        p.OpenPolicy,
 		})
 	}

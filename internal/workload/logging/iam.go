@@ -15,13 +15,13 @@ func init() {
 		iam.Action(PermissionCreate, "Create Cloud Logging sink resources.",
 			iam.OnEnv(),
 			iam.OnLabels(),
-			iam.GrantTo(iam.RoleIDTeamMember, iam.RoleIDGitHubRepository)),
+			iam.ApplyCompatibilityOnly()),
 		iam.Action(PermissionUpdate, "Update Cloud Logging sink resources.",
 			iam.OnEnv(),
 			iam.OnLabels(),
 			iam.TwoState(),
-			iam.GrantTo(iam.RoleIDTeamMember, iam.RoleIDGitHubRepository)),
+			iam.ApplyCompatibilityOnly()),
 	)
 
-	iam.RegisterApplyResource("logging.cnrm.cloud.google.com/v1beta1", "LoggingLogSink", TargetKindLogSink, PermissionCreate, PermissionUpdate)
+	iam.RegisterSharedApplyResource("logging.cnrm.cloud.google.com/v1beta1", "LoggingLogSink", TargetKindLogSink, PermissionCreate, PermissionUpdate)
 }

@@ -42,7 +42,6 @@ import (
 	hookdfake "github.com/nais/api/internal/thirdparty/hookd/fake"
 	"github.com/nais/api/internal/user"
 	"github.com/nais/api/internal/usersync"
-	"github.com/nais/api/internal/workload"
 	"github.com/nais/api/internal/workload/application"
 	"github.com/nais/api/internal/workload/secret"
 	"github.com/pressly/goose/v3"
@@ -1694,11 +1693,10 @@ func TestViewerAccessPreflightBatchHiddenTargetsAndExpiryRace(t *testing.T) {
 		// 7 & 8: Hidden existing webhook vs non-existent webhook -> identical DENIED (no existence leak)!
 		{"permission": "webhooks.update", "targetID": realWebhookIdent},
 		{"permission": "webhooks.update", "targetID": fakeWebhookIdent},
-		{"permission": workload.PermissionImageUpdate, "targetID": checkoutID},
 		{"permission": "applications.create", "teamSlug": "payments", "environmentName": "dev", "proposedLabels": []map[string]any{{"key": "priority", "value": "high"}}},
 	}
 	// Pad to a 25-item Console page render batch.
-	for range 14 {
+	for range 25 - len(checks) {
 		checks = append(checks, map[string]any{
 			"permission": "applications.restart",
 			"targetID":   checkoutID,
@@ -1725,7 +1723,7 @@ func TestViewerAccessPreflightBatchHiddenTargetsAndExpiryRace(t *testing.T) {
 		t.Fatalf("expected 25 preflight results, got %d", len(rawItems))
 	}
 
-	got := make([]iam.ViewerAccessStatus, 11)
+	got := make([]iam.ViewerAccessStatus, 10)
 	for i := range got {
 		m := rawItems[i].(map[string]any)
 		got[i] = iam.ViewerAccessStatus{
@@ -1746,14 +1744,13 @@ func TestViewerAccessPreflightBatchHiddenTargetsAndExpiryRace(t *testing.T) {
 		{Permission: "applications.create", Allowed: false, Decision: iam.ViewerAccessDecisionDenied},
 		{Permission: "webhooks.update", Allowed: false, Decision: iam.ViewerAccessDecisionDenied},
 		{Permission: "webhooks.update", Allowed: false, Decision: iam.ViewerAccessDecisionDenied},
-		{Permission: string(workload.PermissionImageUpdate), Allowed: false, Decision: iam.ViewerAccessDecisionDenied},
 		{Permission: "applications.create", Allowed: false, Decision: iam.ViewerAccessDecisionUnresolvedAttributes},
 	}
 	if diff := cmp.Diff(want, got); diff != "" {
 		t.Errorf("preflight batch mismatch (-want +got):\n%s", diff)
 	}
 
-	missingUpdate := `mutation UpdateMissing($input: UpdateApplicationInput!) {
+	updateApplication := `mutation Update($input: UpdateApplicationInput!) {
 		updateApplication(input: $input) { application { name } }
 	}`
 	for _, tt := range []struct {
@@ -1762,7 +1759,7 @@ func TestViewerAccessPreflightBatchHiddenTargetsAndExpiryRace(t *testing.T) {
 		{"payments", "Resource not found"},
 		{"vault-team", `you are missing the "applications.update" permission`},
 	} {
-		result := execGQL(devActor, missingUpdate, map[string]any{
+		result := execGQL(devActor, updateApplication, map[string]any{
 			"input": map[string]any{
 				"name":            "missing",
 				"teamSlug":        tt.team,
@@ -1810,30 +1807,39 @@ func TestViewerAccessPreflightBatchHiddenTargetsAndExpiryRace(t *testing.T) {
 		}
 		time.Sleep(10 * time.Millisecond)
 	}
-	imageDenied := execGQL(devActor, missingUpdate, map[string]any{
-		"input": map[string]any{
-			"name":            "external-image",
-			"teamSlug":        "payments",
-			"environmentName": "dev",
-			"image":           "example.com/image:v2",
-			"replicas":        map[string]int{"min": 2, "max": 3},
-		},
-	})
-	imageErrors, _ := imageDenied["errors"].([]any)
-	if len(imageErrors) != 1 || !strings.Contains(imageErrors[0].(map[string]any)["message"].(string), string(workload.PermissionImageUpdate)) {
-		t.Fatalf("expected Image authorization error, got %+v", imageDenied)
+	linkedImageInput := map[string]any{
+		"name":            "external-image",
+		"teamSlug":        "payments",
+		"environmentName": "dev",
+		"image":           "example.com/image:v2",
 	}
-	liveApp, err := applicationResource.Get(baseCtx, "external-image", metav1.GetOptions{})
-	if err != nil {
-		t.Fatal(err)
+	imageUpdate := execGQL(devActor, updateApplication, map[string]any{"input": linkedImageInput})
+	if imageUpdate["errors"] != nil {
+		t.Fatalf("applications.update should authorize updating the linked Image, got %+v", imageUpdate)
 	}
-	if replicas, found, err := unstructured.NestedFieldNoCopy(liveApp.Object, "spec", "replicas"); err != nil || found {
-		t.Errorf("denied Image update changed Application replicas: %v (err: %v)", replicas, err)
+	assertLinkedImage := func(want string) {
+		t.Helper()
+		live, err := imageResource.Get(baseCtx, "external-image", metav1.GetOptions{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if value, _, err := unstructured.NestedString(live.Object, "spec", "image"); err != nil || value != want {
+			t.Errorf("linked Image spec.image = %q (err: %v), want %q", value, err, want)
+		}
 	}
+	assertLinkedImage("example.com/image:v2")
 
 	// Expire grant between preflight render (allowed=true above!) and mutation submit:
 	// Mutation MUST re-verify at execution time, deny, and leave Kubernetes state unchanged!
 	currentNow = deadline
+	linkedImageInput["image"] = "example.com/image:v3"
+	imageDenied := execGQL(devActor, updateApplication, map[string]any{"input": linkedImageInput})
+	imageErrors, _ := imageDenied["errors"].([]any)
+	if len(imageErrors) != 1 || !strings.Contains(imageErrors[0].(map[string]any)["message"].(string), string(application.PermissionUpdate)) {
+		t.Fatalf("expected expired applications.update to deny the linked Image update, got %+v", imageDenied)
+	}
+	assertLinkedImage("example.com/image:v2")
+
 	mutResp := execGQL(devActor, `
 		mutation UpdateCheckout($input: UpdateApplicationInput!) {
 			updateApplication(input: $input) {

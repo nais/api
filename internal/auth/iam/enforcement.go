@@ -202,7 +202,7 @@ func CheckExistingResource(
 	if err != nil {
 		return ctx, err
 	}
-	matches, unresolved, err := evaluateState(ctx, probeReq, spec, *probeReq.After, snap, evalCondition)
+	matches, unresolved, err := evaluateState(ctx, probeReq, *probeReq.After, snap, evalCondition, spec)
 	if len(matches) == 0 {
 		if err != nil {
 			return ctx, err

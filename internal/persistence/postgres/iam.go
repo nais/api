@@ -81,7 +81,7 @@ func init() {
 			iam.WithOpenPolicy(iam.OpenPolicySensitiveAdminAccess)),
 	)
 
-	iam.RegisterApplyResource("nais.io/v1", "Postgres", TargetKindPostgres, PermissionCreate, PermissionUpdate)
+	iam.RegisterSharedApplyResource("nais.io/v1", "Postgres", TargetKindPostgres, PermissionCreate, PermissionUpdate)
 }
 
 func AccessCheck(team slug.Slug, environment, database string) (iam.CheckRequest, error) {

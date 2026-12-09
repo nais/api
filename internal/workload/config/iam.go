@@ -31,5 +31,5 @@ func init() {
 			iam.LegacyAuthz("teams:configs:delete")),
 	)
 
-	iam.RegisterApplyResource("v1", "ConfigMap", TargetKindConfig, PermissionCreate, PermissionUpdate)
+	iam.RegisterSharedApplyResource("v1", "ConfigMap", TargetKindConfig, PermissionCreate, PermissionUpdate)
 }

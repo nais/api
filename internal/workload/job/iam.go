@@ -17,7 +17,8 @@ func init() {
 		iam.Action(PermissionCreate, "Create jobs and batch runs.",
 			iam.OnEnv(),
 			iam.OnLabels(),
-			iam.GrantTo(iam.RoleIDTeamMember, iam.RoleIDGitHubRepository, iam.RoleIDJobWriter)),
+			iam.ApplyCompatibilityOnly(),
+			iam.GrantTo(iam.RoleIDJobWriter)),
 		iam.Action(PermissionUpdate, "Update job configuration, schedule, environment variables, and image.",
 			iam.OnEnv(),
 			iam.OnLabels(),
@@ -37,7 +38,7 @@ func init() {
 			iam.LegacyAuthz("jobs:update")),
 	)
 
-	iam.RegisterApplyResource("batch/v1", "Job", TargetKindJob, PermissionCreate, PermissionUpdate)
-	iam.RegisterApplyResource("nais.io/v1", "Naisjob", TargetKindJob, PermissionCreate, PermissionUpdate)
-	iam.RegisterApplyResource("nais.io/v1alpha1", "Naisjob", TargetKindJob, PermissionCreate, PermissionUpdate)
+	iam.RegisterSharedApplyResource("batch/v1", "Job", TargetKindJob, PermissionCreate, PermissionUpdate)
+	iam.RegisterSharedApplyResource("nais.io/v1", "Naisjob", TargetKindJob, PermissionCreate, PermissionUpdate)
+	iam.RegisterSharedApplyResource("nais.io/v1alpha1", "Naisjob", TargetKindJob, PermissionCreate, PermissionUpdate)
 }

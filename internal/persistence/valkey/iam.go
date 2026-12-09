@@ -52,8 +52,8 @@ func init() {
 	)
 
 	iam.RegisterCreationAvailability(PermissionCreate, creationTargets)
-	iam.RegisterApplyResource("aiven.io/v1alpha1", "Valkey", TargetKindValkey, PermissionCreate, PermissionUpdate)
-	iam.RegisterApplyResource("nais.io/v1", "Valkey", TargetKindValkey, PermissionCreate, PermissionUpdate)
+	iam.RegisterSharedApplyResource("aiven.io/v1alpha1", "Valkey", TargetKindValkey, PermissionCreate, PermissionUpdate)
+	iam.RegisterSharedApplyResource("nais.io/v1", "Valkey", TargetKindValkey, PermissionCreate, PermissionUpdate)
 }
 
 func creationTargets(ctx context.Context, teamSlug slug.Slug) ([]iam.CreationTarget, error) {

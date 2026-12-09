@@ -183,11 +183,13 @@ func PredefinedRoles() []RoleDefinition {
 
 	byRole := make(map[uuid.UUID][]Permission, len(predefinedRoleMetadata))
 	for _, spec := range specs {
-		if !spec.ExplicitRolesOnly && spec.SupportsScope(ScopeTenant) {
-			byRole[RoleIDTenantAdmin] = append(byRole[RoleIDTenantAdmin], spec.Permission)
-		}
-		if !spec.ExplicitRolesOnly && spec.SupportsScope(ScopeTeam) {
-			byRole[RoleIDTeamOwner] = append(byRole[RoleIDTeamOwner], spec.Permission)
+		if !spec.ExplicitRolesOnly && !spec.applyCompatibilityOnly {
+			if spec.SupportsScope(ScopeTenant) {
+				byRole[RoleIDTenantAdmin] = append(byRole[RoleIDTenantAdmin], spec.Permission)
+			}
+			if spec.SupportsScope(ScopeTeam) {
+				byRole[RoleIDTeamOwner] = append(byRole[RoleIDTeamOwner], spec.Permission)
+			}
 		}
 		for _, rid := range spec.PredefinedRoleIDs {
 			if rid == RoleIDTenantAdmin || rid == RoleIDTeamOwner {

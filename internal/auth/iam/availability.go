@@ -130,7 +130,7 @@ func evaluateCreationAvailability(ctx context.Context, principal Principal, chec
 			Team: check.Team, Environment: CanonicalEnvironment(target.Environment), Kind: spec.TargetKind,
 			Labels: target.Labels, LabelsResolved: target.Labels != nil,
 		}
-		matches, unresolved, evalErr := evaluateState(ctx, req, spec, state, snap, evalPartialCreationCondition)
+		matches, unresolved, evalErr := evaluateState(ctx, req, state, snap, evalPartialCreationCondition, spec)
 		if len(matches) > 0 {
 			return AccessAvailable, nil
 		}

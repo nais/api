@@ -68,7 +68,9 @@ Whenever a `.graphqls` file is changed, run `make generate-graphql` to generate 
 
 ## Scoped authorization
 
-Raw REST apply checks the create or update permission for each resource using the same scope and attribute rules as GraphQL. No separate team grant is required when the caller already has that permission for the target.
+Raw REST apply uses `k8s_resources.apply` for ordinary allowlisted manifests, for both creates and updates. Secrets, access policies, and kinds that manage identities or provision credentials still require their specific create or update permission. Existing resource-specific permissions continue to authorize only their original resources and actions, and the shared permission does not authorize GraphQL mutations.
+
+`applications.update` covers changing an application's image through GraphQL, including when the application uses a separate `Image` resource. Updating an `Image` manifest directly through REST apply requires `k8s_resources.apply`.
 
 Grant administrators can add, update, and revoke ordinary grants within their tenant or team scope. A tenant Grant Administrator can also manage ordinary team grants. For grants carrying team-only permissions, the issuer must have Tenant administrator at tenant scope, or Team administration or team Grant Administrator for a team grant. Grant Administrator does not itself confer resource access or the ability to appoint other grant administrators. Tenant administrators manage tenant Grant Administrators, and users with Team administration manage Grant Administrators on the teams they cover. A tenant administrator can assign Team administration to another user through an audited grant, but cannot use tenant authority to assign it to themselves.
 
@@ -92,7 +94,7 @@ Clients use `viewerAccess` to check a batch of permissions for the caller agains
 
 For creation forms, opt in with `viewerAccess` using `checkAvailability: true`, a team slug, and a supported permission such as `valkeys.create`. Open the form on `AVAILABLE` or `NEEDS_INPUT` and disable it on `UNAVAILABLE`. `availability` is advisory and never sets `allowed`. Once form inputs are known, check the exact target before enabling Submit. Pass `proposedLabels: []` for the Valkey form, which does not set user labels.
 
-For resource apply, check the create or update permission of each submitted resource. Provide the resource name, environment, team, and proposed labels. Omit proposed labels if they are unknown; send an empty list if no labels are proposed.
+REST apply checks each submitted resource against the route's team and environment, using the resource kind, name, and visible labels. On updates, authorization must cover both the existing and desired object. Kubernetes impersonation and the resource allowlist still apply.
 
 The `accessPermissions` catalog describes actions rather than effective access. `accessRoles` exposes role categories, assignment scopes, and whether a role can be granted manually. The GitHub repository deployment role is assigned through repository links, not granted manually. `accessGrants` lists assignments issued at the selected scope, not inherited access. Source-managed grants must be changed through their owning source.
 

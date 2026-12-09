@@ -257,6 +257,17 @@ func evaluateOne(ctx context.Context, principal Principal, req CheckRequest, sna
 		return Decision{Allowed: false, Status: DecisionDenied}, nil
 	}
 
+	specs := []PermissionSpec{spec}
+	if req.applyFallback != "" {
+		fallback, ok := LookupPermission(req.applyFallback)
+		if !ok {
+			return Decision{}, fmt.Errorf("%w: unknown apply permission %q", ErrInvalidTarget, req.applyFallback)
+		}
+		if fallback.AllowsPrincipal(principal.Kind) {
+			specs = append(specs, fallback)
+		}
+	}
+
 	states, err := statesToEvaluate(spec, req)
 	if err != nil {
 		return Decision{}, err
@@ -270,7 +281,7 @@ func evaluateOne(ctx context.Context, principal Principal, req CheckRequest, sna
 	seenMatched := make(map[uuid.UUID]struct{})
 
 	for _, state := range states {
-		stateMatched, sawUnresolved, evalErr := evaluateState(ctx, req, spec, state, snap, evalCondition)
+		stateMatched, sawUnresolved, evalErr := evaluateState(ctx, req, state, snap, evalCondition, specs...)
 		if len(stateMatched) > 0 {
 			for _, id := range stateMatched {
 				if _, dup := seenMatched[id]; !dup {
@@ -331,19 +342,15 @@ func statesToEvaluate(spec PermissionSpec, req CheckRequest) ([]ResourceAttribut
 func evaluateState(
 	ctx context.Context,
 	req CheckRequest,
-	spec PermissionSpec,
 	state ResourceAttributes,
 	snap *loadedPolicySnapshot,
 	evaluateCondition func(context.Context, string, ResourceAttributes) (bool, error),
+	specs ...PermissionSpec,
 ) (matched []uuid.UUID, sawUnresolved bool, firstEvalErr error) {
 	targetScope := ScopeTenant
 	if req.Team != nil && *req.Team != "" {
 		targetScope = ScopeTeam
 	}
-	if !spec.SupportsScope(targetScope) {
-		return nil, false, nil
-	}
-
 	now := snap.now
 
 	for _, b := range snap.bindings {
@@ -362,12 +369,12 @@ func evaluateState(
 		if targetScope == ScopeTenant && isPredefinedTeamRole(b.RoleID) {
 			continue
 		}
-		if !bindingCanGrantPermission(b, spec) {
-			continue
-		}
-
 		role := snap.roles[b.RoleID]
-		if role == nil || !slices.Contains(role.Permissions, req.Permission) {
+		if role == nil || !slices.ContainsFunc(specs, func(spec PermissionSpec) bool {
+			return spec.SupportsScope(targetScope) &&
+				slices.Contains(role.Permissions, spec.Permission) &&
+				bindingCanGrantPermission(b, spec)
+		}) {
 			continue
 		}
 		if b.ConditionCEL != nil && *b.ConditionCEL != "" {

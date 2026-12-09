@@ -182,7 +182,9 @@ func getAccessPermission(_ context.Context, id ident.Ident) (*AccessPermission, 
 }
 
 func ListAccessPermissions(page *pagination.Pagination) *AccessPermissionConnection {
-	specs := AllPermissions()
+	specs := slices.DeleteFunc(AllPermissions(), func(spec PermissionSpec) bool {
+		return spec.applyCompatibilityOnly
+	})
 	return pagination.NewConvertConnection(pagination.Slice(specs, page), page, len(specs), toAccessPermission)
 }
 

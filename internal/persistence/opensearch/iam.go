@@ -44,6 +44,6 @@ func init() {
 			iam.LegacyAuthz("service_maintenance:update:start")),
 	)
 
-	iam.RegisterApplyResource("aiven.io/v1alpha1", "OpenSearch", TargetKindOpenSearch, PermissionCreate, PermissionUpdate)
-	iam.RegisterApplyResource("nais.io/v1", "OpenSearch", TargetKindOpenSearch, PermissionCreate, PermissionUpdate)
+	iam.RegisterSharedApplyResource("aiven.io/v1alpha1", "OpenSearch", TargetKindOpenSearch, PermissionCreate, PermissionUpdate)
+	iam.RegisterSharedApplyResource("nais.io/v1", "OpenSearch", TargetKindOpenSearch, PermissionCreate, PermissionUpdate)
 }

@@ -29,9 +29,10 @@ const (
 type TargetKind string
 
 const (
-	TargetKindTenant      TargetKind = "Tenant"
-	TargetKindRole        TargetKind = "Role"
-	TargetKindRoleBinding TargetKind = "RoleBinding"
+	TargetKindTenant             TargetKind = "Tenant"
+	TargetKindRole               TargetKind = "Role"
+	TargetKindRoleBinding        TargetKind = "RoleBinding"
+	TargetKindKubernetesResource TargetKind = "KubernetesResource"
 )
 
 type OpenPolicyDecision string
@@ -45,20 +46,23 @@ const (
 
 type Permission string
 
+const PermissionKubernetesResourcesApply Permission = "k8s_resources.apply"
+
 type PermissionSpec struct {
-	Permission         Permission
-	Description        string
-	TargetKind         TargetKind
-	AllowedScopes      []ScopeType
-	AllowedPrincipals  []PrincipalKind
-	SupportsEnvAttr    bool
-	SupportsLabelsAttr bool
-	TwoStateUpdate     bool
-	IndirectPower      string
-	OpenPolicy         OpenPolicyDecision
-	PredefinedRoleIDs  []uuid.UUID
-	ExplicitRolesOnly  bool
-	LegacyAuthzNames   []string
+	Permission             Permission
+	Description            string
+	TargetKind             TargetKind
+	AllowedScopes          []ScopeType
+	AllowedPrincipals      []PrincipalKind
+	SupportsEnvAttr        bool
+	SupportsLabelsAttr     bool
+	TwoStateUpdate         bool
+	IndirectPower          string
+	OpenPolicy             OpenPolicyDecision
+	PredefinedRoleIDs      []uuid.UUID
+	ExplicitRolesOnly      bool
+	LegacyAuthzNames       []string
+	applyCompatibilityOnly bool
 }
 
 func (p PermissionSpec) SupportsScope(s ScopeType) bool {
@@ -155,6 +159,12 @@ func LegacyAuthz(names ...string) ActionOption {
 	}
 }
 
+// ApplyCompatibilityOnly keeps an apply-only permission usable by existing and
+// narrow roles without listing it as a choice for new custom roles.
+func ApplyCompatibilityOnly() ActionOption {
+	return func(s *PermissionSpec) { s.applyCompatibilityOnly = true }
+}
+
 type ApplyResourceKey struct {
 	APIVersion string
 	Kind       string
@@ -168,6 +178,18 @@ type ApplyResourcePolicy struct {
 	ClusterScopedK8s bool
 	IndirectPower    string
 	OpenPolicy       OpenPolicyDecision
+	sharedPermission bool
+}
+
+func (p ApplyResourcePolicy) PermissionsForWrite(update bool) (permission, fallback Permission) {
+	specific := p.CreatePermission
+	if update {
+		specific = p.UpdatePermission
+	}
+	if p.sharedPermission {
+		return PermissionKubernetesResourcesApply, specific
+	}
+	return specific, ""
 }
 
 type ApplyOption func(*ApplyResourcePolicy)
@@ -203,6 +225,14 @@ var (
 	}
 )
 
+func init() {
+	RegisterPermissions(TargetKindKubernetesResource,
+		Action(PermissionKubernetesResourcesApply,
+			"Apply Kubernetes resources: create or update allowlisted manifests, excluding identities, credential resources, and access policies.",
+			OnEnv(), OnLabels(), GrantTo(RoleIDTeamMember, RoleIDGitHubRepository)),
+	)
+}
+
 func RegisterPermissions(targetKind TargetKind, specs ...PermissionSpec) {
 	if targetKind == "" {
 		panic("iam.RegisterPermissions: targetKind must not be empty")
@@ -230,6 +260,16 @@ func RegisterPermissions(targetKind TargetKind, specs ...PermissionSpec) {
 }
 
 func RegisterApplyResource(apiVersion, kind string, targetKind TargetKind, createPerm, updatePerm Permission, opts ...ApplyOption) {
+	registerApplyResource(apiVersion, kind, targetKind, createPerm, updatePerm, false, opts)
+}
+
+// RegisterSharedApplyResource opts an ordinary kind into the shared permission.
+// Nonempty fallback permissions remain valid only for their original kind and action.
+func RegisterSharedApplyResource(apiVersion, kind string, targetKind TargetKind, createPerm, updatePerm Permission) {
+	registerApplyResource(apiVersion, kind, targetKind, createPerm, updatePerm, true, nil)
+}
+
+func registerApplyResource(apiVersion, kind string, targetKind TargetKind, createPerm, updatePerm Permission, sharedPermission bool, opts []ApplyOption) {
 	if apiVersion == "" || kind == "" || targetKind == "" {
 		panic("iam.RegisterApplyResource: apiVersion, kind, and targetKind must not be empty")
 	}
@@ -246,6 +286,7 @@ func RegisterApplyResource(apiVersion, kind string, targetKind TargetKind, creat
 		TargetKind:       targetKind,
 		CreatePermission: createPerm,
 		UpdatePermission: updatePerm,
+		sharedPermission: sharedPermission,
 	}
 	for _, opt := range opts {
 		opt(&pol)
@@ -320,8 +361,10 @@ func LegacyAuthorizationPermissions() map[string][]Permission {
 	}
 
 	for _, pol := range applyPols {
-		addUnique("k8s_resources:apply", pol.CreatePermission)
-		addUnique("k8s_resources:apply", pol.UpdatePermission)
+		create, _ := pol.PermissionsForWrite(false)
+		update, _ := pol.PermissionsForWrite(true)
+		addUnique("k8s_resources:apply", create)
+		addUnique("k8s_resources:apply", update)
 	}
 
 	for k := range out {

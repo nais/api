@@ -67,24 +67,20 @@ func init() {
 	iam.RegisterPermissions(
 		TargetKindAutoscaler,
 		iam.Action(PermissionAutoscalersCreate, "Create horizontal pod autoscalers.",
-			iam.OnEnv(), iam.OnLabels(),
-			iam.GrantTo(iam.RoleIDTeamMember, iam.RoleIDGitHubRepository)),
+			iam.OnEnv(), iam.OnLabels(), iam.ApplyCompatibilityOnly()),
 		iam.Action(PermissionAutoscalersUpdate, "Update horizontal pod autoscalers.",
-			iam.OnEnv(), iam.OnLabels(), iam.TwoState(),
-			iam.GrantTo(iam.RoleIDTeamMember, iam.RoleIDGitHubRepository)),
+			iam.OnEnv(), iam.OnLabels(), iam.TwoState(), iam.ApplyCompatibilityOnly()),
 	)
-	iam.RegisterApplyResource("autoscaling/v2", "HorizontalPodAutoscaler", TargetKindAutoscaler, PermissionAutoscalersCreate, PermissionAutoscalersUpdate)
+	iam.RegisterSharedApplyResource("autoscaling/v2", "HorizontalPodAutoscaler", TargetKindAutoscaler, PermissionAutoscalersCreate, PermissionAutoscalersUpdate)
 
 	iam.RegisterPermissions(
 		TargetKindPubSubTopic,
 		iam.Action(PermissionPubSubTopicsCreate, "Create Pub/Sub topic resources.",
-			iam.OnEnv(), iam.OnLabels(),
-			iam.GrantTo(iam.RoleIDTeamMember, iam.RoleIDGitHubRepository)),
+			iam.OnEnv(), iam.OnLabels(), iam.ApplyCompatibilityOnly()),
 		iam.Action(PermissionPubSubTopicsUpdate, "Update Pub/Sub topic resources.",
-			iam.OnEnv(), iam.OnLabels(), iam.TwoState(),
-			iam.GrantTo(iam.RoleIDTeamMember, iam.RoleIDGitHubRepository)),
+			iam.OnEnv(), iam.OnLabels(), iam.TwoState(), iam.ApplyCompatibilityOnly()),
 	)
-	iam.RegisterApplyResource("pubsub.cnrm.cloud.google.com/v1beta1", "PubSubTopic", TargetKindPubSubTopic, PermissionPubSubTopicsCreate, PermissionPubSubTopicsUpdate)
+	iam.RegisterSharedApplyResource("pubsub.cnrm.cloud.google.com/v1beta1", "PubSubTopic", TargetKindPubSubTopic, PermissionPubSubTopicsCreate, PermissionPubSubTopicsUpdate)
 
 	iam.RegisterPermissions(
 		TargetKindCloudIAMPolicy,
@@ -103,25 +99,21 @@ func init() {
 	iam.RegisterPermissions(
 		TargetKindAPIGateway,
 		iam.Action(PermissionAPIGatewaysCreate, "Create KrakenD API gateway and endpoint resources.",
-			iam.OnEnv(), iam.OnLabels(),
-			iam.GrantTo(iam.RoleIDTeamMember, iam.RoleIDGitHubRepository)),
+			iam.OnEnv(), iam.OnLabels(), iam.ApplyCompatibilityOnly()),
 		iam.Action(PermissionAPIGatewaysUpdate, "Update KrakenD API gateway and endpoint resources.",
-			iam.OnEnv(), iam.OnLabels(), iam.TwoState(),
-			iam.GrantTo(iam.RoleIDTeamMember, iam.RoleIDGitHubRepository)),
+			iam.OnEnv(), iam.OnLabels(), iam.TwoState(), iam.ApplyCompatibilityOnly()),
 	)
-	iam.RegisterApplyResource("krakend.nais.io/v1", "ApiEndpoints", TargetKindAPIGateway, PermissionAPIGatewaysCreate, PermissionAPIGatewaysUpdate)
-	iam.RegisterApplyResource("krakend.nais.io/v1", "Krakend", TargetKindAPIGateway, PermissionAPIGatewaysCreate, PermissionAPIGatewaysUpdate)
+	iam.RegisterSharedApplyResource("krakend.nais.io/v1", "ApiEndpoints", TargetKindAPIGateway, PermissionAPIGatewaysCreate, PermissionAPIGatewaysUpdate)
+	iam.RegisterSharedApplyResource("krakend.nais.io/v1", "Krakend", TargetKindAPIGateway, PermissionAPIGatewaysCreate, PermissionAPIGatewaysUpdate)
 
 	iam.RegisterPermissions(
 		TargetKindStorageClaim,
 		iam.Action(PermissionStorageClaimsCreate, "Create PersistentVolumeClaim resources.",
-			iam.OnEnv(), iam.OnLabels(),
-			iam.GrantTo(iam.RoleIDTeamMember, iam.RoleIDGitHubRepository)),
+			iam.OnEnv(), iam.OnLabels(), iam.ApplyCompatibilityOnly()),
 		iam.Action(PermissionStorageClaimsUpdate, "Update PersistentVolumeClaim resources.",
-			iam.OnEnv(), iam.OnLabels(), iam.TwoState(),
-			iam.GrantTo(iam.RoleIDTeamMember, iam.RoleIDGitHubRepository)),
+			iam.OnEnv(), iam.OnLabels(), iam.TwoState(), iam.ApplyCompatibilityOnly()),
 	)
-	iam.RegisterApplyResource("v1", "PersistentVolumeClaim", TargetKindStorageClaim, PermissionStorageClaimsCreate, PermissionStorageClaimsUpdate)
+	iam.RegisterSharedApplyResource("v1", "PersistentVolumeClaim", TargetKindStorageClaim, PermissionStorageClaimsCreate, PermissionStorageClaimsUpdate)
 
 	iam.RegisterPermissions(
 		TargetKindClusterServiceAccount,

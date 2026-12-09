@@ -29,6 +29,7 @@ import (
 	"github.com/nais/api/internal/workload/application"
 	"github.com/nais/api/internal/workload/secret"
 	"github.com/sirupsen/logrus"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime"
@@ -149,6 +150,42 @@ func TestVerticalSliceEndToEndRESTAndGraphQL(t *testing.T) {
 		_ = json.Unmarshal(rec.Body.Bytes(), &resp)
 		return rec, resp
 	}
+
+	t.Run("shared permission applies only ordinary resources", func(t *testing.T) {
+		deployerID := seedTeamAndUser(t, baseCtx, pool, "", "deployer@example.com")
+		deployer := &user.User{UUID: deployerID, Email: "deployer@example.com"}
+		role, err := iam.CreateRole(setupCtx, tadmin, iam.CreateRoleInput{
+			OwnerScope: iam.RoleOwnerTeam, OwnerTeamSlug: &payments, Name: "Manifest deployer",
+			Permissions: []iam.Permission{iam.PermissionKubernetesResourcesApply},
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := iam.GrantBinding(setupCtx, tadmin, iam.GrantBindingInput{
+			Principal: iam.UserPrincipal(deployerID, deployer.Email), RoleID: role.ID,
+			ScopeType: iam.ScopeTeam, TeamSlug: &payments, ConditionCEL: &devCond,
+		}); err != nil {
+			t.Fatal(err)
+		}
+
+		payload := `{"resources":[
+			{"apiVersion":"v1","kind":"ConfigMap","metadata":{"name":"deployer-config"},"data":{"key":"value"}},
+			{"apiVersion":"v1","kind":"Secret","metadata":{"name":"deployer-secret"}}
+		]}`
+		path := "/api/v1/teams/payments/environments/dev/apply"
+		for _, want := range []string{apply.StatusCreated, apply.StatusApplied} {
+			rec, resp := postApply(deployer, path, payload)
+			if rec.Code != http.StatusOK || len(resp.Results) != 2 ||
+				resp.Results[0].Status != want || resp.Results[1].Status != apply.StatusError ||
+				!strings.Contains(resp.Results[1].Error, string(secret.PermissionCreate)) {
+				t.Fatalf("expected %s and denied Secret: got %d %s", want, rec.Code, rec.Body.String())
+			}
+		}
+		secrets := dynamicClients["dev"].Resource(schema.GroupVersionResource{Version: "v1", Resource: "secrets"}).Namespace("payments")
+		if _, err := secrets.Get(baseCtx, "deployer-secret", metav1.GetOptions{}); !apierrors.IsNotFound(err) {
+			t.Fatalf("expected denied Secret to be absent, got %v", err)
+		}
+	})
 
 	// 1. Mixed REST /apply in payments/dev: Application MUST succeed, Secret MUST be denied and NOT written!
 	mixedPayload := `{

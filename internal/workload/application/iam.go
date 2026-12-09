@@ -17,7 +17,8 @@ func init() {
 		iam.Action(PermissionCreate, "Create applications.",
 			iam.OnEnv(),
 			iam.OnLabels(),
-			iam.GrantTo(iam.RoleIDTeamMember, iam.RoleIDGitHubRepository, iam.RoleIDApplicationWriter)),
+			iam.ApplyCompatibilityOnly(),
+			iam.GrantTo(iam.RoleIDApplicationWriter)),
 		iam.Action(PermissionUpdate, "Update application configuration, replicas, environment variables, and image.",
 			iam.OnEnv(),
 			iam.OnLabels(),
@@ -37,5 +38,5 @@ func init() {
 			iam.LegacyAuthz("applications:update")),
 	)
 
-	iam.RegisterApplyResource("nais.io/v1alpha1", "Application", TargetKindApplication, PermissionCreate, PermissionUpdate)
+	iam.RegisterSharedApplyResource("nais.io/v1alpha1", "Application", TargetKindApplication, PermissionCreate, PermissionUpdate)
 }

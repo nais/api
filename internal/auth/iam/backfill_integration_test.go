@@ -21,6 +21,7 @@ import (
 	"github.com/nais/api/internal/user"
 	"github.com/nais/api/internal/workload/application"
 	"github.com/nais/api/internal/workload/secret"
+	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 )
 
 func TestBackfillIdempotencyAndIAMEnforcement(t *testing.T) {
@@ -140,7 +141,14 @@ func TestBackfillIdempotencyAndIAMEnforcement(t *testing.T) {
 			RepositoryID: "7777",
 		},
 	}
-	appCreateCheck, _ := iam.CreateResourceCheck(application.PermissionCreate, payments, "dev", application.TargetKindApplication, "checkout", nil)
+	app := &unstructured.Unstructured{}
+	app.SetAPIVersion("nais.io/v1alpha1")
+	app.SetKind("Application")
+	app.SetName("checkout")
+	appCreateCheck, err := iam.ResolveApplyCheck(payments, "dev", nil, app)
+	if err != nil {
+		t.Fatal(err)
+	}
 	if _, err := iam.Check(makeCtx(repoActor), appCreateCheck); err != nil {
 		t.Fatalf("repo apply check failed: %v", err)
 	}

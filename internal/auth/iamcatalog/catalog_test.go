@@ -12,10 +12,12 @@ import (
 	"github.com/nais/api/internal/auth/iam"
 	"github.com/nais/api/internal/auth/iamcatalog"
 	"github.com/nais/api/internal/graph/ident"
+	"github.com/nais/api/internal/graph/pagination"
 	"github.com/nais/api/internal/persistence/opensearch"
 	"github.com/nais/api/internal/persistence/postgres"
 	"github.com/nais/api/internal/persistence/valkey"
 	"github.com/nais/api/internal/vulnerability"
+	"github.com/nais/api/internal/workload/config"
 	"github.com/nais/api/internal/workload/secret"
 	"github.com/nais/api/pkg/apiclient/protoapi"
 	"github.com/vektah/gqlparser/v2"
@@ -112,7 +114,7 @@ func TestPermissionCatalogIntegrity(t *testing.T) {
 		}
 		if got, ok := iam.LookupPermission(spec.Permission); !ok {
 			t.Errorf("LookupPermission(%q) returned false", spec.Permission)
-		} else if diff := cmp.Diff(spec, got); diff != "" {
+		} else if diff := cmp.Diff(spec, got, cmp.AllowUnexported(iam.PermissionSpec{})); diff != "" {
 			t.Errorf("LookupPermission(%q) mismatch (-want +got):\n%s", spec.Permission, diff)
 		}
 	}
@@ -241,29 +243,62 @@ func TestApplyWhitelistCompletelyCataloged(t *testing.T) {
 			Kind:       p.Resource.Kind,
 		})
 
-		createSpec, ok := iam.LookupPermission(p.CreatePermission)
-		if !ok {
-			t.Errorf("apply %s/%s unknown CreatePermission %q", p.Resource.APIVersion, p.Resource.Kind, p.CreatePermission)
-			continue
-		}
-		updateSpec, ok := iam.LookupPermission(p.UpdatePermission)
-		if !ok {
-			t.Errorf("apply %s/%s unknown UpdatePermission %q", p.Resource.APIVersion, p.Resource.Kind, p.UpdatePermission)
-			continue
-		}
-		if createSpec.TargetKind != p.TargetKind {
-			t.Errorf("apply %s/%s CreatePermission TargetKind = %q, want %q", p.Resource.APIVersion, p.Resource.Kind, createSpec.TargetKind, p.TargetKind)
-		}
-		if updateSpec.TargetKind != p.TargetKind {
-			t.Errorf("apply %s/%s UpdatePermission TargetKind = %q, want %q", p.Resource.APIVersion, p.Resource.Kind, updateSpec.TargetKind, p.TargetKind)
-		}
-		if !updateSpec.TwoStateUpdate {
-			t.Errorf("apply %s/%s UpdatePermission %q must require TwoStateUpdate", p.Resource.APIVersion, p.Resource.Kind, p.UpdatePermission)
+		protected := p.Resource.Kind == "Secret" || p.IndirectPower != ""
+		for _, update := range []bool{false, true} {
+			perm, fallback := p.PermissionsForWrite(update)
+			specific := p.CreatePermission
+			if update {
+				specific = p.UpdatePermission
+			}
+			if protected && (perm != specific || fallback != "") {
+				t.Errorf("%v must use only its specific permission, got %s and fallback %s", p.Resource, perm, fallback)
+			}
+			if !protected && (perm != iam.PermissionKubernetesResourcesApply || fallback != specific) {
+				t.Errorf("%v must use the shared permission or its specific fallback, got %s and %s", p.Resource, perm, fallback)
+			}
+			if specific == "" && !protected {
+				continue
+			}
+			spec, ok := iam.LookupPermission(specific)
+			if !ok {
+				t.Errorf("%v uses unknown specific permission %q", p.Resource, specific)
+				continue
+			}
+			if spec.TargetKind != p.TargetKind {
+				t.Errorf("%v permission %q targets %q, want %q", p.Resource, specific, spec.TargetKind, p.TargetKind)
+			}
+			if update && !spec.TwoStateUpdate {
+				t.Errorf("%v update permission %q must require both resource states", p.Resource, specific)
+			}
 		}
 	}
 
 	if diff := cmp.Diff(allowed, gotResources); diff != "" {
 		t.Errorf("apply whitelist mismatch (-whitelist +catalog):\n%s", diff)
+	}
+}
+
+func TestApplyPermissionPickerOffersSharedAndKeepsIndependentPermissions(t *testing.T) {
+	page, err := pagination.ParsePage(new(len(iam.AllPermissions())), nil, nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	listed := make(map[iam.Permission]bool)
+	for _, edge := range iam.ListAccessPermissions(page).Edges {
+		listed[iam.Permission(edge.Node.Name)] = edge.Node.CustomRoleAllowed
+	}
+	for _, perm := range []iam.Permission{iam.PermissionKubernetesResourcesApply, config.PermissionCreate, secret.PermissionUpdate, apply.PermissionClusterRBACUpdate, apply.PermissionCloudIAMPoliciesUpdate} {
+		if !listed[perm] {
+			t.Errorf("%s is missing as a custom role permission", perm)
+		}
+	}
+	for _, perm := range []iam.Permission{apply.PermissionAPIGatewaysCreate, apply.PermissionStorageClaimsUpdate} {
+		if _, ok := listed[perm]; ok {
+			t.Errorf("compatibility-only permission %s is still listed", perm)
+		}
+	}
+	if _, ok := iam.LookupPermission("workload_images.update"); ok {
+		t.Error("workload_images.update is still registered")
 	}
 }
 

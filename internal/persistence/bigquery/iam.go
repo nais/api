@@ -15,13 +15,13 @@ func init() {
 		iam.Action(PermissionCreate, "Create BigQuery table resources.",
 			iam.OnEnv(),
 			iam.OnLabels(),
-			iam.GrantTo(iam.RoleIDTeamMember, iam.RoleIDGitHubRepository)),
+			iam.ApplyCompatibilityOnly()),
 		iam.Action(PermissionUpdate, "Update BigQuery table resources.",
 			iam.OnEnv(),
 			iam.OnLabels(),
 			iam.TwoState(),
-			iam.GrantTo(iam.RoleIDTeamMember, iam.RoleIDGitHubRepository)),
+			iam.ApplyCompatibilityOnly()),
 	)
 
-	iam.RegisterApplyResource("bigquery.cnrm.cloud.google.com/v1beta1", "BigQueryTable", TargetKindBigQueryTable, PermissionCreate, PermissionUpdate)
+	iam.RegisterSharedApplyResource("bigquery.cnrm.cloud.google.com/v1beta1", "BigQueryTable", TargetKindBigQueryTable, PermissionCreate, PermissionUpdate)
 }

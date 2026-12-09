@@ -16,7 +16,7 @@ func init() {
 		iam.Action(PermissionCreate, "Create Kafka topics.",
 			iam.OnEnv(),
 			iam.OnLabels(),
-			iam.GrantTo(iam.RoleIDTeamMember, iam.RoleIDGitHubRepository)),
+			iam.ApplyCompatibilityOnly()),
 		iam.Action(PermissionUpdate, "Update Kafka topics.",
 			iam.OnEnv(),
 			iam.OnLabels(),
@@ -31,5 +31,5 @@ func init() {
 			iam.Indirect("Issues temporary Kafka TLS client credentials.")),
 	)
 
-	iam.RegisterApplyResource("kafka.nais.io/v1", "Topic", TargetKindKafkaTopic, PermissionCreate, PermissionUpdate)
+	iam.RegisterSharedApplyResource("kafka.nais.io/v1", "Topic", TargetKindKafkaTopic, PermissionCreate, PermissionUpdate)
 }

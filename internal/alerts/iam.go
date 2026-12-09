@@ -15,17 +15,17 @@ func init() {
 		iam.Action(PermissionCreate, "Create Prometheus probes, rules, monitors, and alert configurations.",
 			iam.OnEnv(),
 			iam.OnLabels(),
-			iam.GrantTo(iam.RoleIDTeamMember, iam.RoleIDGitHubRepository)),
+			iam.ApplyCompatibilityOnly()),
 		iam.Action(PermissionUpdate, "Update Prometheus probes, rules, monitors, and alert configurations.",
 			iam.OnEnv(),
 			iam.OnLabels(),
 			iam.TwoState(),
-			iam.GrantTo(iam.RoleIDTeamMember, iam.RoleIDGitHubRepository)),
+			iam.ApplyCompatibilityOnly()),
 	)
 
-	iam.RegisterApplyResource("monitoring.coreos.com/v1", "Probe", TargetKindMonitoringRule, PermissionCreate, PermissionUpdate)
-	iam.RegisterApplyResource("monitoring.coreos.com/v1", "PrometheusRule", TargetKindMonitoringRule, PermissionCreate, PermissionUpdate)
-	iam.RegisterApplyResource("monitoring.coreos.com/v1", "ServiceMonitor", TargetKindMonitoringRule, PermissionCreate, PermissionUpdate)
-	iam.RegisterApplyResource("monitoring.coreos.com/v1alpha1", "AlertmanagerConfig", TargetKindMonitoringRule, PermissionCreate, PermissionUpdate)
-	iam.RegisterApplyResource("nais.io/v1alpha1", "Alerts", TargetKindMonitoringRule, PermissionCreate, PermissionUpdate)
+	iam.RegisterSharedApplyResource("monitoring.coreos.com/v1", "Probe", TargetKindMonitoringRule, PermissionCreate, PermissionUpdate)
+	iam.RegisterSharedApplyResource("monitoring.coreos.com/v1", "PrometheusRule", TargetKindMonitoringRule, PermissionCreate, PermissionUpdate)
+	iam.RegisterSharedApplyResource("monitoring.coreos.com/v1", "ServiceMonitor", TargetKindMonitoringRule, PermissionCreate, PermissionUpdate)
+	iam.RegisterSharedApplyResource("monitoring.coreos.com/v1alpha1", "AlertmanagerConfig", TargetKindMonitoringRule, PermissionCreate, PermissionUpdate)
+	iam.RegisterSharedApplyResource("nais.io/v1alpha1", "Alerts", TargetKindMonitoringRule, PermissionCreate, PermissionUpdate)
 }
