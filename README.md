@@ -32,7 +32,9 @@ The example `.env` enables file-backed usersync for local development. If you al
 
 - `export-zitadel-tenant-users.csv` shows the tenant users exported to the local Zitadel organization, also with header `id,name,email`. To change the export, edit `import-google-users.csv`; the next sync reconciles the output. The nais.io CSV is independent of this export.
 
-Run `mise run local:setup` once for an existing local database to create any missing files from its users. Re-running setup on a seeded database preserves CSV edits. Usersync rereads the files on its regular 15-minute cycle: removing a user from `import-google-users.csv` removes that tenant account on sync. For an empty group, leave just the CSV header.
+Run `mise run local:setup` once for an existing local database to create any missing files from its users. Re-running setup on a seeded database preserves CSV edits. Removing a user from `import-google-users.csv` removes that tenant account on sync. For an empty group, leave just the CSV header.
+
+`USERSYNC_INTERVAL` sets the delay between sync attempts. The default is `15m`; `.env.example` uses `10s` for quicker local feedback. Restart the API after changing the interval. CSV edits are picked up on the next sync without a restart.
 
 The test suite uses [testcontainers](https://testcontainers.com/), and if you are using Colima you might need to follow
 the guidelines in the [testcontainers documentation](https://golang.testcontainers.org/system_requirements/using_colima/).

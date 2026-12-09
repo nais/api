@@ -20,12 +20,13 @@ import (
 	"github.com/zitadel/zitadel-go/v3/pkg/client/zitadel"
 )
 
-const usersyncInterval = 15 * time.Minute
-
 func newUsersyncer(ctx context.Context, pool *pgxpool.Pool, cfg *Config, log logrus.FieldLogger) (*usersyncer.Usersynchronizer, error) {
 	if !cfg.Usersync.Enabled {
 		log.Warningf("usersync is not enabled")
 		return nil, nil
+	}
+	if cfg.Usersync.Interval <= 0 {
+		return nil, fmt.Errorf("USERSYNC_INTERVAL must be greater than zero")
 	}
 	if cfg.Usersync.GroupFileDir != "" {
 		directory := localdirectory.Directory(cfg.Usersync.GroupFileDir)
@@ -72,7 +73,7 @@ func newUsersyncer(ctx context.Context, pool *pgxpool.Pool, cfg *Config, log log
 	return usersyncer.New(pool, cfg.TenantDomain, directory, naisUserSource, exporter, log)
 }
 
-func runUsersync(ctx context.Context, us *usersyncer.Usersynchronizer, log logrus.FieldLogger) error {
+func runUsersync(ctx context.Context, us *usersyncer.Usersynchronizer, interval time.Duration, log logrus.FieldLogger) error {
 	for {
 		func() {
 			if !leaderelection.IsLeader() {
@@ -109,7 +110,7 @@ func runUsersync(ctx context.Context, us *usersyncer.Usersynchronizer, log logru
 		select {
 		case <-ctx.Done():
 			return ctx.Err()
-		case <-time.After(usersyncInterval):
+		case <-time.After(interval):
 		}
 	}
 }

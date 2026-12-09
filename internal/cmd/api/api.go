@@ -429,7 +429,7 @@ func run(ctx context.Context, cfg *Config, log logrus.FieldLogger) error {
 
 	if userSync != nil {
 		wg.Go(func() error {
-			return runUsersync(ctx, userSync, usersyncLog)
+			return runUsersync(ctx, userSync, cfg.Usersync.Interval, usersyncLog)
 		})
 	}
 
