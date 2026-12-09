@@ -14,6 +14,7 @@ import (
 	liberatorv1 "github.com/nais/liberator/pkg/apis/nais.io/v1"
 	"github.com/nais/pgrator/pkg/api"
 	nais_io_v1 "github.com/nais/pgrator/pkg/api/v1"
+	"k8s.io/apimachinery/pkg/api/resource"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime"
@@ -194,6 +195,79 @@ func TestUpdatePostgresWithoutLabelsKeepsExistingLabelsAndUpdatesOtherFields(t *
 	}
 	if !pg.Spec.HighAvailability || pg.Spec.Resources.Cpu.String() != "200m" {
 		t.Errorf("non-label fields were not updated: %+v", pg.Spec)
+	}
+}
+
+func TestUpdatePostgresAutoExplain(t *testing.T) {
+	for _, tt := range []struct {
+		name        string
+		existing    bool
+		input       *bool
+		want        bool
+		wantChanges []*PostgresUpdatedActivityLogEntryDataUpdatedField
+	}{
+		{
+			name: "enable", input: new(true), want: true,
+			wantChanges: []*PostgresUpdatedActivityLogEntryDataUpdatedField{{
+				Field: "autoExplain", OldValue: new("false"), NewValue: new("true"),
+			}},
+		},
+		{
+			name: "explicitly disable", existing: true, input: new(false),
+			wantChanges: []*PostgresUpdatedActivityLogEntryDataUpdatedField{{
+				Field: "autoExplain", OldValue: new("true"), NewValue: new("false"),
+			}},
+		},
+		{name: "omitted preserves enabled", existing: true, want: true},
+		{name: "omitted preserves disabled"},
+		{name: "already enabled", existing: true, input: new(true), want: true},
+		{name: "already disabled", input: new(false)},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			pg := &nais_io_v1.Postgres{
+				ObjectMeta: metav1.ObjectMeta{
+					Name: "orders", Namespace: "team-a",
+					Labels:      map[string]string{"owner": "payments"},
+					Annotations: map[string]string{"example.com/setting": "preserved"},
+				},
+				Spec: nais_io_v1.PostgresSpec{
+					MajorVersion: "17", HighAvailability: true, AutoExplain: tt.existing,
+					Extensions: []nais_io_v1.PostgresExtension{{Name: "pg_trgm"}},
+					Resources: nais_io_v1.PostgresResources{
+						Cpu: resource.MustParse("100m"), Memory: resource.MustParse("512Mi"), DiskSize: resource.MustParse("10Gi"),
+					},
+					PITR: &nais_io_v1.PostgresPITRPolicy{WindowDays: new(int32(14))},
+				},
+			}
+			expected := pg.DeepCopy()
+			expected.Spec.AutoExplain = tt.want
+
+			changes, err := updateAutoExplain(pg, UpdatePostgresInput{AutoExplain: tt.input})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if diff := cmp.Diff(tt.wantChanges, changes); diff != "" {
+				t.Errorf("changes mismatch (-want +got):\n%s", diff)
+			}
+			gotObject, err := toUnstructuredWithoutZeroResources(pg)
+			if err != nil {
+				t.Fatal(err)
+			}
+			wantObject, err := toUnstructuredWithoutZeroResources(expected)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if diff := cmp.Diff(wantObject.Object, gotObject.Object); diff != "" {
+				t.Errorf("resource mismatch (-want +got):\n%s", diff)
+			}
+			got, err := toPostgres(gotObject, "dev")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got.AutoExplain != tt.want {
+				t.Errorf("round-trip autoExplain = %t, want %t", got.AutoExplain, tt.want)
+			}
+		})
 	}
 }
 

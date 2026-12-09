@@ -337,3 +337,49 @@ Test.gql("Team members can replace and clear Postgres extensions", function(t)
 		data = { updatePostgres = { postgres = { extensions = {} } } },
 	}
 end)
+
+Test.gql("Missing autoExplain defaults to false", function(t)
+	t.addHeader("x-user-email", member:email())
+	t.query [[{ team(slug: "pg-crud-team") { environment(name: "dev") {
+		postgres(name: "existing") { autoExplain }
+	} } }]]
+	t.check { data = { team = { environment = { postgres = { autoExplain = false } } } } }
+end)
+
+Test.gql("Non-members cannot change autoExplain", function(t)
+	t.addHeader("x-user-email", outsider:email())
+	t.query [[mutation { updatePostgres(input: {
+		name: "existing", environmentName: "dev", teamSlug: "pg-crud-team", autoExplain: true
+	}) { postgres { autoExplain } } }]]
+	t.check {
+		errors = { { locations = NotNull(), path = { "updatePostgres" }, message = Contains("You are authenticated") } },
+		data = Null,
+	}
+end)
+
+Test.gql("AutoExplain can be enabled, preserved when omitted, and explicitly disabled", function(t)
+	t.addHeader("x-user-email", member:email())
+	for _, step in ipairs({
+		{ input = "autoExplain: true",  enabled = true,  cpu = "100m" },
+		{ input = 'cpu: "200m"',        enabled = true,  cpu = "200m" },
+		{ input = "autoExplain: false", enabled = false, cpu = "200m" },
+	}) do
+		t.query(string.format([[mutation { updatePostgres(input: {
+			name: "existing", environmentName: "dev", teamSlug: "pg-crud-team", %s
+		}) { postgres { autoExplain majorVersion highAvailability backupRetentionDays resources { cpu memory diskSize } } } }]],
+			step.input))
+		local expected = {
+			autoExplain = step.enabled,
+			majorVersion = "17",
+			highAvailability = true,
+			backupRetentionDays = 14,
+			resources = { cpu = step.cpu, memory = "512Mi", diskSize = "30Gi" },
+		}
+		t.check { data = { updatePostgres = { postgres = expected } } }
+
+		t.query [[{ team(slug: "pg-crud-team") { environment(name: "dev") {
+			postgres(name: "existing") { autoExplain majorVersion highAvailability backupRetentionDays resources { cpu memory diskSize } }
+		} } }]]
+		t.check { data = { team = { environment = { postgres = expected } } } }
+	end
+end)

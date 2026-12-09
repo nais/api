@@ -54,6 +54,37 @@ func TestToPostgres(t *testing.T) {
 	}
 }
 
+func TestToPostgresAutoExplain(t *testing.T) {
+	for _, tt := range []struct {
+		name  string
+		value *bool
+		want  bool
+	}{
+		{name: "enabled", value: new(true), want: true},
+		{name: "explicitly disabled", value: new(false)},
+		{name: "missing defaults to false"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			spec := map[string]any{"majorVersion": "17"}
+			if tt.value != nil {
+				spec["autoExplain"] = *tt.value
+			}
+			obj := &unstructured.Unstructured{Object: map[string]any{
+				"apiVersion": "nais.io/v1", "kind": "Postgres",
+				"metadata": map[string]any{"name": "orders", "namespace": "my-team"},
+				"spec":     spec,
+			}}
+			got, err := toPostgres(obj, "dev")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got.AutoExplain != tt.want {
+				t.Errorf("autoExplain = %t, want %t", got.AutoExplain, tt.want)
+			}
+		})
+	}
+}
+
 func TestToPostgresWithoutExtensions(t *testing.T) {
 	obj := &unstructured.Unstructured{Object: map[string]any{
 		"apiVersion": "nais.io/v1", "kind": "Postgres",

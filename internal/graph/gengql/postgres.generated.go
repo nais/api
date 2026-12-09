@@ -684,6 +684,29 @@ func (ec *executionContext) fieldContext_Postgres_highAvailability(_ context.Con
 	return graphql.NewScalarFieldContext("Postgres", field, false, false, errors.New("field of type Boolean does not have child fields"))
 }
 
+func (ec *executionContext) _Postgres_autoExplain(ctx context.Context, field graphql.CollectedField, obj *postgres.Postgres) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Postgres_autoExplain(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.AutoExplain, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v bool) graphql.Marshaler {
+			return ec.marshalNBoolean2bool(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Postgres_autoExplain(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("Postgres", field, false, false, errors.New("field of type Boolean does not have child fields"))
+}
+
 func (ec *executionContext) _Postgres_resources(ctx context.Context, field graphql.CollectedField, obj *postgres.Postgres) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -4214,7 +4237,7 @@ func (ec *executionContext) unmarshalInputUpdatePostgresInput(ctx context.Contex
 		asMap[k] = v
 	}
 
-	fieldsInOrder := [...]string{"name", "environmentName", "teamSlug", "highAvailability", "cpu", "memory", "diskSize", "extensions", "labels", "backupRetentionDays"}
+	fieldsInOrder := [...]string{"name", "environmentName", "teamSlug", "highAvailability", "autoExplain", "cpu", "memory", "diskSize", "extensions", "labels", "backupRetentionDays"}
 	for _, k := range fieldsInOrder {
 		v, ok := asMap[k]
 		if !ok {
@@ -4249,6 +4272,13 @@ func (ec *executionContext) unmarshalInputUpdatePostgresInput(ctx context.Contex
 				return it, err
 			}
 			it.HighAvailability = data
+		case "autoExplain":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("autoExplain"))
+			data, err := ec.unmarshalOBoolean2ᚖbool(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.AutoExplain = data
 		case "cpu":
 			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("cpu"))
 			data, err := ec.unmarshalOString2ᚖstring(ctx, v)
@@ -4712,6 +4742,11 @@ func (ec *executionContext) _Postgres(ctx context.Context, sel ast.SelectionSet,
 			}
 		case "highAvailability":
 			out.Values[i] = ec._Postgres_highAvailability(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				atomic.AddUint32(&out.Invalids, 1)
+			}
+		case "autoExplain":
+			out.Values[i] = ec._Postgres_autoExplain(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
 				atomic.AddUint32(&out.Invalids, 1)
 			}
