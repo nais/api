@@ -49,7 +49,7 @@ We use [sqlc](https://sqlc.dev) to generate Go code from SQL queries.
 Each domain should have a `queries` directory with the SQL queries for that domain.
 See step 2 in the previous section for how to configure sqlc.
 
-When a `.sql` file is changed, run `make generate-sql` to generate the necessary code.
+When a `.sql` file is changed, run `mise run generate:sql` to generate the necessary code.
 
 ## Dataloaders
 
@@ -64,7 +64,7 @@ For an example, check the [internal/team/dataloader.go](../internal/team/dataloa
 
 We have defined a set of practices for the Graph-API in the [graphql_practices.md](graphql_practices.md) file.
 
-Whenever a `.graphqls` file is changed, run `make generate-graphql` to generate the necessary code and documentation.
+Whenever a `.graphqls` file is changed, run `mise run generate:graphql` to generate the necessary code and documentation.
 
 ## Audit logging
 

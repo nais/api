@@ -340,10 +340,10 @@ These tests are written in Lua and can be found in the `integration_tests` direc
 
 A spec file is generated to support auto-completion using the Lua language server.
 
-When running `make test` the integration tests will be run as part of the test suite.
-If you only want to run the integration tests, and get information about coverage, you can run `make integration-test`.
+Run `mise run test` for the full test suite, including integration tests.
+To write an integration test coverage profile to `hack/coverprofile.txt`, run `mise run test --coverage`.
 
-To run the integration tests in watch mode, run `make integration_test_ui`.
+To run the integration tests in watch mode, run `mise run test:ui`.
 This will start a web server on `localhost:9876` where you can see the test results.
 They will be re-run every time you save a `.lua` file.
 
