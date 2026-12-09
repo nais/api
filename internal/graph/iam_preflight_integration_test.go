@@ -525,6 +525,133 @@ func TestViewerAccessPreflightBatchHiddenTargetsAndExpiryRace(t *testing.T) {
 		}
 	})
 
+	t.Run("team grant subjects with inheritance", func(t *testing.T) {
+		grant := func(ctx context.Context, input iam.GrantBindingInput) *iam.Binding {
+			t.Helper()
+			input.Principal = devPrincipal
+			input.ScopeType = iam.ScopeTenant
+			binding, err := iam.GrantBinding(ctx, tadminPrincipal, input)
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() {
+				if _, err := pool.Exec(baseCtx, `DELETE FROM iam_bindings WHERE id = $1`, binding.ID); err != nil {
+					t.Error(err)
+				}
+			})
+			return binding
+		}
+		roleID := iam.RoleIDApplicationWriter
+		matching := grant(setupCtx, iam.GrantBindingInput{
+			RoleID: roleID, ConditionCEL: new(`resource.team == "payments" && (resource.environment == "dev" || "app" in resource.labels)`),
+		})
+		grant(setupCtx, iam.GrantBindingInput{
+			RoleID: roleID, ConditionCEL: new(`resource.team == "vault-team" && resource.environment == "dev"`),
+		})
+		grant(setupCtx, iam.GrantBindingInput{RoleID: iam.RoleIDTeamCreator})
+		revoked := grant(setupCtx, iam.GrantBindingInput{RoleID: roleID})
+		if _, err := iam.RevokeBinding(setupCtx, tadminPrincipal, iam.RevokeBindingInput{BindingID: revoked.ID}); err != nil {
+			t.Fatal(err)
+		}
+		previous := iam.NewContext(setupCtx, pool, iam.WithClock(func() time.Time { return t0.Add(-time.Hour) }))
+		grant(previous, iam.GrantBindingInput{RoleID: roleID, ExpiresAt: &t0})
+
+		const query = `query($inheritance: TeamAccessGrantInheritance, $first: Int, $after: Cursor, $filter: AccessGrantSubjectFilter = {search:"dev@example.com"}) {
+			team(slug: "payments") {
+				accessGrantSubjects(inheritance: $inheritance, filter: $filter, first: $first, after: $after) {
+					nodes { id scope recipient { ... on User { email } } grants { nodes { id scope condition } } }
+					pageInfo { totalCount endCursor hasNextPage }
+					facets { recipientTypes { value count } }
+				}
+			}
+		}`
+		read := func(actor authz.AuthenticatedUser, vars map[string]any) map[string]any {
+			t.Helper()
+			got := execGQL(actor, query, vars)
+			if got["errors"] != nil {
+				t.Fatalf("team grants (%v): %v", vars, got)
+			}
+			return got["data"].(map[string]any)["team"].(map[string]any)["accessGrantSubjects"].(map[string]any)
+		}
+		onlySubject := func(conn map[string]any, scope string) map[string]any {
+			t.Helper()
+			nodes := conn["nodes"].([]any)
+			if len(nodes) != 1 {
+				t.Fatalf("expected one %s row: %v", scope, conn)
+			}
+			node := nodes[0].(map[string]any)
+			if node["scope"] != scope || node["recipient"].(map[string]any)["email"] != "dev@example.com" {
+				t.Fatalf("expected dev's %s row: %v", scope, node)
+			}
+			return node
+		}
+		grantsOf := func(node map[string]any) []any { return node["grants"].(map[string]any)["nodes"].([]any) }
+		direct := onlySubject(read(devActor, nil), "TEAM")
+		if explicit := onlySubject(read(devActor, map[string]any{"inheritance": "TEAM_ONLY"}), "TEAM"); !cmp.Equal(direct, explicit) {
+			t.Errorf("the default must continue to show only grants issued on the team: %v", explicit)
+		}
+		if grants := grantsOf(direct); len(grants) != 1 || grants[0].(map[string]any)["scope"] != "TEAM" {
+			t.Fatalf("unexpected direct grants: %v", grants)
+		}
+		inherited := onlySubject(read(tadminActor, map[string]any{"inheritance": "INHERITED_ONLY"}), "TENANT")
+		wantInherited := map[string]any{
+			"id": (&iam.AccessGrant{Binding: matching}).ID().String(), "scope": "TENANT", "condition": *matching.ConditionCEL,
+		}
+		if diff := cmp.Diff([]any{wantInherited}, grantsOf(inherited)); diff != "" {
+			t.Errorf("inherited grants (-want +got):\n%s", diff)
+		}
+		if direct["id"] == inherited["id"] {
+			t.Fatalf("rows for the same recipient must have different IDs: %v", direct["id"])
+		}
+		first := read(tadminActor, map[string]any{"inheritance": "INCLUDE_INHERITED", "first": 1})
+		info := first["pageInfo"].(map[string]any)
+		if info["totalCount"] != float64(2) || info["hasNextPage"] != true || !cmp.Equal(onlySubject(first, "TEAM"), direct) {
+			t.Fatalf("the team row should come first, with the inherited row on the next page: %v", first)
+		}
+		if facets := first["facets"].(map[string]any)["recipientTypes"].([]any); !slices.ContainsFunc(facets, func(f any) bool {
+			return cmp.Equal(f, map[string]any{"value": "USER", "count": float64(2)})
+		}) {
+			t.Errorf("the user facet should count both rows, including the next page: %v", facets)
+		}
+		next := read(tadminActor, map[string]any{"inheritance": "INCLUDE_INHERITED", "first": 1, "after": info["endCursor"]})
+		if next["pageInfo"].(map[string]any)["hasNextPage"] != false || !cmp.Equal(onlySubject(next, "TENANT"), inherited) {
+			t.Errorf("the inherited row should be separate and keep its inherited-only ID: %v", next)
+		}
+		filtered := read(tadminActor, map[string]any{
+			"inheritance": "INCLUDE_INHERITED",
+			"filter":      map[string]any{"search": "dev@example.com", "expiresBefore": deadline.Format(time.RFC3339)},
+		})
+		if !cmp.Equal(onlySubject(filtered, "TEAM"), direct) {
+			t.Errorf("the expiry filter must not also select the recipient's non-expiring inherited row: %v", filtered)
+		}
+
+		const nodeQuery = `query($id: ID!) {
+			node(id: $id) {
+				... on AccessGrantSubject {
+					id scope recipient { ... on User { email } }
+					grants { nodes { id scope condition } }
+				}
+			}
+		}`
+		checkNode := func(actor authz.AuthenticatedUser, want map[string]any) {
+			t.Helper()
+			got := execGQL(actor, nodeQuery, map[string]any{"id": want["id"]})
+			if got["errors"] != nil || !cmp.Equal(got["data"].(map[string]any)["node"], want) {
+				t.Errorf("node lookup should return only grants from its own row: %v", got)
+			}
+		}
+		checkNode(devActor, direct)
+		checkNode(tadminActor, inherited)
+		for _, mode := range []string{"INCLUDE_INHERITED", "INHERITED_ONLY"} {
+			if denied := execGQL(devActor, query, map[string]any{"inheritance": mode}); !strings.Contains(fmt.Sprint(denied["errors"]), "You do not have permission") {
+				t.Errorf("%s must require tenant read access: %v", mode, denied)
+			}
+		}
+		if denied := execGQL(devActor, nodeQuery, map[string]any{"id": inherited["id"]}); !strings.Contains(fmt.Sprint(denied["errors"]), "Resource not found.") {
+			t.Errorf("inherited subject lookup must also require tenant read access: %v", denied)
+		}
+	})
+
 	t.Run("Valkey creation availability and exact authorization", func(t *testing.T) {
 		const availabilityQuery = `query($team: Slug!) {
 			viewerAccess(checks:[

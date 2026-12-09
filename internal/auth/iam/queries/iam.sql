@@ -499,6 +499,11 @@ ORDER BY
 	u.id ASC
 ;
 
+-- name: AccessGrantTeamExists :one
+SELECT EXISTS (
+	SELECT 1 FROM teams WHERE slug = @team_slug::slug
+);
+
 -- name: ListBindingsInScope :many
 SELECT
 	*

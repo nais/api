@@ -92,7 +92,7 @@ func resolveAccessRecipient(ctx context.Context, id ident.Ident, team *slug.Slug
 	}
 }
 
-func accessGrantSubjects(ctx context.Context, team *slug.Slug, filter *iam.AccessGrantSubjectFilter, first *int, after *pagination.Cursor, last *int, before *pagination.Cursor) (*iam.AccessGrantSubjectConnection, error) {
+func accessGrantSubjects(ctx context.Context, team *slug.Slug, inheritance iam.TeamAccessGrantInheritance, filter *iam.AccessGrantSubjectFilter, first *int, after *pagination.Cursor, last *int, before *pagination.Cursor) (*iam.AccessGrantSubjectConnection, error) {
 	actor, err := iam.PrincipalFromContext(ctx)
 	if err != nil {
 		return nil, err
@@ -101,7 +101,7 @@ func accessGrantSubjects(ctx context.Context, team *slug.Slug, filter *iam.Acces
 	if err != nil {
 		return nil, err
 	}
-	subjects, err := iam.ListAccessGrantSubjects(ctx, actor, team, filter, page)
+	subjects, err := iam.ListAccessGrantSubjects(ctx, actor, team, inheritance, filter, page)
 	return subjects, accessManagementError(err)
 }
 

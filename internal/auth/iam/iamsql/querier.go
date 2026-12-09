@@ -10,6 +10,7 @@ import (
 )
 
 type Querier interface {
+	AccessGrantTeamExists(ctx context.Context, teamSlug slug.Slug) (bool, error)
 	AddCustomRolePermission(ctx context.Context, arg AddCustomRolePermissionParams) error
 	CreateBinding(ctx context.Context, arg CreateBindingParams) (*IamBinding, error)
 	CreateCustomRole(ctx context.Context, arg CreateCustomRoleParams) (*IamCustomRole, error)

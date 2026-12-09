@@ -362,8 +362,7 @@ func evaluateState(
 		if targetScope == ScopeTenant && isPredefinedTeamRole(b.RoleID) {
 			continue
 		}
-		// Legacy tenant assignments did not confer team-only permissions.
-		if b.Source == BindingSourceMigrationBackfill && b.ScopeType == ScopeTenant && !spec.SupportsScope(ScopeTenant) {
+		if !bindingCanGrantPermission(b, spec) {
 			continue
 		}
 
@@ -371,10 +370,6 @@ func evaluateState(
 		if role == nil || !slices.Contains(role.Permissions, req.Permission) {
 			continue
 		}
-		if isGrantManagementPermission(req.Permission) && (!isAdministrativeRole(b.RoleID) || b.ConditionCEL != nil) {
-			continue
-		}
-
 		if b.ConditionCEL != nil && *b.ConditionCEL != "" {
 			condOK, err := evaluateCondition(ctx, *b.ConditionCEL, state)
 			if err != nil {
@@ -394,6 +389,14 @@ func evaluateState(
 	}
 
 	return matched, sawUnresolved, firstEvalErr
+}
+
+func bindingCanGrantPermission(b *Binding, spec PermissionSpec) bool {
+	// Legacy tenant assignments did not confer team-only permissions.
+	if b.Source == BindingSourceMigrationBackfill && b.ScopeType == ScopeTenant && !spec.SupportsScope(ScopeTenant) {
+		return false
+	}
+	return !isGrantManagementPermission(spec.Permission) || (isAdministrativeRole(b.RoleID) && b.ConditionCEL == nil)
 }
 
 func scopeMatchesTarget(bindingScope ScopeType, bindingTeam *slug.Slug, targetTeam *slug.Slug) bool {

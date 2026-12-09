@@ -242,6 +242,7 @@ type ComplexityRoot struct {
 		ID             func(childComplexity int) int
 		Recipient      func(childComplexity int) int
 		RepositoryName func(childComplexity int) int
+		Scope          func(childComplexity int) int
 	}
 
 	AccessGrantSubjectConnection struct {
@@ -3175,7 +3176,7 @@ type ComplexityRoot struct {
 	}
 
 	Team struct {
-		AccessGrantSubjects       func(childComplexity int, filter *iam.AccessGrantSubjectFilter, first *int, after *pagination.Cursor, last *int, before *pagination.Cursor) int
+		AccessGrantSubjects       func(childComplexity int, filter *iam.AccessGrantSubjectFilter, first *int, after *pagination.Cursor, last *int, before *pagination.Cursor, inheritance *iam.TeamAccessGrantInheritance) int
 		ActivityLog               func(childComplexity int, first *int, after *pagination.Cursor, last *int, before *pagination.Cursor, filter *activitylog.ActivityLogFilter) int
 		Alerts                    func(childComplexity int, first *int, after *pagination.Cursor, last *int, before *pagination.Cursor, orderBy *alerts.AlertOrder, filter *alerts.TeamAlertsFilter) int
 		Applications              func(childComplexity int, first *int, after *pagination.Cursor, last *int, before *pagination.Cursor, orderBy *application.ApplicationOrder, filter *application.TeamApplicationsFilter) int
@@ -4888,6 +4889,13 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.AccessGrantSubject.RepositoryName(childComplexity), true
+
+	case "AccessGrantSubject.scope":
+		if e.ComplexityRoot.AccessGrantSubject.Scope == nil {
+			break
+		}
+
+		return e.ComplexityRoot.AccessGrantSubject.Scope(childComplexity), true
 
 	case "AccessGrantSubjectConnection.edges":
 		if e.ComplexityRoot.AccessGrantSubjectConnection.Edges == nil {
@@ -18020,7 +18028,7 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 			return 0, false
 		}
 
-		return e.ComplexityRoot.Team.AccessGrantSubjects(childComplexity, args["filter"].(*iam.AccessGrantSubjectFilter), args["first"].(*int), args["after"].(*pagination.Cursor), args["last"].(*int), args["before"].(*pagination.Cursor)), true
+		return e.ComplexityRoot.Team.AccessGrantSubjects(childComplexity, args["filter"].(*iam.AccessGrantSubjectFilter), args["first"].(*int), args["after"].(*pagination.Cursor), args["last"].(*int), args["before"].(*pagination.Cursor), args["inheritance"].(*iam.TeamAccessGrantInheritance)), true
 
 	case "Team.activityLog":
 		if e.ComplexityRoot.Team.ActivityLog == nil {
@@ -28382,9 +28390,15 @@ extend type Mutation {
 }
 
 extend type Team {
-	"Recipients with active grants issued directly on this team. Team owners and regular team members come first, in that order, followed by other recipients alphabetically."
+	"""
+	Recipients with active grants on this team. By default, only grants issued on this team are listed.
+	Including inherited grants also requires tenant-level ` + "`" + `iam.bindings.read` + "`" + `.
+	A recipient with both team and inherited grants appears once per assignment scope.
+	Inherited grants contain team-applicable permissions and may still depend on resource conditions.
+	This is not a calculation of a user's effective access.
+	"""
 	accessGrantSubjects(
-		"Filter recipients and the grants they hold directly on this team."
+		"Filter recipients and the grants they hold."
 		filter: AccessGrantSubjectFilter
 		"Return the first recipients in the list."
 		first: Int
@@ -28394,7 +28408,19 @@ extend type Team {
 		last: Int
 		"Return recipients before this cursor."
 		before: Cursor
+		"Whether to include grants inherited from the tenant."
+		inheritance: TeamAccessGrantInheritance
 	): AccessGrantSubjectConnection!
+}
+
+"Controls which assignment scopes are shown on a team's access list."
+enum TeamAccessGrantInheritance {
+	"Show grants issued on this team only. This is the default."
+	TEAM_ONLY
+	"Show both team grants and grants inherited from the tenant."
+	INCLUDE_INHERITED
+	"Show only grants inherited from the tenant."
+	INHERITED_ONLY
 }
 
 extend type User {
@@ -28764,10 +28790,12 @@ enum AccessGrantSubjectType {
 	REPOSITORY
 }
 
-"A recipient with one or more active grants issued directly at the selected scope."
+"A recipient with one or more active grants at a single assignment scope."
 type AccessGrantSubject implements Node {
 	"The global identifier of this recipient's grant group at this scope."
 	id: ID!
+	"The scope at which these grants were issued. TENANT denotes inherited grants when listed on a team."
+	scope: AccessGrantScope!
 	"The user or service account receiving the grants. Null for groups and repositories."
 	recipient: AccessGrantRecipient
 	"The group of users receiving the grants, if applicable."
@@ -28795,7 +28823,7 @@ type AccessGrantSubjectConnection {
 	edges: [AccessGrantSubjectEdge!]!
 	"Pagination information."
 	pageInfo: PageInfo!
-	"Distinct recipient counts across all pages. Each facet ignores its own filter."
+	"Recipient row counts across all pages. A recipient counts once per assignment scope. Each facet ignores its own filter."
 	facets: AccessGrantSubjectFacets!
 }
 
@@ -28826,7 +28854,7 @@ type AccessGrantSubjectFacets {
 type AccessGrantSubjectTypeFacet {
 	"The type of recipient."
 	value: AccessGrantSubjectType!
-	"Number of matching recipients."
+	"Number of matching recipient rows."
 	count: Int!
 }
 
@@ -28844,7 +28872,7 @@ type AccessGrantRoleFacet {
 	roleID: ID!
 	"The name of the role."
 	name: String!
-	"Number of matching recipients."
+	"Number of matching recipient rows."
 	count: Int!
 }
 
@@ -41053,6 +41081,8 @@ func (ec *executionContext) childFields_AccessGrantSubject(ctx context.Context, 
 	switch field.Name {
 	case "id":
 		return ec.fieldContext_AccessGrantSubject_id(ctx, field)
+	case "scope":
+		return ec.fieldContext_AccessGrantSubject_scope(ctx, field)
 	case "recipient":
 		return ec.fieldContext_AccessGrantSubject_recipient(ctx, field)
 	case "audience":

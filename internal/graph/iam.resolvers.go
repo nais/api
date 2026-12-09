@@ -259,7 +259,7 @@ func (r *queryResolver) AccessGrants(ctx context.Context, filter *iam.AccessGran
 }
 
 func (r *queryResolver) AccessGrantSubjects(ctx context.Context, filter *iam.AccessGrantSubjectFilter, first *int, after *pagination.Cursor, last *int, before *pagination.Cursor) (*iam.AccessGrantSubjectConnection, error) {
-	return accessGrantSubjects(ctx, nil, filter, first, after, last, before)
+	return accessGrantSubjects(ctx, nil, iam.TeamAccessGrantsOnly, filter, first, after, last, before)
 }
 
 func (r *serviceAccountResolver) AccessGrants(ctx context.Context, obj *serviceaccount.ServiceAccount, filter *iam.ServiceAccountAccessGrantsFilter, first *int, after *pagination.Cursor, last *int, before *pagination.Cursor) (*iam.AccessGrantConnection, error) {
@@ -270,8 +270,12 @@ func (r *serviceAccountResolver) AccessGrants(ctx context.Context, obj *servicea
 	return recipientAccessGrants(ctx, iam.ServiceAccountPrincipal(obj.UUID, obj.Name), team, first, after, last, before)
 }
 
-func (r *teamResolver) AccessGrantSubjects(ctx context.Context, obj *team.Team, filter *iam.AccessGrantSubjectFilter, first *int, after *pagination.Cursor, last *int, before *pagination.Cursor) (*iam.AccessGrantSubjectConnection, error) {
-	return accessGrantSubjects(ctx, &obj.Slug, filter, first, after, last, before)
+func (r *teamResolver) AccessGrantSubjects(ctx context.Context, obj *team.Team, filter *iam.AccessGrantSubjectFilter, first *int, after *pagination.Cursor, last *int, before *pagination.Cursor, inheritance *iam.TeamAccessGrantInheritance) (*iam.AccessGrantSubjectConnection, error) {
+	mode := iam.TeamAccessGrantsOnly
+	if inheritance != nil {
+		mode = *inheritance
+	}
+	return accessGrantSubjects(ctx, &obj.Slug, mode, filter, first, after, last, before)
 }
 
 func (r *userResolver) AccessGrants(ctx context.Context, obj *user.User, filter *iam.UserAccessGrantsFilter, first *int, after *pagination.Cursor, last *int, before *pagination.Cursor) (*iam.AccessGrantConnection, error) {

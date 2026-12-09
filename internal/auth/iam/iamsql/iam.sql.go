@@ -11,6 +11,19 @@ import (
 	"github.com/nais/api/internal/slug"
 )
 
+const accessGrantTeamExists = `-- name: AccessGrantTeamExists :one
+SELECT EXISTS (
+	SELECT 1 FROM teams WHERE slug = $1::slug
+)
+`
+
+func (q *Queries) AccessGrantTeamExists(ctx context.Context, teamSlug slug.Slug) (bool, error) {
+	row := q.db.QueryRow(ctx, accessGrantTeamExists, teamSlug)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
 const addCustomRolePermission = `-- name: AddCustomRolePermission :exec
 INSERT INTO
 	iam_custom_role_permissions (role_id, permission)

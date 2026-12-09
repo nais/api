@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/google/uuid"
 	"github.com/nais/api/internal/auth/iam/iamsql"
 	"github.com/nais/api/internal/graph/apierror"
 	"github.com/nais/api/internal/graph/ident"
@@ -24,6 +25,8 @@ type AccessGrantSubject struct {
 func (*AccessGrantSubject) IsNode() {}
 
 func (s *AccessGrantSubject) ID() ident.Ident { return s.id }
+
+func (s *AccessGrantSubject) Scope() ScopeType { return s.bindings[0].ScopeType }
 
 func (s *AccessGrantSubject) RepresentativeGrant() *AccessGrant {
 	return &AccessGrant{Binding: s.bindings[0]}
@@ -45,16 +48,12 @@ func (s *AccessGrantSubject) Grants(first *int, after *pagination.Cursor, last *
 	return accessGrantConnection(s.bindings, page, nil), nil
 }
 
-func ListAccessGrantSubjects(ctx context.Context, actor Principal, team *slug.Slug, input *AccessGrantSubjectFilter, page *pagination.Pagination) (*AccessGrantSubjectConnection, error) {
-	bindings, err := ListBindings(ctx, actor, AccessScope(nil, team), team, false)
+func ListAccessGrantSubjects(ctx context.Context, actor Principal, team *slug.Slug, inheritance TeamAccessGrantInheritance, input *AccessGrantSubjectFilter, page *pagination.Pagination) (*AccessGrantSubjectConnection, error) {
+	bindings, err := listSubjectBindings(ctx, actor, team, inheritance)
 	if err != nil {
 		return nil, err
 	}
-	scopeKey := string(ScopeTenant)
-	if team != nil {
-		scopeKey = team.String()
-	}
-	subjects := groupAccessGrantSubjects(scopeKey, bindings)
+	subjects := groupAccessGrantSubjects(team, bindings)
 	filter, err := prepareAccessGrantSubjectFilter(input)
 	if err != nil {
 		return nil, err
@@ -63,24 +62,42 @@ func ListAccessGrantSubjects(ctx context.Context, actor Principal, team *slug.Sl
 	if filter.Search != nil {
 		search = strings.TrimSpace(*filter.Search)
 	}
-	filter.excluded, err = prepareAccessGrantSubjectRecipients(ctx, scopeKey, subjects, search)
+	filter.excluded, err = prepareAccessGrantSubjectRecipients(ctx, subjects, search)
 	if err != nil {
 		return nil, err
 	}
 	return accessGrantSubjectConnection(team, subjects, filter, page), nil
 }
 
-func prepareAccessGrantSubjectRecipients(ctx context.Context, scopeKey string, subjects []*AccessGrantSubject, search string) (map[ident.Ident]bool, error) {
+func prepareAccessGrantSubjectRecipients(ctx context.Context, subjects []*AccessGrantSubject, search string) (map[ident.Ident]bool, error) {
+	type recipientLabelKey struct {
+		kind PrincipalKind
+		id   uuid.UUID
+	}
+	bySubject := make(map[ident.Ident]recipientLabelKey)
+	labels := make(map[recipientLabelKey]*iamsql.ListAccessGrantRecipientLabelsRow)
 	params := iamsql.ListAccessGrantRecipientLabelsParams{Search: search}
 	for _, subject := range subjects {
 		binding := subject.bindings[0]
-		if binding.UserID != nil {
-			params.UserIds = append(params.UserIds, *binding.UserID)
-		} else if binding.ServiceAccountID != nil {
-			params.ServiceAccountIds = append(params.ServiceAccountIds, *binding.ServiceAccountID)
+		var key recipientLabelKey
+		switch {
+		case binding.UserID != nil:
+			key = recipientLabelKey{PrincipalUser, *binding.UserID}
+		case binding.ServiceAccountID != nil:
+			key = recipientLabelKey{PrincipalServiceAccount, *binding.ServiceAccountID}
+		default:
+			continue
+		}
+		bySubject[subject.id] = key
+		if _, exists := labels[key]; !exists {
+			labels[key] = nil
+			if key.kind == PrincipalUser {
+				params.UserIds = append(params.UserIds, key.id)
+			} else {
+				params.ServiceAccountIds = append(params.ServiceAccountIds, key.id)
+			}
 		}
 	}
-	labels := make(map[ident.Ident]*iamsql.ListAccessGrantRecipientLabelsRow)
 	if len(params.UserIds)+len(params.ServiceAccountIds) > 0 {
 		q, err := db(ctx)
 		if err != nil {
@@ -91,7 +108,7 @@ func prepareAccessGrantSubjectRecipients(ctx context.Context, scopeKey string, s
 			return nil, err
 		}
 		for _, row := range rows {
-			labels[ident.NewIdent(accessGrantSubjectIdent, scopeKey, row.PrincipalKind, row.ID.String())] = row
+			labels[recipientLabelKey{PrincipalKind(row.PrincipalKind), row.ID}] = row
 		}
 	}
 
@@ -102,17 +119,19 @@ func prepareAccessGrantSubjectRecipients(ctx context.Context, scopeKey string, s
 	keys := make(map[ident.Ident]sortKey, len(subjects))
 	excluded := make(map[ident.Ident]bool)
 	for _, subject := range subjects {
-		key := sortKey{priority: 2}
+		key := sortKey{priority: 3}
 		var matches bool
-		switch row, audience, repository := labels[subject.id], subject.Audience(), subject.RepositoryName(); {
+		switch row, audience, repository := labels[bySubject[subject.id]], subject.Audience(), subject.RepositoryName(); {
 		case row != nil:
 			key.label, matches = row.Label, row.MatchesSearch
 		case audience != nil:
 			switch *audience {
-			case AudienceTenantUsers, AudienceTeamOwners:
+			case AudienceTeamOwners:
 				key.priority = 0
 			case AudienceTeamMembers:
 				key.priority = 1
+			case AudienceTenantUsers:
+				key.priority = 2
 			}
 			key.label = audience.label()
 			matches = containsFold(key.label, search)
@@ -131,7 +150,10 @@ func prepareAccessGrantSubjectRecipients(ctx context.Context, scopeKey string, s
 	}
 	slices.SortFunc(subjects, func(a, b *AccessGrantSubject) int {
 		ka, kb := keys[a.id], keys[b.id]
-		return cmp.Or(cmp.Compare(ka.priority, kb.priority), strings.Compare(ka.label, kb.label), strings.Compare(a.id.ID, b.id.ID))
+		return cmp.Or(
+			cmp.Compare(ka.priority, kb.priority), strings.Compare(ka.label, kb.label),
+			cmp.Compare(a.Scope(), b.Scope()), strings.Compare(a.id.ID, b.id.ID),
+		)
 	})
 	return excluded, nil
 }
@@ -142,8 +164,14 @@ func GetAccessGrantSubject(ctx context.Context, id ident.Ident) (*AccessGrantSub
 		return nil, apierror.ErrNotFound
 	}
 	var team *slug.Slug
+	inheritance := TeamAccessGrantsOnly
 	if scopeKey != string(ScopeTenant) {
-		teamSlug := slug.Slug(scopeKey)
+		teamKey := scopeKey
+		if target, ok := strings.CutPrefix(scopeKey, inheritedSubjectPrefix); ok {
+			inheritance = TeamAccessGrantsInheritedOnly
+			teamKey = target
+		}
+		teamSlug := slug.Slug(teamKey)
 		if teamSlug.Validate() != nil {
 			return nil, apierror.ErrNotFound
 		}
@@ -153,7 +181,7 @@ func GetAccessGrantSubject(ctx context.Context, id ident.Ident) (*AccessGrantSub
 	if err != nil {
 		return nil, err
 	}
-	bindings, err := ListBindings(ctx, actor, AccessScope(nil, team), team, false)
+	bindings, err := listSubjectBindings(ctx, actor, team, inheritance)
 	if errors.Is(err, ErrPermissionDenied) {
 		return nil, apierror.ErrNotFound
 	} else if err != nil {
@@ -172,11 +200,11 @@ func GetAccessGrantSubject(ctx context.Context, id ident.Ident) (*AccessGrantSub
 	return subject, nil
 }
 
-func groupAccessGrantSubjects(scopeKey string, bindings []*Binding) []*AccessGrantSubject {
+func groupAccessGrantSubjects(team *slug.Slug, bindings []*Binding) []*AccessGrantSubject {
 	subjects := make([]*AccessGrantSubject, 0)
 	byID := make(map[ident.Ident]*AccessGrantSubject)
 	for _, binding := range bindings {
-		id := accessGrantSubjectID(scopeKey, binding)
+		id := accessGrantSubjectID(subjectScopeKey(team, binding.ScopeType), binding)
 		subject := byID[id]
 		if subject == nil {
 			subject = &AccessGrantSubject{id: id}

@@ -17,7 +17,7 @@ func TestAccessGrantSubjectsPaginateAfterGrouping(t *testing.T) {
 	serviceGrant := &Binding{ID: uuid.New(), PrincipalKind: PrincipalServiceAccount, ServiceAccountID: &recipient}
 	bindings := []*Binding{firstGrant, serviceGrant, secondGrant}
 	team := slug.Slug("payments")
-	subjects := groupAccessGrantSubjects(team.String(), bindings)
+	subjects := groupAccessGrantSubjects(&team, bindings)
 
 	firstPage, err := pagination.ParsePage(new(1), nil, nil, nil)
 	if err != nil {
@@ -72,7 +72,7 @@ func TestAccessGrantSubjectsUseAudienceAndRepositoryIdentity(t *testing.T) {
 	reusedName := &Binding{PrincipalKind: PrincipalGitHubRepository, GitHubRepositoryID: new("2"), GitHubRepositoryName: new("org/old-name")}
 	bindings := []*Binding{owners, members, repo, renamed, owners, reusedName}
 	team := slug.Slug("payments")
-	conn := accessGrantSubjectConnection(&team, groupAccessGrantSubjects(team.String(), bindings), accessGrantSubjectFilter{}, nil)
+	conn := accessGrantSubjectConnection(&team, groupAccessGrantSubjects(&team, bindings), accessGrantSubjectFilter{}, nil)
 	subjects := conn.Nodes()
 	if len(subjects) != 4 || conn.PageInfo.TotalCount != 4 {
 		t.Fatalf("expected separate owners, members and two repositories, got %d", conn.PageInfo.TotalCount)
@@ -110,7 +110,7 @@ func TestAccessGrantSubjectFiltersMatchOneGrantAndCountRecipients(t *testing.T) 
 		roleIDs: map[uuid.UUID]struct{}{editor: {}},
 	}
 	team := slug.Slug("payments")
-	subjects := groupAccessGrantSubjects(team.String(), bindings)
+	subjects := groupAccessGrantSubjects(&team, bindings)
 	page, err := pagination.ParsePage(new(1), nil, nil, nil)
 	if err != nil {
 		t.Fatal(err)

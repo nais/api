@@ -72,7 +72,7 @@ type TeamResolver interface {
 	Cost(ctx context.Context, obj *team.Team) (*cost.TeamCost, error)
 	DeploymentKey(ctx context.Context, obj *team.Team) (*deployment.DeploymentKey, error)
 	Deployments(ctx context.Context, obj *team.Team, first *int, after *pagination.Cursor, last *int, before *pagination.Cursor) (*pagination.Connection[*deployment.Deployment], error)
-	AccessGrantSubjects(ctx context.Context, obj *team.Team, filter *iam.AccessGrantSubjectFilter, first *int, after *pagination.Cursor, last *int, before *pagination.Cursor) (*iam.AccessGrantSubjectConnection, error)
+	AccessGrantSubjects(ctx context.Context, obj *team.Team, filter *iam.AccessGrantSubjectFilter, first *int, after *pagination.Cursor, last *int, before *pagination.Cursor, inheritance *iam.TeamAccessGrantInheritance) (*iam.AccessGrantSubjectConnection, error)
 	Issues(ctx context.Context, obj *team.Team, first *int, after *pagination.Cursor, last *int, before *pagination.Cursor, orderBy *issue.IssueOrder, filter *issue.IssueFilter) (*issue.IssueConnection, error)
 	Jobs(ctx context.Context, obj *team.Team, first *int, after *pagination.Cursor, last *int, before *pagination.Cursor, orderBy *job.JobOrder, filter *job.TeamJobsFilter) (*pagination.FacetableConnection[*job.Job, *job.TeamJobsFilter], error)
 	KafkaTopics(ctx context.Context, obj *team.Team, first *int, after *pagination.Cursor, last *int, before *pagination.Cursor, orderBy *kafkatopic.KafkaTopicOrder, filter *kafkatopic.KafkaTopicFilter) (*pagination.FacetableConnection[*kafkatopic.KafkaTopic, *kafkatopic.KafkaTopicFilter], error)
@@ -550,6 +550,14 @@ func (ec *executionContext) field_Team_accessGrantSubjects_args(ctx context.Cont
 		return nil, err
 	}
 	args["before"] = arg4
+	arg5, err := graphql.ProcessArgField(ctx, rawArgs, "inheritance",
+		func(ctx context.Context, v any) (*iam.TeamAccessGrantInheritance, error) {
+			return ec.unmarshalOTeamAccessGrantInheritance2ᚖgithubᚗcomᚋnaisᚋapiᚋinternalᚋauthᚋiamᚐTeamAccessGrantInheritance(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["inheritance"] = arg5
 	return args, nil
 }
 
@@ -2864,7 +2872,7 @@ func (ec *executionContext) _Team_accessGrantSubjects(ctx context.Context, field
 		},
 		func(ctx context.Context) (any, error) {
 			fc := graphql.GetFieldContext(ctx)
-			return ec.Resolvers.Team().AccessGrantSubjects(ctx, obj, fc.Args["filter"].(*iam.AccessGrantSubjectFilter), fc.Args["first"].(*int), fc.Args["after"].(*pagination.Cursor), fc.Args["last"].(*int), fc.Args["before"].(*pagination.Cursor))
+			return ec.Resolvers.Team().AccessGrantSubjects(ctx, obj, fc.Args["filter"].(*iam.AccessGrantSubjectFilter), fc.Args["first"].(*int), fc.Args["after"].(*pagination.Cursor), fc.Args["last"].(*int), fc.Args["before"].(*pagination.Cursor), fc.Args["inheritance"].(*iam.TeamAccessGrantInheritance))
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v *iam.AccessGrantSubjectConnection) graphql.Marshaler {

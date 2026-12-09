@@ -12,6 +12,7 @@ import (
 	celast "github.com/google/cel-go/common/ast"
 	"github.com/google/cel-go/common/types"
 	"github.com/google/cel-go/ext"
+	"github.com/nais/api/internal/slug"
 )
 
 const (
@@ -227,6 +228,21 @@ func evalPartialCreationCondition(ctx context.Context, expr string, attrs Resour
 		unknowns = append(unknowns, cel.AttributePattern("resource").QualString("labels"))
 	}
 	return evaluateConditionProgram(ctx, compiled, attrs, unknowns)
+}
+
+func conditionMayMatchTeam(ctx context.Context, expr string, team slug.Slug) bool {
+	compiled, err := getOrCompileCondition(expr)
+	if err != nil {
+		return false
+	}
+	// Only the team is known. Resource-dependent conditions remain conditional in the listing.
+	matched, err := evaluateConditionProgram(ctx, compiled, ResourceAttributes{Team: team}, []*cel.AttributePatternType{
+		cel.AttributePattern("resource").QualString("environment"),
+		cel.AttributePattern("resource").QualString("kind"),
+		cel.AttributePattern("resource").QualString("name"),
+		cel.AttributePattern("resource").QualString("labels"),
+	})
+	return matched || errors.Is(err, ErrUnresolvedTarget)
 }
 
 func evaluateConditionProgram(ctx context.Context, compiled *compiledCondition, attrs ResourceAttributes, unknowns []*cel.AttributePatternType) (bool, error) {
