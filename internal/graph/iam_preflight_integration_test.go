@@ -34,6 +34,7 @@ import (
 	"github.com/nais/api/internal/kubernetes"
 	"github.com/nais/api/internal/kubernetes/fake"
 	"github.com/nais/api/internal/kubernetes/watcher"
+	"github.com/nais/api/internal/persistence/opensearch"
 	naisp "github.com/nais/api/internal/persistence/postgres"
 	"github.com/nais/api/internal/persistence/valkey"
 	"github.com/nais/api/internal/serviceaccount"
@@ -43,6 +44,7 @@ import (
 	"github.com/nais/api/internal/user"
 	"github.com/nais/api/internal/usersync"
 	"github.com/nais/api/internal/workload/application"
+	"github.com/nais/api/internal/workload/config"
 	"github.com/nais/api/internal/workload/secret"
 	"github.com/pressly/goose/v3"
 	"github.com/sirupsen/logrus"
@@ -163,9 +165,11 @@ func TestViewerAccessPreflightBatchHiddenTargetsAndExpiryRace(t *testing.T) {
 	}
 	appWatcher := application.NewWatcher(watcherCtx, mgr)
 	secretWatcher := secret.NewWatcher(watcherCtx, mgr)
+	configWatcher := config.NewWatcher(watcherCtx, mgr)
 	postgresWatcher := naisp.NewPostgresWatcher(watcherCtx, mgr)
 	valkeyWatcher := valkey.NewWatcher(watcherCtx, mgr)
 	naisValkeyWatcher := valkey.NewNaisValkeyWatcher(watcherCtx, mgr)
+	naisOpenSearchWatcher := opensearch.NewNaisOpenSearchWatcher(watcherCtx, mgr)
 	dynamicClients := mgr.GetDynamicClients()
 	if !mgr.WaitForReady(watcherCtx) {
 		t.Fatal("watchers not ready")
@@ -218,7 +222,9 @@ func TestViewerAccessPreflightBatchHiddenTargetsAndExpiryRace(t *testing.T) {
 		ctx = application.NewLoaderContext(ctx, appWatcher, nil, nil, log)
 		ctx = naisp.NewLoaderContext(ctx, postgresWatcher, nil, "", "", "nav", dynamicClients)
 		ctx = valkey.NewLoaderContext(ctx, "nav", valkeyWatcher, naisValkeyWatcher, nil, log)
+		ctx = opensearch.NewLoaderContext(ctx, "nav", nil, naisOpenSearchWatcher, nil, log)
 		ctx = secret.NewLoaderContext(ctx, secretWatcher, secret.CreatorFromClients(dynamicClients), dynamicClients, []string{"dev", "prod"}, log)
+		ctx = config.NewLoaderContext(ctx, configWatcher, log)
 		ctx = iam.NewContext(
 			ctx,
 			pool,
@@ -656,7 +662,7 @@ func TestViewerAccessPreflightBatchHiddenTargetsAndExpiryRace(t *testing.T) {
 			viewerAccess(checks:[
 				{permission: "valkeys.create", teamSlug: $team, checkAvailability: true}
 				{permission: "valkeys.create", teamSlug: $team}
-			]) { availability allowed decision preview }
+			]) { availability allowed decision }
 		}`
 		checkAvailability := func(team slug.Slug, want string) {
 			t.Helper()
@@ -665,8 +671,8 @@ func TestViewerAccessPreflightBatchHiddenTargetsAndExpiryRace(t *testing.T) {
 				t.Fatalf("availability query: %v", got)
 			}
 			if diff := cmp.Diff([]any{
-				map[string]any{"availability": want, "allowed": false, "decision": "UNRESOLVED_ATTRIBUTES", "preview": false},
-				map[string]any{"availability": nil, "allowed": false, "decision": "UNRESOLVED_ATTRIBUTES", "preview": false},
+				map[string]any{"availability": want, "allowed": false, "decision": "UNRESOLVED_ATTRIBUTES"},
+				map[string]any{"availability": nil, "allowed": false, "decision": "UNRESOLVED_ATTRIBUTES"},
 			}, got["data"].(map[string]any)["viewerAccess"]); diff != "" {
 				t.Errorf("availability for %s (-want +got):\n%s", team, diff)
 			}
@@ -733,6 +739,151 @@ func TestViewerAccessPreflightBatchHiddenTargetsAndExpiryRace(t *testing.T) {
 			}
 			if got := execGQL(devActor, create, vars); (got["errors"] == nil) != test.allowed {
 				t.Errorf("createValkey for %v: expected allowed=%t, got %v", vars, test.allowed, got)
+			}
+		}
+	})
+
+	t.Run("OpenSearch and Postgres creation availability", func(t *testing.T) {
+		role, err := iam.CreateRole(setupCtx, tadminPrincipal, iam.CreateRoleInput{
+			OwnerScope: iam.RoleOwnerTeam, OwnerTeamSlug: &payments, Name: "Database creation",
+			Permissions: []iam.Permission{opensearch.PermissionCreate, naisp.PermissionCreate},
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		const query = `query {
+			viewerAccess(checks:[
+				{permission: "opensearches.create", teamSlug: "payments", checkAvailability: true}
+				{permission: "postgres.create", teamSlug: "payments", checkAvailability: true}
+			]) { availability allowed decision }
+		}`
+		for _, tc := range []struct {
+			condition string
+			want      []string
+		}{
+			{`resource.environment == "dev"`, []string{"AVAILABLE", "AVAILABLE"}},
+			{`resource.environment == "unsupported" && resource.name.startsWith("db-")`, []string{"UNAVAILABLE", "UNAVAILABLE"}},
+			{`"tier" in resource.labels`, []string{"UNAVAILABLE", "NEEDS_INPUT"}},
+		} {
+			binding, err := iam.GrantBinding(setupCtx, tadminPrincipal, iam.GrantBindingInput{
+				Principal: devPrincipal, RoleID: role.ID, ScopeType: iam.ScopeTeam, TeamSlug: &payments,
+				ConditionCEL: &tc.condition,
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			got := execGQL(devActor, query, nil)
+			if _, err := iam.RevokeBinding(setupCtx, tadminPrincipal, iam.RevokeBindingInput{BindingID: binding.ID}); err != nil {
+				t.Fatal(err)
+			}
+			if got["errors"] != nil {
+				t.Fatalf("availability query: %v", got)
+			}
+			var want []any
+			for _, availability := range tc.want {
+				want = append(want, map[string]any{"availability": availability, "allowed": false, "decision": "UNRESOLVED_ATTRIBUTES"})
+			}
+			if diff := cmp.Diff(want, got["data"].(map[string]any)["viewerAccess"]); diff != "" {
+				t.Errorf("availability with %s (-want +got):\n%s", tc.condition, diff)
+			}
+		}
+	})
+
+	t.Run("Secret and Config creation availability", func(t *testing.T) {
+		role, err := iam.CreateRole(setupCtx, tadminPrincipal, iam.CreateRoleInput{
+			OwnerScope: iam.RoleOwnerTeam, OwnerTeamSlug: &payments, Name: "Workload configuration creation",
+			Permissions: []iam.Permission{secret.PermissionCreate, config.PermissionCreate},
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		const query = `query {
+			viewerAccess(checks:[
+				{permission: "secrets.create", teamSlug: "payments", checkAvailability: true}
+				{permission: "configs.create", teamSlug: "payments", checkAvailability: true}
+			]) { availability allowed decision }
+		}`
+		for _, tc := range []struct {
+			condition string
+			secret    string
+			config    string
+		}{
+			{`resource.environment == "dev"`, "AVAILABLE", "AVAILABLE"},
+			{`resource.environment == "dev" && resource.name.startsWith("new-")`, "NEEDS_INPUT", "NEEDS_INPUT"},
+			{`resource.environment == "unsupported" && resource.name.startsWith("new-")`, "UNAVAILABLE", "UNAVAILABLE"},
+			{`"tier" in resource.labels`, "UNAVAILABLE", "NEEDS_INPUT"},
+		} {
+			binding, err := iam.GrantBinding(setupCtx, tadminPrincipal, iam.GrantBindingInput{
+				Principal: devPrincipal, RoleID: role.ID, ScopeType: iam.ScopeTeam, TeamSlug: &payments,
+				ConditionCEL: &tc.condition,
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			got := execGQL(devActor, query, nil)
+			if _, err := iam.RevokeBinding(setupCtx, tadminPrincipal, iam.RevokeBindingInput{BindingID: binding.ID}); err != nil {
+				t.Fatal(err)
+			}
+			if got["errors"] != nil {
+				t.Fatalf("availability query: %v", got)
+			}
+			want := []any{
+				map[string]any{"availability": tc.secret, "allowed": false, "decision": "UNRESOLVED_ATTRIBUTES"},
+				map[string]any{"availability": tc.config, "allowed": false, "decision": "UNRESOLVED_ATTRIBUTES"},
+			}
+			if diff := cmp.Diff(want, got["data"].(map[string]any)["viewerAccess"]); diff != "" {
+				t.Errorf("availability with %s (-want +got):\n%s", tc.condition, diff)
+			}
+		}
+	})
+
+	t.Run("Custom role creation availability is scoped", func(t *testing.T) {
+		role, err := iam.CreateRole(setupCtx, tadminPrincipal, iam.CreateRoleInput{
+			OwnerScope: iam.RoleOwnerTeam, OwnerTeamSlug: &payments, Name: "Custom role creator",
+			Permissions: []iam.Permission{iam.PermissionIAMRolesCreate},
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		const query = `query {
+			viewerAccess(checks:[
+				{permission: "iam.roles.create", teamSlug: "payments", checkAvailability: true}
+				{permission: "iam.roles.create", checkAvailability: true}
+			]) { availability allowed }
+		}`
+		check := func(actor authz.AuthenticatedUser, team, tenant string) {
+			t.Helper()
+			got := execGQL(actor, query, nil)
+			if got["errors"] != nil {
+				t.Fatalf("availability query: %v", got)
+			}
+			want := []any{
+				map[string]any{"availability": team, "allowed": false},
+				map[string]any{"availability": tenant, "allowed": false},
+			}
+			if diff := cmp.Diff(want, got["data"].(map[string]any)["viewerAccess"]); diff != "" {
+				t.Errorf("role creation availability (-want +got):\n%s", diff)
+			}
+		}
+		check(devActor, "UNAVAILABLE", "UNAVAILABLE")
+		check(tadminActor, "AVAILABLE", "AVAILABLE")
+		for _, tc := range []struct {
+			condition *string
+			want      string
+		}{
+			{new(`resource.name.startsWith("app-")`), "NEEDS_INPUT"},
+			{nil, "AVAILABLE"},
+		} {
+			binding, err := iam.GrantBinding(setupCtx, tadminPrincipal, iam.GrantBindingInput{
+				Principal: devPrincipal, RoleID: role.ID, ScopeType: iam.ScopeTeam, TeamSlug: &payments,
+				ConditionCEL: tc.condition,
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			check(devActor, tc.want, "UNAVAILABLE")
+			if _, err := iam.RevokeBinding(setupCtx, tadminPrincipal, iam.RevokeBindingInput{BindingID: binding.ID}); err != nil {
+				t.Fatal(err)
 			}
 		}
 	})
@@ -1694,6 +1845,8 @@ func TestViewerAccessPreflightBatchHiddenTargetsAndExpiryRace(t *testing.T) {
 		{"permission": "webhooks.update", "targetID": realWebhookIdent},
 		{"permission": "webhooks.update", "targetID": fakeWebhookIdent},
 		{"permission": "applications.create", "teamSlug": "payments", "environmentName": "dev", "proposedLabels": []map[string]any{{"key": "priority", "value": "high"}}},
+		{"permission": "applications.restart", "teamSlug": "payments", "environmentName": "dev", "resourceName": "checkout", "proposedLabels": []map[string]any{}},
+		{"permission": "applications.restart", "teamSlug": "payments", "environmentName": "dev", "resourceName": "missing", "proposedLabels": []map[string]any{{"key": "priority", "value": "high"}}},
 	}
 	// Pad to a 25-item Console page render batch.
 	for range 25 - len(checks) {
@@ -1709,7 +1862,6 @@ func TestViewerAccessPreflightBatchHiddenTargetsAndExpiryRace(t *testing.T) {
 				permission
 				allowed
 				decision
-				preview
 			}
 		}
 	`, map[string]any{"checks": checks})
@@ -1723,14 +1875,13 @@ func TestViewerAccessPreflightBatchHiddenTargetsAndExpiryRace(t *testing.T) {
 		t.Fatalf("expected 25 preflight results, got %d", len(rawItems))
 	}
 
-	got := make([]iam.ViewerAccessStatus, 10)
+	got := make([]iam.ViewerAccessStatus, 12)
 	for i := range got {
 		m := rawItems[i].(map[string]any)
 		got[i] = iam.ViewerAccessStatus{
 			Permission: m["permission"].(string),
 			Allowed:    m["allowed"].(bool),
 			Decision:   iam.ViewerAccessDecision(m["decision"].(string)),
-			Preview:    m["preview"].(bool),
 		}
 	}
 
@@ -1745,6 +1896,8 @@ func TestViewerAccessPreflightBatchHiddenTargetsAndExpiryRace(t *testing.T) {
 		{Permission: "webhooks.update", Allowed: false, Decision: iam.ViewerAccessDecisionDenied},
 		{Permission: "webhooks.update", Allowed: false, Decision: iam.ViewerAccessDecisionDenied},
 		{Permission: "applications.create", Allowed: false, Decision: iam.ViewerAccessDecisionUnresolvedAttributes},
+		{Permission: "applications.restart", Allowed: true, Decision: iam.ViewerAccessDecisionAllowed},
+		{Permission: "applications.restart", Allowed: false, Decision: iam.ViewerAccessDecisionDenied},
 	}
 	if diff := cmp.Diff(want, got); diff != "" {
 		t.Errorf("preflight batch mismatch (-want +got):\n%s", diff)

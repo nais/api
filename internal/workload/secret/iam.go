@@ -1,6 +1,12 @@
 package secret
 
-import "github.com/nais/api/internal/auth/iam"
+import (
+	"context"
+
+	"github.com/nais/api/internal/auth/iam"
+	"github.com/nais/api/internal/slug"
+	"github.com/nais/api/internal/team"
+)
 
 const (
 	TargetKindSecret iam.TargetKind = "Secret"
@@ -15,6 +21,7 @@ func init() {
 	iam.RegisterPermissions(
 		TargetKindSecret,
 		iam.Action(PermissionCreate, "Create secrets.",
+			iam.ForResourceCreation(),
 			iam.OnEnv(),
 			iam.OnLabels(),
 			iam.GrantTo(iam.RoleIDTeamMember, iam.RoleIDGitHubRepository, iam.RoleIDSecretWriter),
@@ -26,11 +33,13 @@ func init() {
 			iam.GrantTo(iam.RoleIDTeamMember, iam.RoleIDGitHubRepository, iam.RoleIDSecretWriter),
 			iam.LegacyAuthz("teams:secrets:update")),
 		iam.Action(PermissionDelete, "Delete secrets.",
+			iam.OnExistingResource(),
 			iam.OnEnv(),
 			iam.OnLabels(),
 			iam.GrantTo(iam.RoleIDTeamMember, iam.RoleIDSecretWriter),
 			iam.LegacyAuthz("teams:secrets:delete")),
 		iam.Action(PermissionReadValues, "Read secret cleartext values with temporary elevation and audit reason.",
+			iam.OnExistingResource(),
 			iam.TeamOnly(),
 			iam.HumanOnly(),
 			iam.OnEnv(),
@@ -41,5 +50,8 @@ func init() {
 			iam.WithOpenPolicy(iam.OpenPolicySensitiveAdminAccess)),
 	)
 
+	iam.RegisterCreationTargets(TargetKindSecret, func(ctx context.Context, teamSlug slug.Slug) ([]iam.CreationTarget, error) {
+		return team.ResourceCreationTargets(ctx, teamSlug, fromContext(ctx).Watcher().EnvironmentNames(), map[string]string{})
+	})
 	iam.RegisterApplyResource("v1", "Secret", TargetKindSecret, PermissionCreate, PermissionUpdate)
 }

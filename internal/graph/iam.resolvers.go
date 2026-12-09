@@ -163,15 +163,19 @@ func (r *queryResolver) ViewerAccess(ctx context.Context, checks []*iam.ViewerAc
 			if !iam.SupportsCreationAvailability(spec.Permission) {
 				return nil, apierror.Errorf("Availability checks are not supported for %q.", permName)
 			}
-			if chk.TeamSlug == nil || *chk.TeamSlug == "" {
+			check := iam.CreationAvailabilityCheck{
+				Permission: spec.Permission, TeamBindingOnly: chk.RequireDirectTeamGrant,
+			}
+			if chk.TeamSlug != nil {
+				check.Team = *chk.TeamSlug
+			}
+			if check.Team == "" && check.RequiresTeam(spec) {
 				return nil, apierror.Errorf("Availability checks require a team slug.")
 			}
 			if chk.TargetID != nil || chk.EnvironmentName != nil || chk.ResourceName != nil || chk.ProposedLabels != nil {
 				return nil, apierror.Errorf("Availability checks do not accept a target ID, environment, name, or labels.")
 			}
-			availabilityChecks = append(availabilityChecks, iam.CreationAvailabilityCheck{
-				Permission: spec.Permission, Team: *chk.TeamSlug, TeamBindingOnly: chk.RequireDirectTeamGrant,
-			})
+			availabilityChecks = append(availabilityChecks, check)
 			availabilityIndices = append(availabilityIndices, i)
 			continue
 		}

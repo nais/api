@@ -292,6 +292,23 @@ func ListTeamEnvironments(ctx context.Context, teamSlug slug.Slug) ([]*TeamEnvir
 	return ret, nil
 }
 
+func ResourceCreationTargets(ctx context.Context, teamSlug slug.Slug, supported []string, labels map[string]string) ([]iam.CreationTarget, error) {
+	if len(supported) == 0 {
+		return nil, nil
+	}
+	environments, err := ListTeamEnvironments(ctx, teamSlug)
+	if err != nil {
+		return nil, err
+	}
+	var targets []iam.CreationTarget
+	for _, env := range environments {
+		if slices.Contains(supported, env.EnvironmentName) {
+			targets = append(targets, iam.CreationTarget{Environment: env.EnvironmentName, Labels: labels})
+		}
+	}
+	return targets, nil
+}
+
 func GetDeleteKey(ctx context.Context, teamSlug slug.Slug, key uuid.UUID) (*TeamDeleteKey, error) {
 	ret, err := db(ctx).GetDeleteKey(ctx, teamsql.GetDeleteKeyParams{
 		Key:  key,

@@ -57,6 +57,8 @@ type PermissionSpec struct {
 	SupportsEnvAttr        bool
 	SupportsLabelsAttr     bool
 	TwoStateUpdate         bool
+	ExistingResource       bool
+	creation               bool
 	IndirectPower          string
 	OpenPolicy             OpenPolicyDecision
 	PredefinedRoleIDs      []uuid.UUID
@@ -128,6 +130,16 @@ func TwoState() ActionOption {
 	return func(s *PermissionSpec) {
 		s.TwoStateUpdate = true
 	}
+}
+
+// OnExistingResource tells preflight to resolve persisted attributes instead of
+// treating coordinates as a prospective resource.
+func OnExistingResource() ActionOption {
+	return func(s *PermissionSpec) { s.ExistingResource = true }
+}
+
+func ForResourceCreation() ActionOption {
+	return func(s *PermissionSpec) { s.creation = true }
 }
 
 func Indirect(note string) ActionOption {

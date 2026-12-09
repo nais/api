@@ -1,8 +1,11 @@
 package postgres
 
 import (
+	"context"
+
 	"github.com/nais/api/internal/auth/iam"
 	"github.com/nais/api/internal/slug"
+	"github.com/nais/api/internal/team"
 )
 
 const (
@@ -24,6 +27,7 @@ func init() {
 	iam.RegisterPermissions(
 		TargetKindPostgres,
 		iam.Action(PermissionCreate, "Create Postgres instances.",
+			iam.ForResourceCreation(),
 			iam.OnEnv(),
 			iam.OnLabels(),
 			iam.GrantTo(iam.RoleIDTeamMember, iam.RoleIDGitHubRepository, iam.RoleIDPostgresWriter),
@@ -35,6 +39,7 @@ func init() {
 			iam.GrantTo(iam.RoleIDTeamMember, iam.RoleIDGitHubRepository, iam.RoleIDPostgresWriter),
 			iam.LegacyAuthz("postgres:update")),
 		iam.Action(PermissionDelete, "Delete Postgres instances.",
+			iam.OnExistingResource(),
 			iam.OnEnv(),
 			iam.OnLabels(),
 			iam.GrantTo(iam.RoleIDTeamMember, iam.RoleIDPostgresWriter),
@@ -81,6 +86,9 @@ func init() {
 			iam.WithOpenPolicy(iam.OpenPolicySensitiveAdminAccess)),
 	)
 
+	iam.RegisterCreationTargets(TargetKindPostgres, func(ctx context.Context, teamSlug slug.Slug) ([]iam.CreationTarget, error) {
+		return team.ResourceCreationTargets(ctx, teamSlug, fromContext(ctx).postgresWatcher.EnvironmentNames(), nil)
+	})
 	iam.RegisterSharedApplyResource("nais.io/v1", "Postgres", TargetKindPostgres, PermissionCreate, PermissionUpdate)
 }
 

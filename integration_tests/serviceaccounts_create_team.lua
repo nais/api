@@ -312,12 +312,11 @@ Test.gql("Preflight confirms the scoped roster grant", function(t)
 		{
 			viewerAccess(checks: [{ permission: "teams.members.manage", teamSlug: "%s" }]) {
 				allowed
-				preview
 			}
 		}
 	]], teamSlug))
 	t.check {
-		data = { viewerAccess = { { allowed = true, preview = false } } },
+		data = { viewerAccess = { { allowed = true } } },
 	}
 end)
 

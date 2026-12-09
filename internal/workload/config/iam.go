@@ -1,6 +1,12 @@
 package config
 
-import "github.com/nais/api/internal/auth/iam"
+import (
+	"context"
+
+	"github.com/nais/api/internal/auth/iam"
+	"github.com/nais/api/internal/slug"
+	"github.com/nais/api/internal/team"
+)
 
 const (
 	TargetKindConfig iam.TargetKind = "Config"
@@ -14,6 +20,7 @@ func init() {
 	iam.RegisterPermissions(
 		TargetKindConfig,
 		iam.Action(PermissionCreate, "Create configuration resources.",
+			iam.ForResourceCreation(),
 			iam.OnEnv(),
 			iam.OnLabels(),
 			iam.GrantTo(iam.RoleIDTeamMember, iam.RoleIDGitHubRepository, iam.RoleIDConfigWriter),
@@ -25,11 +32,15 @@ func init() {
 			iam.GrantTo(iam.RoleIDTeamMember, iam.RoleIDGitHubRepository, iam.RoleIDConfigWriter),
 			iam.LegacyAuthz("teams:configs:update")),
 		iam.Action(PermissionDelete, "Delete configuration resources.",
+			iam.OnExistingResource(),
 			iam.OnEnv(),
 			iam.OnLabels(),
 			iam.GrantTo(iam.RoleIDTeamMember, iam.RoleIDConfigWriter),
 			iam.LegacyAuthz("teams:configs:delete")),
 	)
 
+	iam.RegisterCreationTargets(TargetKindConfig, func(ctx context.Context, teamSlug slug.Slug) ([]iam.CreationTarget, error) {
+		return team.ResourceCreationTargets(ctx, teamSlug, fromContext(ctx).Watcher().EnvironmentNames(), nil)
+	})
 	iam.RegisterSharedApplyResource("v1", "ConfigMap", TargetKindConfig, PermissionCreate, PermissionUpdate)
 }

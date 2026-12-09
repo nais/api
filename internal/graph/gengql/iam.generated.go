@@ -2598,29 +2598,6 @@ func (ec *executionContext) fieldContext_ViewerAccessStatus_decision(_ context.C
 	return graphql.NewScalarFieldContext("ViewerAccessStatus", field, false, false, errors.New("field of type ViewerAccessDecision does not have child fields"))
 }
 
-func (ec *executionContext) _ViewerAccessStatus_preview(ctx context.Context, field graphql.CollectedField, obj *iam.ViewerAccessStatus) (ret graphql.Marshaler) {
-	return graphql.ResolveField(
-		ctx,
-		ec.OperationContext,
-		field,
-		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return ec.fieldContext_ViewerAccessStatus_preview(ctx, field)
-		},
-		func(ctx context.Context) (any, error) {
-			return obj.Preview, nil
-		},
-		nil,
-		func(ctx context.Context, selections ast.SelectionSet, v bool) graphql.Marshaler {
-			return ec.marshalNBoolean2bool(ctx, selections, v)
-		},
-		true,
-		true,
-	)
-}
-func (ec *executionContext) fieldContext_ViewerAccessStatus_preview(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
-	return graphql.NewScalarFieldContext("ViewerAccessStatus", field, false, false, errors.New("field of type Boolean does not have child fields"))
-}
-
 func (ec *executionContext) _ViewerAccessStatus_availability(ctx context.Context, field graphql.CollectedField, obj *iam.ViewerAccessStatus) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -4574,11 +4551,6 @@ func (ec *executionContext) _ViewerAccessStatus(ctx context.Context, sel ast.Sel
 			}
 		case "decision":
 			out.Values[i] = ec._ViewerAccessStatus_decision(ctx, field, obj)
-			if out.Values[i] == graphql.Null {
-				out.Invalids++
-			}
-		case "preview":
-			out.Values[i] = ec._ViewerAccessStatus_preview(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}

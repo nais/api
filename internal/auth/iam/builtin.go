@@ -13,6 +13,7 @@ func init() {
 	RegisterPermissions(
 		TargetKindRole,
 		Action(PermissionIAMRolesCreate, "Create custom roles at tenant or team scope.",
+			ForResourceCreation(),
 			HumanAndServiceAccount(),
 			LegacyAuthz("teams:members:admin"),
 			Indirect("Defines reusable permission sets selectable within scope.")),

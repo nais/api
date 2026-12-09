@@ -62,7 +62,6 @@ type ViewerAccessStatus struct {
 	Permission   string               `json:"permission"`
 	Allowed      bool                 `json:"allowed"`
 	Decision     ViewerAccessDecision `json:"decision"`
-	Preview      bool                 `json:"preview"`
 	Availability *AccessAvailability  `json:"availability,omitempty"`
 }
 

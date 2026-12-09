@@ -206,65 +206,15 @@ func buildPreflightCheck(ctx context.Context, spec iam.PermissionSpec, chk *iam.
 		return unresolved()
 	}
 
-	switch spec.Permission {
-	case postgres.PermissionAccessGrant, vulnerability.PermissionUpdate,
-		valkey.PermissionCredentialsCreate, valkey.PermissionMaintenanceStart,
-		opensearch.PermissionCredentialsCreate, opensearch.PermissionMaintenanceStart:
-		req, err := specialResourceCheck(ctx, spec.Permission, teamSlug, envName, resName)
-		if err != nil {
-			return denied()
-		}
-		return req, nil
-	}
-
-	if spec.TwoStateUpdate {
-		existingLabels, found := lookupExistingLabelsByCoordinates(ctx, spec.TargetKind, teamSlug, envName, resName)
-		if !found {
-			return denied()
-		}
-		var desiredPtr *[]*model.ResourceLabel
-		if chk.ProposedLabels != nil {
-			desiredPtr = &chk.ProposedLabels
-		}
-		req, err := iam.UpdateResourceCheck(spec.Permission, teamSlug, envName, spec.TargetKind, resName, existingLabels, desiredPtr, "")
-		if err != nil {
-			return denied()
-		}
-		return req, nil
-	}
-
-	switch spec.Permission {
-	case application.PermissionDelete, application.PermissionRestart,
-		job.PermissionDelete, job.PermissionTrigger,
-		secret.PermissionDelete, secret.PermissionReadValues,
-		config.PermissionDelete, postgres.PermissionDelete, valkey.PermissionDelete, opensearch.PermissionDelete:
-		labels, found := lookupExistingLabelsByCoordinates(ctx, spec.TargetKind, teamSlug, envName, resName)
-		if !found {
-			return denied()
-		}
-		req, err := iam.ExistingResourceCheck(spec.Permission, teamSlug, envName, spec.TargetKind, resName, labels, "")
-		if err != nil {
-			return denied()
-		}
-		return req, nil
-	}
-
-	if chk.ProposedLabels != nil {
-		req, err := iam.CreateResourceCheck(spec.Permission, teamSlug, envName, spec.TargetKind, resName, chk.ProposedLabels)
-		if err != nil {
-			return denied()
-		}
-		return req, nil
-	}
-
-	req, err := iam.UnresolvedLabelsCheck(spec.Permission, teamSlug, envName, spec.TargetKind, resName)
+	req, err := resourcePreflightCheck(ctx, spec, teamSlug, envName, resName, chk.ProposedLabels, nil, false)
 	if err != nil {
 		return denied()
 	}
 	return req, nil
 }
 
-func specialResourceCheck(ctx context.Context, perm iam.Permission, teamSlug slug.Slug, environment, name string) (iam.CheckRequest, error) {
+func resourcePreflightCheck(ctx context.Context, spec iam.PermissionSpec, teamSlug slug.Slug, environment, name string, proposed []*model.ResourceLabel, labels map[string]string, resolved bool) (iam.CheckRequest, error) {
+	perm, kind := spec.Permission, spec.TargetKind
 	switch perm {
 	case postgres.PermissionAccessGrant:
 		return postgres.AccessCheck(teamSlug, environment, name)
@@ -274,9 +224,28 @@ func specialResourceCheck(ctx context.Context, perm iam.Permission, teamSlug slu
 		return opensearch.AivenServiceCheck(ctx, perm, teamSlug, environment, name)
 	case valkey.PermissionCredentialsCreate, valkey.PermissionMaintenanceStart:
 		return valkey.AivenServiceCheck(ctx, perm, teamSlug, environment, name)
-	default:
-		return iam.CheckRequest{}, iam.ErrInvalidTarget
 	}
+
+	if !resolved && (spec.ExistingResource || spec.TwoStateUpdate) {
+		labels, resolved = lookupExistingLabelsByCoordinates(ctx, kind, teamSlug, environment, name)
+		if !resolved {
+			return iam.CheckRequest{}, iam.ErrInvalidTarget
+		}
+	}
+	if spec.TwoStateUpdate {
+		var desired *[]*model.ResourceLabel
+		if proposed != nil {
+			desired = &proposed
+		}
+		return iam.UpdateResourceCheck(perm, teamSlug, environment, kind, name, labels, desired, "")
+	}
+	if resolved {
+		return iam.ExistingResourceCheck(perm, teamSlug, environment, kind, name, labels, "")
+	}
+	if proposed != nil {
+		return iam.CreateResourceCheck(perm, teamSlug, environment, kind, name, proposed)
+	}
+	return iam.UnresolvedLabelsCheck(perm, teamSlug, environment, kind, name)
 }
 
 func buildExistingNodePreflightCheck(
@@ -432,30 +401,7 @@ func buildExistingNodePreflightCheck(
 		return req, nil
 	}
 
-	switch spec.Permission {
-	case postgres.PermissionAccessGrant, vulnerability.PermissionUpdate,
-		valkey.PermissionCredentialsCreate, valkey.PermissionMaintenanceStart,
-		opensearch.PermissionCredentialsCreate, opensearch.PermissionMaintenanceStart:
-		req, err := specialResourceCheck(ctx, spec.Permission, *teamSlug, envName, resName)
-		if err != nil {
-			return denied()
-		}
-		return req, nil
-	}
-
-	if spec.TwoStateUpdate {
-		var desiredPtr *[]*model.ResourceLabel
-		if chk.ProposedLabels != nil {
-			desiredPtr = &chk.ProposedLabels
-		}
-		req, err := iam.UpdateResourceCheck(spec.Permission, *teamSlug, envName, kind, resName, labels, desiredPtr, "")
-		if err != nil {
-			return denied()
-		}
-		return req, nil
-	}
-
-	req, err := iam.ExistingResourceCheck(spec.Permission, *teamSlug, envName, kind, resName, labels, "")
+	req, err := resourcePreflightCheck(ctx, spec, *teamSlug, envName, resName, chk.ProposedLabels, labels, true)
 	if err != nil {
 		return denied()
 	}

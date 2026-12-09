@@ -4059,7 +4059,6 @@ type ComplexityRoot struct {
 		Availability func(childComplexity int) int
 		Decision     func(childComplexity int) int
 		Permission   func(childComplexity int) int
-		Preview      func(childComplexity int) int
 	}
 
 	Vulnerability struct {
@@ -21954,13 +21953,6 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 
 		return e.ComplexityRoot.ViewerAccessStatus.Permission(childComplexity), true
 
-	case "ViewerAccessStatus.preview":
-		if e.ComplexityRoot.ViewerAccessStatus.Preview == nil {
-			break
-		}
-
-		return e.ComplexityRoot.ViewerAccessStatus.Preview(childComplexity), true
-
 	case "Vulnerability.aliases":
 		if e.ComplexityRoot.Vulnerability.Aliases == nil {
 			break
@@ -28508,7 +28500,8 @@ input ViewerAccessCheckInput {
 
 	"""
 	Check whether to offer a creation form, not whether creation is authorized.
-	Requires a team slug and a supported permission, currently ` + "`" + `valkeys.create` + "`" + `.
+	Requires a team slug for ` + "`" + `valkeys.create` + "`" + `, ` + "`" + `opensearches.create` + "`" + `, ` + "`" + `postgres.create` + "`" + `, ` + "`" + `secrets.create` + "`" + `, and ` + "`" + `configs.create` + "`" + `.
+	For ` + "`" + `iam.roles.create` + "`" + `, provide a team slug for a team role or omit it for a tenant role.
 	Omit the target ID, environment, name, and proposed labels.
 	"""
 	checkAvailability: Boolean! = false
@@ -28535,24 +28528,16 @@ type ViewerAccessStatus {
 	decision: ViewerAccessDecision!
 
 	"""
-	Always false. Access checks use the active authorization policy.
-	"""
-	preview: Boolean!
-		@deprecated(
-			reason: "Access checks always use the active policy; use allowed and decision instead."
-		)
-
-	"""
 	Whether to offer the creation form. Null for exact checks. When present, ` + "`" + `allowed` + "`" + ` is false and ` + "`" + `decision` + "`" + ` is ` + "`" + `UNRESOLVED_ATTRIBUTES` + "`" + `.
 	"""
 	availability: AccessAvailability
 }
 
-"Whether a caller could create a resource in any eligible environment for the team."
+"Whether a caller could create a resource in the requested scope, in any eligible environment when applicable."
 enum AccessAvailability {
-	"At least one eligible environment permits creation without needing more inputs to assess availability."
+	"Creation is permitted for at least one eligible target without needing more input to check access."
 	AVAILABLE
-	"No eligible environment permits creation."
+	"No eligible target permits creation."
 	UNAVAILABLE
 	"Creation may be permissible, but more inputs are needed to decide."
 	NEEDS_INPUT
@@ -46207,8 +46192,6 @@ func (ec *executionContext) childFields_ViewerAccessStatus(ctx context.Context, 
 		return ec.fieldContext_ViewerAccessStatus_allowed(ctx, field)
 	case "decision":
 		return ec.fieldContext_ViewerAccessStatus_decision(ctx, field)
-	case "preview":
-		return ec.fieldContext_ViewerAccessStatus_preview(ctx, field)
 	case "availability":
 		return ec.fieldContext_ViewerAccessStatus_availability(ctx, field)
 	}

@@ -39,25 +39,36 @@ type CreationTarget struct {
 
 type CreationTargetResolver func(context.Context, slug.Slug) ([]CreationTarget, error)
 
-var creationTargetResolvers = map[Permission]CreationTargetResolver{}
+var creationTargetResolvers = map[TargetKind]CreationTargetResolver{}
 
-func RegisterCreationAvailability(perm Permission, resolve CreationTargetResolver) {
+func RegisterCreationTargets(kind TargetKind, resolve CreationTargetResolver) {
 	registryMu.Lock()
 	defer registryMu.Unlock()
-	spec, ok := registeredPermissions[perm]
-	if !ok || !spec.SupportsScope(ScopeTeam) || !spec.SupportsEnvAttr || spec.TwoStateUpdate || resolve == nil {
-		panic(fmt.Sprintf("iam.RegisterCreationAvailability: invalid creation permission %q", perm))
+	if kind == "" || resolve == nil {
+		panic(fmt.Sprintf("iam.RegisterCreationTargets: invalid resolver for %q", kind))
 	}
-	if _, exists := creationTargetResolvers[perm]; exists {
-		panic(fmt.Sprintf("iam.RegisterCreationAvailability: duplicate permission %q", perm))
+	if _, exists := creationTargetResolvers[kind]; exists {
+		panic(fmt.Sprintf("iam.RegisterCreationTargets: duplicate target kind %q", kind))
 	}
-	creationTargetResolvers[perm] = resolve
+	creationTargetResolvers[kind] = resolve
 }
 
 func creationTargetResolver(perm Permission) CreationTargetResolver {
 	registryMu.RLock()
 	defer registryMu.RUnlock()
-	return creationTargetResolvers[perm]
+	spec, ok := registeredPermissions[perm]
+	if !ok || !spec.creation || spec.TwoStateUpdate || spec.ExistingResource {
+		return nil
+	}
+	if !spec.SupportsEnvAttr {
+		return func(context.Context, slug.Slug) ([]CreationTarget, error) {
+			return []CreationTarget{{Labels: map[string]string{}}}, nil
+		}
+	}
+	if !spec.SupportsScope(ScopeTeam) {
+		return nil
+	}
+	return creationTargetResolvers[spec.TargetKind]
 }
 
 func SupportsCreationAvailability(perm Permission) bool {
@@ -68,6 +79,10 @@ type CreationAvailabilityCheck struct {
 	Permission      Permission
 	Team            slug.Slug
 	TeamBindingOnly bool
+}
+
+func (c CreationAvailabilityCheck) RequiresTeam(spec PermissionSpec) bool {
+	return spec.SupportsEnvAttr || !spec.SupportsScope(ScopeTenant) || c.TeamBindingOnly
 }
 
 func EvaluateCreationAvailability(ctx context.Context, principal Principal, checks []CreationAvailabilityCheck) ([]AccessAvailability, error) {
@@ -81,15 +96,18 @@ func EvaluateCreationAvailability(ctx context.Context, principal Principal, chec
 		return nil, fmt.Errorf("%w: batch size exceeds %d checks", ErrInvalidTarget, MaxBatchChecks)
 	}
 
-	teams := make([]slug.Slug, len(checks))
-	for i, check := range checks {
+	teams := make([]slug.Slug, 0, len(checks))
+	for _, check := range checks {
 		if !SupportsCreationAvailability(check.Permission) {
 			return nil, fmt.Errorf("%w: availability is not supported for %q", ErrInvalidTarget, check.Permission)
 		}
-		if check.Team == "" {
+		spec, _ := LookupPermission(check.Permission)
+		if check.Team == "" && check.RequiresTeam(spec) {
 			return nil, fmt.Errorf("%w: availability requires a team slug", ErrInvalidTarget)
 		}
-		teams[i] = check.Team
+		if check.Team != "" {
+			teams = append(teams, check.Team)
+		}
 	}
 	snap, err := loadPolicySnapshot(ctx, principal, teams)
 	if err != nil {
@@ -124,13 +142,20 @@ func evaluateCreationAvailability(ctx context.Context, principal Principal, chec
 	}
 	result := AccessUnavailable
 	var firstEvalErr error
-	req := CheckRequest{Permission: check.Permission, Team: &check.Team, TeamBindingOnly: check.TeamBindingOnly}
+	req := CheckRequest{Permission: check.Permission, TeamBindingOnly: check.TeamBindingOnly}
+	evaluate := evalPartialCreationCondition
+	if check.Team != "" {
+		req.Team = &check.Team
+	} else {
+		// Tenant-scoped creation, like its mutation, has no resource name in policy.
+		evaluate = evalCondition
+	}
 	for _, target := range targets {
 		state := ResourceAttributes{
 			Team: check.Team, Environment: CanonicalEnvironment(target.Environment), Kind: spec.TargetKind,
 			Labels: target.Labels, LabelsResolved: target.Labels != nil,
 		}
-		matches, unresolved, evalErr := evaluateState(ctx, req, state, snap, evalPartialCreationCondition, spec)
+		matches, unresolved, evalErr := evaluateState(ctx, req, state, snap, evaluate, spec)
 		if len(matches) > 0 {
 			return AccessAvailable, nil
 		}
