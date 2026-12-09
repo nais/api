@@ -50,7 +50,8 @@ func (k *k8sConfig) ClusterList() ClusterList {
 type usersyncConfig struct {
 	// Enabled When set to true api will keep the user database in sync with the connected Google
 	// organization. The Google organization will be treated as the master.
-	Enabled bool `env:"USERSYNC_ENABLED"`
+	Enabled      bool   `env:"USERSYNC_ENABLED"`
+	GroupFileDir string `env:"USERSYNC_GROUP_FILE_DIR"`
 
 	// AdminGroupPrefix The prefix of the admin group email address.
 	AdminGroupPrefix string `env:"USERSYNC_ADMIN_GROUP_PREFIX,default=console-admins"`

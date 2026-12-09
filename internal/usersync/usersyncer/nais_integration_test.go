@@ -14,8 +14,10 @@ import (
 	"github.com/nais/api/internal/database"
 	"github.com/nais/api/internal/test"
 	"github.com/nais/api/internal/user"
+	"github.com/nais/api/internal/usersync/googledirectory"
 	"github.com/nais/api/internal/usersync/usersyncer"
 	"github.com/nais/api/internal/usersync/usersyncsql"
+	"github.com/nais/api/internal/usersync/zitadeldirectory"
 	logrustest "github.com/sirupsen/logrus/hooks/test"
 	zitadelclient "github.com/zitadel/zitadel-go/v3/pkg/client/user/v2"
 	zitadeluser "github.com/zitadel/zitadel-go/v3/pkg/client/zitadel/user/v2"
@@ -79,7 +81,7 @@ func TestSyncNaisUsers(t *testing.T) {
 			naisUser("nais-2", "new@nais.io", "New user"),
 		}
 		var reads int
-		zc := &usersyncer.ZitadelWrapper{
+		zc := &zitadeldirectory.Directory{
 			Client: &zitadelclient.Client{UserServiceClient: naisUserService{list: func(req *zitadeluser.ListUsersRequest) (*zitadeluser.ListUsersResponse, error) {
 				reads++
 				if req.Queries[1].GetOrganizationIdQuery().GetOrganizationId() != "nais-org" {
@@ -101,13 +103,13 @@ func TestSyncNaisUsers(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		syncer := usersyncer.New(pool, adminGroupPrefix, "", domain, zc, svc, log)
+		syncer := newTestSyncer(t, pool, googledirectory.New(svc, domain, adminGroupPrefix, "", log), zc, nil, log)
 		for run := range 2 {
 			result, err := syncer.Sync(ctx)
 			if err != nil {
 				t.Fatal(err)
 			}
-			if result.GoogleUsers == nil || *result.GoogleUsers != 1 || result.NaisUsers == nil || *result.NaisUsers != 2 {
+			if result.TenantUsers == nil || *result.TenantUsers != 1 || result.NaisUsers == nil || *result.NaisUsers != 2 {
 				t.Fatalf("expected count of 1 Google and 2 nais.io users, got %+v", result)
 			}
 			if run == 1 && result.Changes != (usersyncer.UserChanges{}) {
@@ -188,7 +190,7 @@ func TestSyncNaisUsers(t *testing.T) {
 			t.Fatal(err)
 		}
 		wantErr := errors.New("second page failed")
-		zc := &usersyncer.ZitadelWrapper{
+		zc := &zitadeldirectory.Directory{
 			Client: &zitadelclient.Client{UserServiceClient: naisUserService{list: func(req *zitadeluser.ListUsersRequest) (*zitadeluser.ListUsersResponse, error) {
 				if req.Query.Offset > 0 {
 					return nil, wantErr
@@ -207,7 +209,7 @@ func TestSyncNaisUsers(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if _, err := usersyncer.New(pool, adminGroupPrefix, "", domain, zc, svc, log).Sync(ctx); !errors.Is(err, wantErr) {
+		if _, err := newTestSyncer(t, pool, googledirectory.New(svc, domain, adminGroupPrefix, "", log), zc, nil, log).Sync(ctx); !errors.Is(err, wantErr) {
 			t.Fatalf("expected source failure, got %v", err)
 		}
 		users, err := q.List(ctx)
@@ -227,7 +229,7 @@ func TestSyncNaisUsers(t *testing.T) {
 		if err := pool.QueryRow(ctx, "INSERT INTO sessions (user_id, expires) VALUES ($1, NOW() + INTERVAL '1 hour') RETURNING id", before.ID).Scan(&sessionID); err != nil {
 			t.Fatal(err)
 		}
-		zc := &usersyncer.ZitadelWrapper{
+		zc := &zitadeldirectory.Directory{
 			Client: &zitadelclient.Client{UserServiceClient: naisUserService{list: func(*zitadeluser.ListUsersRequest) (*zitadeluser.ListUsersResponse, error) {
 				return &zitadeluser.ListUsersResponse{Result: []*zitadeluser.User{naisUser("new-zitadel-id", "EXISTING@nais.io", before.Name)}}, nil
 			}}},
@@ -239,7 +241,7 @@ func TestSyncNaisUsers(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if _, err := usersyncer.New(pool, adminGroupPrefix, "", domain, zc, svc, log).Sync(ctx); err != nil {
+		if _, err := newTestSyncer(t, pool, googledirectory.New(svc, domain, adminGroupPrefix, "", log), zc, nil, log).Sync(ctx); err != nil {
 			t.Fatal(err)
 		}
 		users, err := q.List(ctx)

@@ -8,8 +8,8 @@ Nais API is the main entrypoint when interacting with the API of the Nais platfo
 mise install # Install required dependencies
 cp .env.example .env # Copy example configuration file, and adjust to your needs
 docker compose up -d
-make setup-local # Setup local environment (seeds database and creates pubsub topic)
-make local
+mise run local:setup # Seed the database, create pubsub topics and initialize usersync groups
+mise run local
 ```
 
 For local development various services are faked.
@@ -18,6 +18,21 @@ If `WITH_INSECURE_USER_HEADER` is set, you will also need to set the `X-User-Ema
 to act as a regular user, or `admin.usersen@example.com` if you need an admin user, when interacting with the GraphQL API.
 
 Locally, most external services are replaced with fake clients, and the Kubernetes client reads data from `data/k8s`.
+
+The example `.env` enables file-backed usersync for local development. If you already have a `.env`, add `USERSYNC_ENABLED=true` and `USERSYNC_GROUP_FILE_DIR=local/usersync` to use these files:
+
+- `import-google-users.csv` is the tenant user group, with header `id,name,email`. Keep the ID when renaming a user.
+- `import-google-admins.csv` has a single `id` column with one tenant user ID per global admin. Granting or revoking admin access through the API also updates this file.
+- `import-zitadel-nais-users.csv` lists active users in the nais.io Zitadel organization. They are imported with source `NAIS`. Keep the header when deleting the last user. For example:
+
+  ```csv
+  id,name,email
+  nais-1,"Doe, Jane",jane@nais.io
+  ```
+
+- `export-zitadel-tenant-users.csv` shows the tenant users exported to the local Zitadel organization, also with header `id,name,email`. To change the export, edit `import-google-users.csv`; the next sync reconciles the output. The nais.io CSV is independent of this export.
+
+Run `mise run local:setup` once for an existing local database to create any missing files from its users. Re-running setup on a seeded database preserves CSV edits. Usersync rereads the files on its regular 15-minute cycle: removing a user from `import-google-users.csv` removes that tenant account on sync. For an empty group, leave just the CSV header.
 
 The test suite uses [testcontainers](https://testcontainers.com/), and if you are using Colima you might need to follow
 the guidelines in the [testcontainers documentation](https://golang.testcontainers.org/system_requirements/using_colima/).

@@ -73,3 +73,8 @@ func (m *syncMetrics) recordChanges(ctx context.Context, changes UserChanges) {
 	m.changes.Add(ctx, int64(changes.Updated), metric.WithAttributes(attribute.String("action", "update")))
 	m.changes.Add(ctx, int64(changes.Deleted), metric.WithAttributes(attribute.String("action", "delete")))
 }
+
+// Keep the published source label for existing dashboards.
+func (m *syncMetrics) recordTenantSnapshot(ctx context.Context, count int) {
+	m.recordSnapshot(ctx, "google", count)
+}
