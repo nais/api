@@ -109,6 +109,7 @@ func (e *UserSource) UnmarshalGQL(v any) error {
 }
 
 type UserFilter struct {
+	Query   *string      `json:"query"`
 	Sources []UserSource `json:"sources"`
 	IsAdmin *bool        `json:"isAdmin"`
 }

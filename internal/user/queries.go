@@ -2,6 +2,7 @@ package user
 
 import (
 	"context"
+	"strings"
 
 	"github.com/google/uuid"
 	"github.com/nais/api/internal/graph/ident"
@@ -26,13 +27,14 @@ func GetByIdent(ctx context.Context, ident ident.Ident) (*User, error) {
 }
 
 func List(ctx context.Context, page *pagination.Pagination, orderBy *UserOrder, filter *UserFilter) (*UserConnection, error) {
-	sources, isAdmin := filter.queryFilters()
+	sources, isAdmin, query := filter.queryFilters()
 	ret, err := db(ctx).List(ctx, usersql.ListParams{
 		Offset:  page.Offset(),
 		Limit:   page.Limit(),
 		OrderBy: orderBy.String(),
 		Sources: sources,
 		IsAdmin: isAdmin,
+		Query:   query,
 	})
 	if err != nil {
 		return nil, err
@@ -48,9 +50,9 @@ func List(ctx context.Context, page *pagination.Pagination, orderBy *UserOrder, 
 	return &UserConnection{Connection: *conn, filter: filter}, nil
 }
 
-func (f *UserFilter) queryFilters() (sources []string, isAdmin *bool) {
+func (f *UserFilter) queryFilters() (sources []string, isAdmin *bool, query string) {
 	if f == nil {
-		return nil, nil
+		return nil, nil, ""
 	}
 	if f.Sources != nil {
 		sources = make([]string, len(f.Sources))
@@ -58,7 +60,10 @@ func (f *UserFilter) queryFilters() (sources []string, isAdmin *bool) {
 			sources[i] = string(source)
 		}
 	}
-	return sources, f.IsAdmin
+	if f.Query != nil {
+		query = strings.TrimSpace(*f.Query)
+	}
+	return sources, f.IsAdmin, query
 }
 
 func GetByEmail(ctx context.Context, email string) (*User, error) {

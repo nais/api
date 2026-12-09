@@ -122,3 +122,31 @@ Test.gql("filter the users list by source", function(t)
 		},
 	}
 end)
+
+Test.gql("search users by partial name or email before pagination", function(t)
+	t.addHeader("x-user-email", nais:email())
+	t.query [[
+		query {
+			byName: users(first: 1, filter: {query: " UsEr "}) {
+				pageInfo { totalCount hasNextPage }
+			}
+			byEmail: users(filter: {query: "WER@EX", sources: [NAIS]}) {
+				nodes { email }
+				facets { sources { source count } }
+			}
+			literal: users(filter: {query: "%_"}) { pageInfo { totalCount } }
+			blank: users(filter: {query: " "}) { pageInfo { totalCount } }
+		}
+	]]
+	t.check {
+		data = {
+			byName = { pageInfo = { totalCount = 3, hasNextPage = true } },
+			byEmail = {
+				nodes = { { email = "viewer@example.com" } },
+				facets = { sources = { { source = "NAIS", count = 1 }, { source = "TENANT", count = 0 } } },
+			},
+			literal = { pageInfo = { totalCount = 0 } },
+			blank = { pageInfo = { totalCount = 3 } },
+		},
+	}
+end)

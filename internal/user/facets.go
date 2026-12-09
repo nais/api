@@ -10,10 +10,11 @@ import (
 )
 
 func (c *UserConnection) Facets(ctx context.Context) (*UserFacets, error) {
-	sources, isAdmin := c.filter.queryFilters()
+	sources, isAdmin, query := c.filter.queryFilters()
 	rows, err := db(ctx).FacetCounts(ctx, usersql.FacetCountsParams{
 		Sources: sources,
 		IsAdmin: isAdmin,
+		Query:   query,
 	})
 	if err != nil {
 		return nil, err

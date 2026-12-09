@@ -35405,6 +35405,9 @@ enum UserSource {
 Filters for the list of users.
 """
 input UserFilter {
+	"Match a case-insensitive substring of the user's full name or email address. Blank text is ignored."
+	query: String
+
 	"""
 	Include users from any of these categories. Omit this field to allow any source, including users without a recorded source. An empty list matches no users.
 	"""
