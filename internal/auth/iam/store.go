@@ -21,6 +21,7 @@ import (
 var (
 	ErrRoleNotFound          = errors.New("iam role not found")
 	ErrRoleAlreadyExists     = errors.New("iam role with that name already exists in scope")
+	ErrRoleInUse             = errors.New("iam role has active access grants")
 	ErrPredefinedRole        = errors.New("predefined role cannot be modified or deleted")
 	ErrRoleVisibility        = errors.New("role is not usable in target scope")
 	ErrBindingNotFound       = errors.New("iam binding not found")

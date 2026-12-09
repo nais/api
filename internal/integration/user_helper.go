@@ -11,7 +11,6 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/nais/api/internal/auth/iam"
 	"github.com/nais/api/internal/database"
-	"github.com/nais/api/internal/usersync/usersyncer"
 	"github.com/nais/api/internal/usersync/usersyncsql"
 	"github.com/nais/tester/lua/spec"
 	lua "github.com/yuin/gopher-lua"
@@ -139,12 +138,6 @@ func createUser(L *lua.LState) int {
 	})
 	if err != nil {
 		L.RaiseError("failed to create user: %s", err)
-	}
-
-	if source == nil || *source != "NAIS" {
-		if err := usersyncer.AssignDefaultPermissionsToUser(iam.NewContext(L.Context(), pool), db, user.ID); err != nil {
-			L.RaiseError("failed to assign default permissions to user: %s", err)
-		}
 	}
 
 	ret := &User{

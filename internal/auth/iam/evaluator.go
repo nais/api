@@ -34,6 +34,8 @@ type PolicySnapshot struct {
 	Now      time.Time
 	Bindings []*Binding
 	Roles    map[uuid.UUID]*RoleDefinition
+	// TenantUser reports whether the evaluated user belongs to the tenant, not the external Nais organization.
+	TenantUser bool
 	// TeamMemberships contains the evaluated user's roster audience per team.
 	TeamMemberships map[slug.Slug]AccessGrantAudience
 }
@@ -72,8 +74,17 @@ func EvaluateSnapshot(ctx context.Context, principal Principal, reqs []CheckRequ
 			if !audience.valid() {
 				return false
 			}
-			return principal.Kind != PrincipalUser || (audience != AudienceAllUsers &&
-				(b.ScopeTeamSlug == nil || snapshot.TeamMemberships[*b.ScopeTeamSlug] != audience))
+			if principal.Kind != PrincipalUser {
+				return true
+			}
+			switch audience {
+			case AudienceAllUsers:
+				return false
+			case AudienceTenantUsers:
+				return !snapshot.TenantUser
+			default:
+				return b.ScopeTeamSlug == nil || snapshot.TeamMemberships[*b.ScopeTeamSlug] != audience
+			}
 		}),
 		roles: roles,
 	}

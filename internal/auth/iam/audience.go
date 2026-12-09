@@ -11,13 +11,14 @@ type AccessGrantAudience string
 
 const (
 	AudienceAllUsers    AccessGrantAudience = "ALL_USERS"
+	AudienceTenantUsers AccessGrantAudience = "TENANT_USERS"
 	AudienceTeamOwners  AccessGrantAudience = "TEAM_OWNERS"
 	AudienceTeamMembers AccessGrantAudience = "TEAM_MEMBERS"
 )
 
 func (a AccessGrantAudience) valid() bool {
 	switch a {
-	case AudienceAllUsers, AudienceTeamOwners, AudienceTeamMembers:
+	case AudienceAllUsers, AudienceTenantUsers, AudienceTeamOwners, AudienceTeamMembers:
 		return true
 	default:
 		return false
@@ -25,16 +26,29 @@ func (a AccessGrantAudience) valid() bool {
 }
 
 func (a AccessGrantAudience) validateScope(scope ScopeType) error {
-	if !a.valid() || (scope != ScopeTeam && (scope != ScopeTenant || a != AudienceAllUsers)) {
-		return fmt.Errorf("%w: audience %q cannot receive grants at %s scope", ErrInvalidTarget, a, scope)
+	switch a {
+	case AudienceAllUsers:
+		if scope == ScopeTenant || scope == ScopeTeam {
+			return nil
+		}
+	case AudienceTenantUsers:
+		if scope == ScopeTenant {
+			return nil
+		}
+	case AudienceTeamOwners, AudienceTeamMembers:
+		if scope == ScopeTeam {
+			return nil
+		}
 	}
-	return nil
+	return fmt.Errorf("%w: audience %q cannot receive grants at %s scope", ErrInvalidTarget, a, scope)
 }
 
 func (a AccessGrantAudience) label() string {
 	switch a {
 	case AudienceAllUsers:
 		return "all users"
+	case AudienceTenantUsers:
+		return "all tenant users"
 	case AudienceTeamOwners:
 		return "team owners"
 	case AudienceTeamMembers:

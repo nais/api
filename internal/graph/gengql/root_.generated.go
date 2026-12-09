@@ -2303,6 +2303,7 @@ type ComplexityRoot struct {
 	}
 
 	Query struct {
+		AccessGrantSubjects       func(childComplexity int, filter *iam.AccessGrantSubjectFilter, first *int, after *pagination.Cursor, last *int, before *pagination.Cursor) int
 		AccessGrants              func(childComplexity int, filter *iam.AccessGrantFilter, first *int, after *pagination.Cursor, last *int, before *pagination.Cursor) int
 		AccessPermissions         func(childComplexity int, first *int, after *pagination.Cursor, last *int, before *pagination.Cursor) int
 		AccessRoles               func(childComplexity int, filter *iam.AccessRoleFilter, first *int, after *pagination.Cursor, last *int, before *pagination.Cursor) int
@@ -14044,6 +14045,18 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.PrometheusAlert.TeamEnvironment(childComplexity), true
+
+	case "Query.accessGrantSubjects":
+		if e.ComplexityRoot.Query.AccessGrantSubjects == nil {
+			break
+		}
+
+		args, err := ec.field_Query_accessGrantSubjects_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Query.AccessGrantSubjects(childComplexity, args["filter"].(*iam.AccessGrantSubjectFilter), args["first"].(*int), args["after"].(*pagination.Cursor), args["last"].(*int), args["before"].(*pagination.Cursor)), true
 
 	case "Query.accessGrants":
 		if e.ComplexityRoot.Query.AccessGrants == nil {
@@ -28289,6 +28302,23 @@ type FeatureOpenSearch implements Node {
 		last: Int
 		before: Cursor
 	): AccessGrantConnection!
+
+	"""
+	Recipients with active grants issued directly at tenant scope. The All tenant users group comes first, followed by other recipients alphabetically.
+	Requires tenant-level ` + "`" + `iam.bindings.read` + "`" + `.
+	"""
+	accessGrantSubjects(
+		"Filter recipients and the grants they hold directly at tenant scope."
+		filter: AccessGrantSubjectFilter
+		"Return the first recipients in the list."
+		first: Int
+		"Continue after this cursor."
+		after: Cursor
+		"Return the last recipients in the list."
+		last: Int
+		"Return recipients before this cursor."
+		before: Cursor
+	): AccessGrantSubjectConnection!
 }
 
 extend type Mutation {
@@ -28296,7 +28326,7 @@ extend type Mutation {
 	createAccessRole(input: CreateAccessRoleInput!): CreateAccessRolePayload!
 	"Update a custom access role. Changes to permissions take effect on all active grants of that role."
 	updateAccessRole(input: UpdateAccessRoleInput!): UpdateAccessRolePayload!
-	"Delete a custom access role that does not have active grants."
+	"Delete a custom access role. Returns a ROLE_IN_USE error if any active grants reference it."
 	deleteAccessRole(input: DeleteAccessRoleInput!): DeleteAccessRolePayload!
 	"Replace the active editable grants issued to one recipient at a single scope."
 	setAccessGrants(input: SetAccessGrantsInput!): SetAccessGrantsPayload!
@@ -28543,6 +28573,8 @@ enum AccessGrantScope {
 enum AccessGrantAudience {
 	"All signed-in users. Does not include service accounts or repository identities."
 	ALL_USERS
+	"All users in the tenant's own organization, excluding users synced from the external Nais organization. Only available at tenant scope."
+	TENANT_USERS
 	"Users listed as owners of the selected team. Only available at team scope."
 	TEAM_OWNERS
 	"Users listed as regular members of the selected team. Does not include owners or Viewers. Only available at team scope."
@@ -28665,15 +28697,15 @@ enum AccessGrantSubjectType {
 	USER
 	"A service account."
 	SERVICE_ACCOUNT
-	"A group such as team owners or team members."
+	"A group such as all users, team owners, or team members."
 	GROUP
 	"A repository."
 	REPOSITORY
 }
 
-"A recipient with one or more active grants issued directly on a team."
+"A recipient with one or more active grants issued directly at the selected scope."
 type AccessGrantSubject implements Node {
-	"The global identifier of this recipient's grant group on this team."
+	"The global identifier of this recipient's grant group at this scope."
 	id: ID!
 	"The user or service account receiving the grants. Null for groups and repositories."
 	recipient: AccessGrantRecipient
@@ -28681,7 +28713,7 @@ type AccessGrantSubject implements Node {
 	audience: AccessGrantAudience
 	"The repository name if the grants were issued to a repository."
 	repositoryName: String
-	"The recipient's active grants on this team, most recent first."
+	"The recipient's active grants at this scope, most recent first."
 	grants(
 		"Return the first grants in the list."
 		first: Int
@@ -28694,7 +28726,7 @@ type AccessGrantSubject implements Node {
 	): AccessGrantConnection!
 }
 
-"A page of recipients with active grants on a team."
+"A page of recipients with active grants at the selected scope."
 type AccessGrantSubjectConnection {
 	"The recipients on this page."
 	nodes: [AccessGrantSubject!]!
@@ -28706,7 +28738,7 @@ type AccessGrantSubjectConnection {
 	facets: AccessGrantSubjectFacets!
 }
 
-"Filter options and recipient counts for active team grants."
+"Filter options and recipient counts for active grants at the selected scope."
 type AccessGrantSubjectFacets {
 	"Counts by recipient type."
 	recipientTypes: [AccessGrantSubjectTypeFacet!]!
@@ -28741,7 +28773,7 @@ type AccessGrantSubjectTypeFacet {
 input AccessGrantRoleFacetFilter {
 	"Match a role name, ignoring case."
 	search: String
-	"Only list roles selected in the recipient filter, including ones no longer granted on the team."
+	"Only list roles selected in the recipient filter, including ones no longer granted at this scope."
 	selectedOnly: Boolean
 }
 

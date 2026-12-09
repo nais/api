@@ -31,6 +31,7 @@ import (
 	"github.com/nais/api/internal/workload/config"
 	"github.com/nais/api/internal/workload/job"
 	"github.com/nais/api/internal/workload/secret"
+	"github.com/vektah/gqlparser/v2/gqlerror"
 )
 
 func accessPermissions(names []string) []iam.Permission {
@@ -58,6 +59,11 @@ func accessManagementError(err error) error {
 		return apierror.Errorf("You do not have permission to manage access in this scope.")
 	case errors.Is(err, iam.ErrRoleNotFound), errors.Is(err, iam.ErrBindingNotFound):
 		return apierror.ErrNotFound
+	case errors.Is(err, iam.ErrRoleInUse):
+		return &gqlerror.Error{
+			Message:    "This role has active grants. Revoke them before deleting the role.",
+			Extensions: map[string]any{"code": "ROLE_IN_USE"},
+		}
 	case errors.Is(err, iam.ErrInvalidTarget), errors.Is(err, iam.ErrRoleVisibility),
 		errors.Is(err, iam.ErrRoleAlreadyExists), errors.Is(err, iam.ErrPredefinedRole),
 		errors.Is(err, iam.ErrExpiredDeadline), errors.Is(err, iam.ErrBindingChanged),
@@ -84,6 +90,19 @@ func resolveAccessRecipient(ctx context.Context, id ident.Ident, team *slug.Slug
 	default:
 		return nil, iam.Principal{}, apierror.Errorf("Choose a user or service account to receive the grants.")
 	}
+}
+
+func accessGrantSubjects(ctx context.Context, team *slug.Slug, filter *iam.AccessGrantSubjectFilter, first *int, after *pagination.Cursor, last *int, before *pagination.Cursor) (*iam.AccessGrantSubjectConnection, error) {
+	actor, err := iam.PrincipalFromContext(ctx)
+	if err != nil {
+		return nil, err
+	}
+	page, err := pagination.ParsePage(first, after, last, before)
+	if err != nil {
+		return nil, err
+	}
+	subjects, err := iam.ListAccessGrantSubjects(ctx, actor, team, filter, page)
+	return subjects, accessManagementError(err)
 }
 
 func recipientAccessGrants(ctx context.Context, recipient iam.Principal, team *slug.Slug, first *int, after *pagination.Cursor, last *int, before *pagination.Cursor) (*iam.AccessGrantConnection, error) {

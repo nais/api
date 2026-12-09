@@ -801,6 +801,21 @@ WHERE
 				)
 				OR principal_kind = 'ALL_USERS'
 				OR (
+					principal_kind = 'TENANT_USERS'
+					AND EXISTS (
+						SELECT
+							1
+						FROM
+							users
+						WHERE
+							users.id = $3
+							AND (
+								users.source IS NULL
+								OR users.source = 'TENANT'
+							)
+					)
+				)
+				OR (
 					principal_kind IN ('TEAM_OWNERS', 'TEAM_MEMBERS')
 					AND EXISTS (
 						SELECT

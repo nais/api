@@ -7,6 +7,7 @@ import (
 	"github.com/google/go-cmp/cmp"
 	"github.com/google/uuid"
 	"github.com/nais/api/internal/graph/pagination"
+	"github.com/nais/api/internal/slug"
 )
 
 func TestAccessGrantSubjectsPaginateAfterGrouping(t *testing.T) {
@@ -15,13 +16,14 @@ func TestAccessGrantSubjectsPaginateAfterGrouping(t *testing.T) {
 	secondGrant := &Binding{ID: uuid.New(), PrincipalKind: PrincipalUser, UserID: &recipient, RoleID: uuid.New()}
 	serviceGrant := &Binding{ID: uuid.New(), PrincipalKind: PrincipalServiceAccount, ServiceAccountID: &recipient}
 	bindings := []*Binding{firstGrant, serviceGrant, secondGrant}
-	subjects := groupAccessGrantSubjects("payments", bindings)
+	team := slug.Slug("payments")
+	subjects := groupAccessGrantSubjects(team.String(), bindings)
 
 	firstPage, err := pagination.ParsePage(new(1), nil, nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	first := accessGrantSubjectConnection("payments", subjects, accessGrantSubjectFilter{}, firstPage)
+	first := accessGrantSubjectConnection(&team, subjects, accessGrantSubjectFilter{}, firstPage)
 	if first.PageInfo.TotalCount != 2 || !first.PageInfo.HasNextPage || len(first.Edges) != 1 {
 		t.Fatalf("expected one of two recipients, got %+v", first.PageInfo)
 	}
@@ -46,7 +48,7 @@ func TestAccessGrantSubjectsPaginateAfterGrouping(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	next := accessGrantSubjectConnection("payments", subjects, accessGrantSubjectFilter{}, nextPage)
+	next := accessGrantSubjectConnection(&team, subjects, accessGrantSubjectFilter{}, nextPage)
 	if next.PageInfo.HasNextPage || len(next.Edges) != 1 ||
 		next.Nodes()[0].ID() == subject.ID() || next.Nodes()[0].bindings[0] != serviceGrant {
 		t.Fatalf("expected a separate service account recipient, got %+v", next)
@@ -56,7 +58,7 @@ func TestAccessGrantSubjectsPaginateAfterGrouping(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	previous := accessGrantSubjectConnection("payments", subjects, accessGrantSubjectFilter{}, previousPage)
+	previous := accessGrantSubjectConnection(&team, subjects, accessGrantSubjectFilter{}, previousPage)
 	if len(previous.Edges) != 1 || previous.Nodes()[0].ID() != subject.ID() {
 		t.Fatalf("backwards pagination should return the first recipient, got %+v", previous)
 	}
@@ -69,7 +71,8 @@ func TestAccessGrantSubjectsUseAudienceAndRepositoryIdentity(t *testing.T) {
 	renamed := &Binding{PrincipalKind: PrincipalGitHubRepository, GitHubRepositoryID: new("1"), GitHubRepositoryName: new("org/old-name")}
 	reusedName := &Binding{PrincipalKind: PrincipalGitHubRepository, GitHubRepositoryID: new("2"), GitHubRepositoryName: new("org/old-name")}
 	bindings := []*Binding{owners, members, repo, renamed, owners, reusedName}
-	conn := accessGrantSubjectConnection("payments", groupAccessGrantSubjects("payments", bindings), accessGrantSubjectFilter{}, nil)
+	team := slug.Slug("payments")
+	conn := accessGrantSubjectConnection(&team, groupAccessGrantSubjects(team.String(), bindings), accessGrantSubjectFilter{}, nil)
 	subjects := conn.Nodes()
 	if len(subjects) != 4 || conn.PageInfo.TotalCount != 4 {
 		t.Fatalf("expected separate owners, members and two repositories, got %d", conn.PageInfo.TotalCount)
@@ -106,12 +109,13 @@ func TestAccessGrantSubjectFiltersMatchOneGrantAndCountRecipients(t *testing.T) 
 		},
 		roleIDs: map[uuid.UUID]struct{}{editor: {}},
 	}
-	subjects := groupAccessGrantSubjects("payments", bindings)
+	team := slug.Slug("payments")
+	subjects := groupAccessGrantSubjects(team.String(), bindings)
 	page, err := pagination.ParsePage(new(1), nil, nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	conn := accessGrantSubjectConnection("payments", subjects, filter, page)
+	conn := accessGrantSubjectConnection(&team, subjects, filter, page)
 	nodes := conn.Nodes()
 	if conn.PageInfo.TotalCount != 1 || len(nodes) != 1 || nodes[0].bindings[0].UserID != &user2 {
 		t.Fatalf("expected the matching user beyond the first unfiltered page: %v", nodes)
@@ -133,7 +137,7 @@ func TestAccessGrantSubjectFiltersMatchOneGrantAndCountRecipients(t *testing.T) 
 	filter.RecipientTypes = []AccessGrantSubjectType{SubjectUser, SubjectServiceAccount}
 	filter.RecipientType = nil
 	filter.roleIDs[viewer] = struct{}{}
-	multiple := accessGrantSubjectConnection("payments", subjects, filter, page)
+	multiple := accessGrantSubjectConnection(&team, subjects, filter, page)
 	if multiple.PageInfo.TotalCount != 3 || !multiple.PageInfo.HasNextPage ||
 		multiple.Nodes()[0].bindings[0].UserID != &user1 {
 		t.Errorf("expected either selected role and recipient type to match: %v", multiple.PageInfo)

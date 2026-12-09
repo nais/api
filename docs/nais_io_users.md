@@ -49,7 +49,8 @@ or `[]` to match no users.
 - The API imports active human users from the configured Zitadel organization.
   Users are not copied into the tenant's Zitadel organization or modified there.
 - New nais.io users have the existing authenticated-user read access (Viewer),
-  without the tenant default `Team creator` role, admin access or team membership.
+  without the `Team creator` role granted by default to the All tenant users group,
+  admin access or team membership.
 - Both user snapshots are fetched before database changes. Failure to fetch any
   page aborts synchronization without deleting database users.
 - Users absent from the next complete snapshot, including inactive, locked and

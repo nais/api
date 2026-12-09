@@ -296,37 +296,43 @@ func DeleteRole(ctx context.Context, actor Principal, roleID uuid.UUID) error {
 		return ErrPredefinedRole
 	}
 
-	existing, err := GetRole(ctx, roleID)
-	if err != nil {
-		return err
-	}
-
-	var authReq CheckRequest
-	if existing.OwnerScope == RoleOwnerTenant {
-		authReq = TenantTargetCheck(PermissionIAMRolesDelete)
-	} else {
-		authReq, err = TeamTargetCheck(PermissionIAMRolesDelete, *existing.OwnerTeamSlug, TargetKindRole, existing.Name)
-		if err != nil {
-			return err
-		}
-	}
-	if err := AuthorizePrincipal(ctx, actor, authReq); err != nil {
-		return err
-	}
-
 	return database.Transaction(ctx, func(ctx context.Context) error {
 		q, err := db(ctx)
 		if err != nil {
 			return err
 		}
+		// Lock separately so the delete guard sees grants committed while waiting for the lock.
+		existing, err := q.LockCustomRole(ctx, roleID)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return ErrRoleNotFound
+		}
+		if err != nil {
+			return err
+		}
+		scope := ScopeTypeForRoleOwner(RoleOwnerScope(existing.OwnerScope))
+		authReq := TenantTargetCheck(PermissionIAMRolesDelete)
+		if scope == ScopeTeam {
+			authReq, err = TeamTargetCheck(PermissionIAMRolesDelete, *existing.OwnerTeamSlug, TargetKindRole, existing.Name)
+			if err != nil {
+				return err
+			}
+		}
+		if err := AuthorizePrincipal(ctx, actor, authReq); err != nil {
+			return err
+		}
+
 		n, err := q.DeleteCustomRole(ctx, roleID)
 		if err != nil {
+			if pgErr, ok := errors.AsType[*pgconn.PgError](err); ok &&
+				pgErr.Code == "23503" && pgErr.ConstraintName == "iam_custom_roles_active_grants" {
+				return ErrRoleInUse
+			}
 			return err
 		}
 		if n == 0 {
 			return ErrRoleNotFound
 		}
-		return recordAudit(ctx, q, actor, "ROLE_DELETED", ScopeTypeForRoleOwner(existing.OwnerScope), existing.OwnerTeamSlug, &roleID, nil, map[string]any{
+		return recordAudit(ctx, q, actor, "ROLE_DELETED", scope, existing.OwnerTeamSlug, &roleID, nil, map[string]any{
 			"name": existing.Name,
 		})
 	})

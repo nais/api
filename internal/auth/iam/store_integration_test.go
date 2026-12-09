@@ -5,6 +5,7 @@ package iam_test
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"io"
 	"os"
 	"path/filepath"
@@ -14,6 +15,8 @@ import (
 
 	"github.com/google/go-cmp/cmp"
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/nais/api/internal/auth/iam"
@@ -251,6 +254,175 @@ func TestStorageRoleVisibilityAndBindingIntegrity(t *testing.T) {
 	}
 
 	_ = bindingA
+}
+
+func TestDeleteCustomRole(t *testing.T) {
+	ctx, pool := startIAMTestDatabase(t)
+	q := iamsql.New(pool)
+	adminID := seedTeamAndUser(t, ctx, pool, "", "admin@example.com")
+	recipientID := seedTeamAndUser(t, ctx, pool, "", "recipient@example.com")
+	admin := iam.UserPrincipal(adminID, "admin@example.com")
+	recipient := iam.UserPrincipal(recipientID, "recipient@example.com")
+	if _, err := iam.BootstrapTenantAdmin(ctx, adminID, "test setup"); err != nil {
+		t.Fatal(err)
+	}
+	createRole := func(t *testing.T, name string) uuid.UUID {
+		t.Helper()
+		role, err := iam.CreateRole(ctx, admin, iam.CreateRoleInput{
+			OwnerScope: iam.RoleOwnerTenant, Name: name, Permissions: []iam.Permission{"jobs.update"},
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return role.ID
+	}
+	grant := func(ctx context.Context, roleID uuid.UUID) (*iam.Binding, error) {
+		return iam.GrantBinding(ctx, admin, iam.GrantBindingInput{
+			Principal: recipient, RoleID: roleID, ScopeType: iam.ScopeTenant,
+		})
+	}
+
+	t.Run("preserves expired and revoked grants", func(t *testing.T) {
+		roleID := createRole(t, "Historical role")
+		issuerID := seedTeamAndUser(t, ctx, pool, "", "issuer@example.com")
+		var past time.Time
+		if err := pool.QueryRow(ctx, `SELECT clock_timestamp() - interval '1 minute'`).Scan(&past); err != nil {
+			t.Fatal(err)
+		}
+		expiredParams := iamsql.CreateBindingParams{
+			PrincipalKind: string(iam.PrincipalUser), UserID: &recipientID,
+			RoleID: roleID, GrantedPermissions: []string{"jobs.update"},
+			ScopeType: string(iam.ScopeTenant), ExpiresAt: databaseTimestamp(past),
+			Source: string(iam.BindingSourceManual), IssuedByKind: string(iam.PrincipalUser),
+			IssuedByIdentity: "issuer@example.com", IssuedByUserID: &issuerID,
+		}
+		expired, err := q.CreateBinding(ctx, expiredParams)
+		if err != nil {
+			t.Fatal(err)
+		}
+		active, err := grant(ctx, roleID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := iam.RevokeBinding(ctx, admin, iam.RevokeBindingInput{BindingID: active.ID, Reason: "test revocation"}); err != nil {
+			t.Fatal(err)
+		}
+		revoked, err := q.GetBindingByID(ctx, active.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		if err := iam.DeleteRole(ctx, admin, roleID); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := iam.GetRole(ctx, roleID); !errors.Is(err, iam.ErrRoleNotFound) {
+			t.Errorf("expected deleted role to be absent, got %v", err)
+		}
+		for _, want := range []*iamsql.IamBinding{expired, revoked} {
+			got, err := q.GetBindingByID(ctx, want.ID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if diff := cmp.Diff(want, got); diff != "" {
+				t.Errorf("historical grant changed (-want +got):\n%s", diff)
+			}
+		}
+
+		if _, err := pool.Exec(ctx, `DELETE FROM users WHERE id = $1`, issuerID); err != nil {
+			t.Fatalf("delete historical grant issuer: %v", err)
+		}
+		if got, err := q.GetBindingByID(ctx, expired.ID); err != nil || got.IssuedByUserID != nil {
+			t.Fatalf("historical grant issuer reference was not cleared: %+v, %v", got, err)
+		}
+		if _, err := q.CreateBinding(ctx, expiredParams); err == nil {
+			t.Error("created a historical grant for a deleted role")
+		}
+		if _, err := pool.Exec(ctx, `UPDATE iam_bindings SET expires_at = NULL WHERE id = $1`, expired.ID); err == nil {
+			t.Error("reactivated an expired grant for a deleted role")
+		}
+	})
+
+	for _, grantFirst := range []bool{true, false} {
+		name := "delete before granting"
+		if grantFirst {
+			name = "grant before deleting"
+		}
+		t.Run(name, func(t *testing.T) {
+			roleID := createRole(t, name)
+			ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+			defer cancel()
+			first, err := pool.Begin(ctx)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer first.Rollback(context.Background())
+			second, err := pool.Begin(ctx)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer second.Rollback(context.Background())
+
+			deleteRole := func(ctx context.Context) error { return iam.DeleteRole(ctx, admin, roleID) }
+			createGrant := func(ctx context.Context) error {
+				_, err := grant(ctx, roleID)
+				return err
+			}
+			firstOp, secondOp := deleteRole, createGrant
+			if grantFirst {
+				firstOp, secondOp = createGrant, deleteRole
+			}
+			if err := firstOp(database.ContextWithTransaction(ctx, first)); err != nil {
+				t.Fatal(err)
+			}
+			firstPID, secondPID := first.Conn().PgConn().PID(), second.Conn().PgConn().PID()
+			done := make(chan error, 1)
+			go func() { done <- secondOp(database.ContextWithTransaction(ctx, second)) }()
+			defer func() {
+				cancel()
+				if done != nil {
+					<-done
+				}
+			}()
+
+			ticker := time.NewTicker(10 * time.Millisecond)
+			defer ticker.Stop()
+			waiting := false
+			for !waiting {
+				select {
+				case err := <-done:
+					done = nil
+					t.Fatalf("second operation finished without waiting for the role lock: %v", err)
+				case <-ticker.C:
+					if err := pool.QueryRow(ctx, `SELECT $1::int = ANY(pg_blocking_pids($2::int))`, int32(firstPID), int32(secondPID)).Scan(&waiting); err != nil {
+						t.Fatal(err)
+					}
+				case <-ctx.Done():
+					t.Fatal("second operation did not wait for the role lock")
+				}
+			}
+			if err := first.Commit(ctx); err != nil {
+				t.Fatal(err)
+			}
+			err = <-done
+			done = nil
+			if grantFirst {
+				if !errors.Is(err, iam.ErrRoleInUse) {
+					t.Fatalf("expected deletion to fail with ErrRoleInUse, got %v", err)
+				}
+				if _, err := q.GetCustomRoleByID(ctx, roleID); err != nil {
+					t.Fatalf("role with a committed grant was deleted: %v", err)
+				}
+			} else {
+				var pgErr *pgconn.PgError
+				if !errors.As(err, &pgErr) || pgErr.Message != "IAM custom role "+roleID.String()+" does not exist" {
+					t.Fatalf("expected grant for deleted role to fail, got %v", err)
+				}
+				if _, err := q.GetCustomRoleByID(ctx, roleID); !errors.Is(err, pgx.ErrNoRows) {
+					t.Fatalf("expected role deletion to persist, got %v", err)
+				}
+			}
+		})
+	}
 }
 
 func TestSourceTaggedCoexistenceAndBootstrap(t *testing.T) {

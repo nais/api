@@ -45,12 +45,16 @@ func (s *AccessGrantSubject) Grants(first *int, after *pagination.Cursor, last *
 	return accessGrantConnection(s.bindings, page, nil), nil
 }
 
-func ListAccessGrantSubjects(ctx context.Context, actor Principal, team slug.Slug, input *AccessGrantSubjectFilter, page *pagination.Pagination) (*AccessGrantSubjectConnection, error) {
-	bindings, err := ListBindings(ctx, actor, ScopeTeam, &team, false)
+func ListAccessGrantSubjects(ctx context.Context, actor Principal, team *slug.Slug, input *AccessGrantSubjectFilter, page *pagination.Pagination) (*AccessGrantSubjectConnection, error) {
+	bindings, err := ListBindings(ctx, actor, AccessScope(nil, team), team, false)
 	if err != nil {
 		return nil, err
 	}
-	subjects := groupAccessGrantSubjects(team, bindings)
+	scopeKey := string(ScopeTenant)
+	if team != nil {
+		scopeKey = team.String()
+	}
+	subjects := groupAccessGrantSubjects(scopeKey, bindings)
 	filter, err := prepareAccessGrantSubjectFilter(input)
 	if err != nil {
 		return nil, err
@@ -59,14 +63,14 @@ func ListAccessGrantSubjects(ctx context.Context, actor Principal, team slug.Slu
 	if filter.Search != nil {
 		search = strings.TrimSpace(*filter.Search)
 	}
-	filter.excluded, err = prepareAccessGrantSubjectRecipients(ctx, team, subjects, search)
+	filter.excluded, err = prepareAccessGrantSubjectRecipients(ctx, scopeKey, subjects, search)
 	if err != nil {
 		return nil, err
 	}
 	return accessGrantSubjectConnection(team, subjects, filter, page), nil
 }
 
-func prepareAccessGrantSubjectRecipients(ctx context.Context, team slug.Slug, subjects []*AccessGrantSubject, search string) (map[ident.Ident]bool, error) {
+func prepareAccessGrantSubjectRecipients(ctx context.Context, scopeKey string, subjects []*AccessGrantSubject, search string) (map[ident.Ident]bool, error) {
 	params := iamsql.ListAccessGrantRecipientLabelsParams{Search: search}
 	for _, subject := range subjects {
 		binding := subject.bindings[0]
@@ -87,7 +91,7 @@ func prepareAccessGrantSubjectRecipients(ctx context.Context, team slug.Slug, su
 			return nil, err
 		}
 		for _, row := range rows {
-			labels[ident.NewIdent(accessGrantSubjectIdent, team.String(), row.PrincipalKind, row.ID.String())] = row
+			labels[ident.NewIdent(accessGrantSubjectIdent, scopeKey, row.PrincipalKind, row.ID.String())] = row
 		}
 	}
 
@@ -105,7 +109,7 @@ func prepareAccessGrantSubjectRecipients(ctx context.Context, team slug.Slug, su
 			key.label, matches = row.Label, row.MatchesSearch
 		case audience != nil:
 			switch *audience {
-			case AudienceTeamOwners:
+			case AudienceTenantUsers, AudienceTeamOwners:
 				key.priority = 0
 			case AudienceTeamMembers:
 				key.priority = 1
@@ -133,16 +137,23 @@ func prepareAccessGrantSubjectRecipients(ctx context.Context, team slug.Slug, su
 }
 
 func GetAccessGrantSubject(ctx context.Context, id ident.Ident) (*AccessGrantSubject, error) {
-	teamName, _, ok := strings.Cut(id.ID, "|")
-	team := slug.Slug(teamName)
-	if !ok || team.Validate() != nil {
+	scopeKey, _, ok := strings.Cut(id.ID, "|")
+	if !ok {
 		return nil, apierror.ErrNotFound
+	}
+	var team *slug.Slug
+	if scopeKey != string(ScopeTenant) {
+		teamSlug := slug.Slug(scopeKey)
+		if teamSlug.Validate() != nil {
+			return nil, apierror.ErrNotFound
+		}
+		team = &teamSlug
 	}
 	actor, err := PrincipalFromContext(ctx)
 	if err != nil {
 		return nil, err
 	}
-	bindings, err := ListBindings(ctx, actor, ScopeTeam, &team, false)
+	bindings, err := ListBindings(ctx, actor, AccessScope(nil, team), team, false)
 	if errors.Is(err, ErrPermissionDenied) {
 		return nil, apierror.ErrNotFound
 	} else if err != nil {
@@ -151,7 +162,7 @@ func GetAccessGrantSubject(ctx context.Context, id ident.Ident) (*AccessGrantSub
 
 	subject := &AccessGrantSubject{id: id}
 	for _, binding := range bindings {
-		if accessGrantSubjectID(team, binding) == id {
+		if accessGrantSubjectID(scopeKey, binding) == id {
 			subject.bindings = append(subject.bindings, binding)
 		}
 	}
@@ -161,11 +172,11 @@ func GetAccessGrantSubject(ctx context.Context, id ident.Ident) (*AccessGrantSub
 	return subject, nil
 }
 
-func groupAccessGrantSubjects(team slug.Slug, bindings []*Binding) []*AccessGrantSubject {
+func groupAccessGrantSubjects(scopeKey string, bindings []*Binding) []*AccessGrantSubject {
 	subjects := make([]*AccessGrantSubject, 0)
 	byID := make(map[ident.Ident]*AccessGrantSubject)
 	for _, binding := range bindings {
-		id := accessGrantSubjectID(team, binding)
+		id := accessGrantSubjectID(scopeKey, binding)
 		subject := byID[id]
 		if subject == nil {
 			subject = &AccessGrantSubject{id: id}
@@ -177,18 +188,18 @@ func groupAccessGrantSubjects(team slug.Slug, bindings []*Binding) []*AccessGran
 	return subjects
 }
 
-func accessGrantSubjectID(team slug.Slug, b *Binding) ident.Ident {
+func accessGrantSubjectID(scopeKey string, b *Binding) ident.Ident {
 	kind := string(b.PrincipalKind)
 	switch {
 	case b.UserID != nil:
-		return ident.NewIdent(accessGrantSubjectIdent, team.String(), kind, b.UserID.String())
+		return ident.NewIdent(accessGrantSubjectIdent, scopeKey, kind, b.UserID.String())
 	case b.ServiceAccountID != nil:
-		return ident.NewIdent(accessGrantSubjectIdent, team.String(), kind, b.ServiceAccountID.String())
+		return ident.NewIdent(accessGrantSubjectIdent, scopeKey, kind, b.ServiceAccountID.String())
 	case b.GitHubRepositoryID != nil:
-		return ident.NewIdent(accessGrantSubjectIdent, team.String(), kind, "id", *b.GitHubRepositoryID)
+		return ident.NewIdent(accessGrantSubjectIdent, scopeKey, kind, "id", *b.GitHubRepositoryID)
 	case b.GitHubRepositoryName != nil:
-		return ident.NewIdent(accessGrantSubjectIdent, team.String(), kind, "name", strings.ToLower(*b.GitHubRepositoryName))
+		return ident.NewIdent(accessGrantSubjectIdent, scopeKey, kind, "name", strings.ToLower(*b.GitHubRepositoryName))
 	default:
-		return ident.NewIdent(accessGrantSubjectIdent, team.String(), kind)
+		return ident.NewIdent(accessGrantSubjectIdent, scopeKey, kind)
 	}
 }

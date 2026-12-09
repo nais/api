@@ -258,6 +258,10 @@ func (r *queryResolver) AccessGrants(ctx context.Context, filter *iam.AccessGran
 	return grants, accessManagementError(err)
 }
 
+func (r *queryResolver) AccessGrantSubjects(ctx context.Context, filter *iam.AccessGrantSubjectFilter, first *int, after *pagination.Cursor, last *int, before *pagination.Cursor) (*iam.AccessGrantSubjectConnection, error) {
+	return accessGrantSubjects(ctx, nil, filter, first, after, last, before)
+}
+
 func (r *serviceAccountResolver) AccessGrants(ctx context.Context, obj *serviceaccount.ServiceAccount, filter *iam.ServiceAccountAccessGrantsFilter, first *int, after *pagination.Cursor, last *int, before *pagination.Cursor) (*iam.AccessGrantConnection, error) {
 	var team *slug.Slug
 	if filter != nil {
@@ -267,16 +271,7 @@ func (r *serviceAccountResolver) AccessGrants(ctx context.Context, obj *servicea
 }
 
 func (r *teamResolver) AccessGrantSubjects(ctx context.Context, obj *team.Team, filter *iam.AccessGrantSubjectFilter, first *int, after *pagination.Cursor, last *int, before *pagination.Cursor) (*iam.AccessGrantSubjectConnection, error) {
-	actor, err := iam.PrincipalFromContext(ctx)
-	if err != nil {
-		return nil, err
-	}
-	page, err := pagination.ParsePage(first, after, last, before)
-	if err != nil {
-		return nil, err
-	}
-	subjects, err := iam.ListAccessGrantSubjects(ctx, actor, obj.Slug, filter, page)
-	return subjects, accessManagementError(err)
+	return accessGrantSubjects(ctx, &obj.Slug, filter, first, after, last, before)
 }
 
 func (r *userResolver) AccessGrants(ctx context.Context, obj *user.User, filter *iam.UserAccessGrantsFilter, first *int, after *pagination.Cursor, last *int, before *pagination.Cursor) (*iam.AccessGrantConnection, error) {

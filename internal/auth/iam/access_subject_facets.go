@@ -123,12 +123,12 @@ func (f accessGrantSubjectFilter) matchesSource(binding *Binding) bool {
 
 type AccessGrantSubjectConnection struct {
 	*pagination.Connection[*AccessGrantSubject]
-	team     slug.Slug
+	team     *slug.Slug
 	subjects []*AccessGrantSubject
 	filter   accessGrantSubjectFilter
 }
 
-func accessGrantSubjectConnection(team slug.Slug, subjects []*AccessGrantSubject, filter accessGrantSubjectFilter, page *pagination.Pagination) *AccessGrantSubjectConnection {
+func accessGrantSubjectConnection(team *slug.Slug, subjects []*AccessGrantSubject, filter accessGrantSubjectFilter, page *pagination.Pagination) *AccessGrantSubjectConnection {
 	matches := make([]*AccessGrantSubject, 0, len(subjects))
 	for _, subject := range subjects {
 		if filter.excluded[subject.id] || !filter.matchesType(subject.subjectType()) {
@@ -210,7 +210,7 @@ func (c *AccessGrantSubjectConnection) Facets(ctx context.Context) (*AccessGrant
 		return facets, nil
 	}
 
-	roles, err := ListVisibleRoles(ctx, &c.team)
+	roles, err := ListVisibleRoles(ctx, c.team)
 	if err != nil {
 		return nil, err
 	}

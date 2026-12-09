@@ -25,7 +25,6 @@ import (
 	"github.com/nais/api/internal/slug"
 	"github.com/nais/api/internal/team"
 	"github.com/nais/api/internal/user"
-	"github.com/nais/api/internal/usersync/usersyncer"
 	"github.com/nais/api/internal/usersync/usersyncsql"
 	"github.com/sethvargo/go-envconfig"
 	"github.com/sirupsen/logrus"
@@ -281,10 +280,6 @@ func run(ctx context.Context, cfg *seedConfig, log logrus.FieldLogger) error {
 			}
 		}
 
-		if err := usersyncer.AssignDefaultPermissionsToUser(ctx, usersyncq, devUser.UUID); err != nil {
-			return fmt.Errorf("assign default permissions to dev user: %w", err)
-		}
-
 		users := []*user.User{devUser}
 		for i := 1; i <= *cfg.NumUsers; i++ {
 			firstName := firstNames[rand.IntN(numFirstNames)]
@@ -298,10 +293,6 @@ func run(ctx context.Context, cfg *seedConfig, log logrus.FieldLogger) error {
 			u, err := createUser(ctx, name, email)
 			if err != nil {
 				return fmt.Errorf("create user %q: %w", email, err)
-			}
-
-			if err = usersyncer.AssignDefaultPermissionsToUser(ctx, usersyncq, u.UUID); err != nil {
-				return fmt.Errorf("assign default permissions to user %q: %w", u.Email, err)
 			}
 
 			log.Infof("%d/%d users created", i, *cfg.NumUsers)

@@ -406,21 +406,6 @@ func (s *Usersynchronizer) zitadelUserSync(ctx context.Context, googleUsers []*s
 	return success
 }
 
-func AssignDefaultPermissionsToUser(ctx context.Context, querier usersyncsql.Querier, userID uuid.UUID) error {
-	defaultUserRoles := []string{
-		"Team creator",
-	}
-	for _, roleName := range defaultUserRoles {
-		if err := querier.AssignGlobalRole(ctx, usersyncsql.AssignGlobalRoleParams{
-			UserID:   userID,
-			RoleName: roleName,
-		}); err != nil {
-			return err
-		}
-	}
-	return iam.EnsureDefaultUserGrant(ctx, userID)
-}
-
 // deleteUnknownUsers deletes API users absent from the complete source snapshots.
 func deleteUnknownUsers(ctx context.Context, querier usersyncsql.Querier, unknownUsers map[uuid.UUID]*usersyncsql.User, log logrus.FieldLogger) error {
 	for _, user := range unknownUsers {
@@ -563,12 +548,6 @@ func getOrCreateUser(ctx context.Context, querier usersyncsql.Querier, remote *s
 	})
 	if err != nil {
 		return nil, false, err
-	}
-
-	if remote.isTenantUser {
-		if err := AssignDefaultPermissionsToUser(ctx, querier, createdUser.ID); err != nil {
-			return nil, false, err
-		}
 	}
 
 	if err := querier.CreateLogEntry(ctx, usersyncsql.CreateLogEntryParams{

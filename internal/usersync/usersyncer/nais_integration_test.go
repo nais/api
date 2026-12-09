@@ -162,8 +162,8 @@ func TestSyncNaisUsers(t *testing.T) {
 			t.Fatalf("directory administrator must receive an IAM grant: %v", err)
 		}
 		roles, err := q.ListRoles(ctx)
-		if err != nil || len(roles) != 1 || roles[0].UserID != tenant.ID || roles[0].RoleName != "Team creator" {
-			t.Fatalf("only the tenant should receive Team creator; got %v, %v", roles, err)
+		if err != nil || len(roles) != 0 {
+			t.Fatalf("user sync should not create personal default roles; got %v, %v", roles, err)
 		}
 		var sessions int
 		if err := pool.QueryRow(ctx, "SELECT COUNT(*) FROM sessions WHERE user_id = $1", deleted.ID).Scan(&sessions); err != nil || sessions != 0 {

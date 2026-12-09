@@ -115,16 +115,6 @@ func permissionsForLegacyBinding(role RoleDefinition, scope ScopeType, team *slu
 	return permissionsForBinding(&role, scope, team)
 }
 
-func EnsureDefaultUserGrant(ctx context.Context, userID uuid.UUID) error {
-	role, _ := LookupPredefinedRole(RoleIDTeamCreator)
-	q, err := db(ctx)
-	if err != nil {
-		return err
-	}
-	_, _, err = ensureLegacyUserBinding(ctx, q, SystemPrincipal("usersync"), userID, role.ID, ScopeTenant, nil, grantablePermissions(&role, ScopeTenant))
-	return err
-}
-
 func SetLegacyServiceAccountRole(ctx context.Context, account uuid.UUID, team *slug.Slug, name string, assign bool) error {
 	roleID, ok := PredefinedRoleIDForLegacyName(name)
 	if !ok {
@@ -285,10 +275,12 @@ func BackfillFromLegacy(ctx context.Context, pool *pgxpool.Pool) (*BackfillRepor
 			return err
 		}
 
+		// Roster and tenant-default roles are covered by audience grants, not copied to individuals.
 		// Hold the source rows so changes cannot finish before any copied grant is visible.
 		uRows, err := tx.Query(ctx, `
 			SELECT user_id, role_name, target_team_slug FROM user_roles
-			WHERE target_team_slug IS NULL OR role_name NOT IN ('Team owner', 'Team member', 'Team viewer')
+			WHERE (target_team_slug IS NULL AND role_name <> 'Team creator')
+				OR (target_team_slug IS NOT NULL AND role_name NOT IN ('Team owner', 'Team member', 'Team viewer'))
 			ORDER BY id ASC FOR SHARE
 		`)
 		if err != nil {

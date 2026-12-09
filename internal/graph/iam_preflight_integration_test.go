@@ -399,6 +399,132 @@ func TestViewerAccessPreflightBatchHiddenTargetsAndExpiryRace(t *testing.T) {
 			[]string{unnamedEmail, "build-agent", "Dev"}, false)
 	})
 
+	t.Run("tenant grant subjects", func(t *testing.T) {
+		role, err := iam.CreateRole(setupCtx, tadminPrincipal, iam.CreateRoleInput{
+			OwnerScope: iam.RoleOwnerTenant, Name: "Tenant subject job editor", Permissions: []iam.Permission{"jobs.update"},
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		var accountID uuid.UUID
+		const accountName = "tenant-subject-queue"
+		if err := pool.QueryRow(baseCtx, `INSERT INTO service_accounts (name, description) VALUES ($1, 'Grant recipients test') RETURNING id`, accountName).Scan(&accountID); err != nil {
+			t.Fatal(err)
+		}
+		grant := func(ctx context.Context, input iam.GrantBindingInput) uuid.UUID {
+			t.Helper()
+			input.ScopeType = iam.ScopeTenant
+			binding, err := iam.GrantBinding(ctx, tadminPrincipal, input)
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() {
+				if _, err := pool.Exec(baseCtx, `DELETE FROM iam_bindings WHERE id = $1`, binding.ID); err != nil {
+					t.Error(err)
+				}
+			})
+			return binding.ID
+		}
+		grant(setupCtx, iam.GrantBindingInput{Audience: iam.AudienceAllUsers, RoleID: iam.RoleIDTeamCreator})
+		grant(setupCtx, iam.GrantBindingInput{Principal: iam.ServiceAccountPrincipal(accountID, accountName), RoleID: role.ID})
+		grant(setupCtx, iam.GrantBindingInput{Principal: devPrincipal, RoleID: role.ID})
+		grant(setupCtx, iam.GrantBindingInput{Principal: devPrincipal, RoleID: role.ID, ExpiresAt: &deadline, ConditionCEL: new(`resource.environment == "dev"`)})
+		revoked := grant(setupCtx, iam.GrantBindingInput{Principal: devPrincipal, RoleID: role.ID})
+		if _, err := iam.RevokeBinding(setupCtx, tadminPrincipal, iam.RevokeBindingInput{BindingID: revoked}); err != nil {
+			t.Fatal(err)
+		}
+		previous := iam.NewContext(setupCtx, pool, iam.WithClock(func() time.Time { return t0.Add(-time.Hour) }))
+		grant(previous, iam.GrantBindingInput{Principal: devPrincipal, RoleID: role.ID, ExpiresAt: &t0})
+
+		const query = `query($after: Cursor, $filter: AccessGrantSubjectFilter) {
+			accessGrantSubjects(first: 3, after: $after, filter: $filter) {
+				edges { node {
+					id audience recipient { ... on User { name } ... on ServiceAccount { name } }
+					grants { nodes { scope roleID } }
+				} }
+				pageInfo { endCursor hasNextPage totalCount }
+				facets {
+					recipientTypes { value count }
+					managed { value count }
+					roles(filter: {search: "TENANT SUBJECT"}) { nodes { name count } }
+				}
+			}
+		}`
+		if got := execGQL(devActor, query, nil); !strings.Contains(fmt.Sprint(got["errors"]), "You do not have permission to manage access in this scope.") || got["data"] != nil {
+			t.Fatalf("team-level access must not authorize the tenant list: %v", got)
+		}
+		read := func(vars map[string]any, names []string, total int, hasNext bool) (map[string]any, []map[string]any) {
+			t.Helper()
+			got := execGQL(tadminActor, query, vars)
+			if got["errors"] != nil {
+				t.Fatalf("tenant grant subjects: %v", got)
+			}
+			conn := got["data"].(map[string]any)["accessGrantSubjects"].(map[string]any)
+			info := conn["pageInfo"].(map[string]any)
+			if info["totalCount"] != float64(total) || info["hasNextPage"] != hasNext {
+				t.Errorf("tenant subject pagination: %v", info)
+			}
+			var labels []string
+			var nodes []map[string]any
+			for _, edge := range conn["edges"].([]any) {
+				node := edge.(map[string]any)["node"].(map[string]any)
+				nodes = append(nodes, node)
+				if audience, ok := node["audience"].(string); ok && node["recipient"] == nil {
+					labels = append(labels, audience)
+				} else if recipient, ok := node["recipient"].(map[string]any); ok {
+					labels = append(labels, recipient["name"].(string))
+				} else {
+					t.Fatalf("unexpected tenant subject: %v", node)
+				}
+				for _, item := range node["grants"].(map[string]any)["nodes"].([]any) {
+					if grant := item.(map[string]any); grant["scope"] != "TENANT" {
+						t.Errorf("tenant subject included a team grant: %v", grant)
+					}
+				}
+			}
+			if diff := cmp.Diff(names, labels); diff != "" {
+				t.Fatalf("tenant recipient order (-want +got):\n%s", diff)
+			}
+			return conn, nodes
+		}
+		first, _ := read(nil, []string{"TENANT_USERS", "Admin", "ALL_USERS"}, 5, true)
+		facet := func(value any, count float64) any { return map[string]any{"value": value, "count": count} }
+		wantFacets := map[string]any{
+			"recipientTypes": []any{facet("USER", 2), facet("SERVICE_ACCOUNT", 1), facet("GROUP", 2), facet("REPOSITORY", 0)},
+			"managed":        []any{facet(false, 4), facet(true, 1)},
+			"roles":          map[string]any{"nodes": []any{map[string]any{"name": role.Name, "count": float64(2)}}},
+		}
+		if diff := cmp.Diff(wantFacets, first["facets"]); diff != "" {
+			t.Errorf("tenant facets across all pages (-want +got):\n%s", diff)
+		}
+		_, second := read(map[string]any{"after": first["pageInfo"].(map[string]any)["endCursor"]}, []string{"Dev", accountName}, 5, false)
+		dev := second[0]
+		roleID := (&iam.AccessRole{RoleDefinition: role}).ID().String()
+		if diff := cmp.Diff([]any{
+			map[string]any{"scope": "TENANT", "roleID": roleID},
+			map[string]any{"scope": "TENANT", "roleID": roleID},
+		}, dev["grants"].(map[string]any)["nodes"]); diff != "" {
+			t.Errorf("expected both active tenant grants and no team or historical grants (-want +got):\n%s", diff)
+		}
+		read(map[string]any{"filter": map[string]any{
+			"search": "  DEV@EX  ", "recipientTypes": []string{"USER", "SERVICE_ACCOUNT"}, "roleIDs": []string{roleID},
+			"managed": false, "conditional": true, "expiresBefore": deadline.Format(time.RFC3339),
+		}}, []string{"Dev"}, 1, false)
+		read(map[string]any{"filter": map[string]any{"search": "ALL USERS"}}, []string{"ALL_USERS"}, 1, false)
+		read(map[string]any{"filter": map[string]any{"search": "ALL TENANT USERS"}}, []string{"TENANT_USERS"}, 1, false)
+
+		const nodeQuery = `query($id: ID!) { node(id: $id) { ... on AccessGrantSubject { id recipient { ... on User { name } } } } }`
+		vars := map[string]any{"id": dev["id"]}
+		resolved := execGQL(tadminActor, nodeQuery, vars)
+		wantNode := map[string]any{"node": map[string]any{"id": dev["id"], "recipient": dev["recipient"]}}
+		if resolved["errors"] != nil || !cmp.Equal(wantNode, resolved["data"]) {
+			t.Errorf("tenant subject node lookup: %v", resolved)
+		}
+		if denied := execGQL(devActor, nodeQuery, vars); !strings.Contains(fmt.Sprint(denied["errors"]), "Resource not found.") {
+			t.Errorf("tenant subject node should not be visible without tenant read access: %v", denied)
+		}
+	})
+
 	t.Run("Valkey creation availability and exact authorization", func(t *testing.T) {
 		const availabilityQuery = `query($team: Slug!) {
 			viewerAccess(checks:[
@@ -638,6 +764,49 @@ func TestViewerAccessPreflightBatchHiddenTargetsAndExpiryRace(t *testing.T) {
 		var count int
 		if err := pool.QueryRow(baseCtx, `SELECT COUNT(*) FROM activity_log_entries WHERE resource_name = 'relabelled'`).Scan(&count); err != nil || count != 0 {
 			t.Errorf("denied view should not record successful access, count=%d, error=%v", count, err)
+		}
+	})
+
+	t.Run("role deletion with active grants", func(t *testing.T) {
+		role, err := iam.CreateRole(setupCtx, tadminPrincipal, iam.CreateRoleInput{
+			OwnerScope: iam.RoleOwnerTenant, Name: "Assigned job editor", Permissions: []iam.Permission{"jobs.update"},
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		grant, err := iam.GrantBinding(setupCtx, tadminPrincipal, iam.GrantBindingInput{
+			Principal: devPrincipal, RoleID: role.ID, ScopeType: iam.ScopeTenant,
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		const mutation = `mutation($roleID: ID!) {
+			deleteAccessRole(input: {roleID: $roleID}) { deletedID }
+		}`
+		roleID := (&iam.AccessRole{RoleDefinition: role}).ID().String()
+		vars := map[string]any{"roleID": roleID}
+		result := execGQL(tadminActor, mutation, vars)
+		gotErrors, _ := result["errors"].([]any)
+		if len(gotErrors) != 1 {
+			t.Fatalf("expected one role deletion error: %v", result)
+		}
+		gotError := gotErrors[0].(map[string]any)
+		delete(gotError, "locations")
+		wantError := map[string]any{
+			"message":    "This role has active grants. Revoke them before deleting the role.",
+			"path":       []any{"deleteAccessRole"},
+			"extensions": map[string]any{"code": "ROLE_IN_USE"},
+		}
+		if diff := cmp.Diff(wantError, gotError); diff != "" {
+			t.Fatalf("blocked role deletion (-want +got):\n%s", diff)
+		}
+		if _, err := iam.RevokeBinding(setupCtx, tadminPrincipal, iam.RevokeBindingInput{BindingID: grant.ID}); err != nil {
+			t.Fatalf("grant should still be revocable after deletion was blocked: %v", err)
+		}
+		result = execGQL(tadminActor, mutation, vars)
+		wantData := map[string]any{"deleteAccessRole": map[string]any{"deletedID": roleID}}
+		if result["errors"] != nil || !cmp.Equal(wantData, result["data"]) {
+			t.Fatalf("deleting an unused role: %v", result)
 		}
 	})
 
