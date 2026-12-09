@@ -14,10 +14,22 @@ import (
 	"github.com/nais/api/internal/user/usersql"
 )
 
-type (
-	UserConnection = pagination.Connection[*User]
-	UserEdge       = pagination.Edge[*User]
-)
+type UserConnection struct {
+	pagination.Connection[*User]
+	filter *UserFilter
+}
+
+type UserEdge = pagination.Edge[*User]
+
+type UserFacets struct {
+	Sources []UserSourceFacetItem    `json:"sources"`
+	IsAdmin []model.BooleanFacetItem `json:"isAdmin"`
+}
+
+type UserSourceFacetItem struct {
+	Source UserSource `json:"source"`
+	Count  int        `json:"count"`
+}
 
 type GrantUserAdminInput struct {
 	UserEmail string `json:"userEmail"`

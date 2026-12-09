@@ -26,20 +26,8 @@ func GetByIdent(ctx context.Context, ident ident.Ident) (*User, error) {
 }
 
 func List(ctx context.Context, page *pagination.Pagination, orderBy *UserOrder, filter *UserFilter) (*UserConnection, error) {
-	q := db(ctx)
-
-	var sources []string
-	var isAdmin *bool
-	if filter != nil {
-		isAdmin = filter.IsAdmin
-		if filter.Sources != nil {
-			sources = make([]string, len(filter.Sources))
-			for i, source := range filter.Sources {
-				sources[i] = string(source)
-			}
-		}
-	}
-	ret, err := q.List(ctx, usersql.ListParams{
+	sources, isAdmin := filter.queryFilters()
+	ret, err := db(ctx).List(ctx, usersql.ListParams{
 		Offset:  page.Offset(),
 		Limit:   page.Limit(),
 		OrderBy: orderBy.String(),
@@ -54,9 +42,23 @@ func List(ctx context.Context, page *pagination.Pagination, orderBy *UserOrder, 
 	if len(ret) > 0 {
 		total = int(ret[0].TotalCount)
 	}
-	return pagination.NewConvertConnection(ret, page, total, func(from *usersql.ListRow) *User {
+	conn := pagination.NewConvertConnection(ret, page, total, func(from *usersql.ListRow) *User {
 		return toGraphUser(&from.User)
-	}), nil
+	})
+	return &UserConnection{Connection: *conn, filter: filter}, nil
+}
+
+func (f *UserFilter) queryFilters() (sources []string, isAdmin *bool) {
+	if f == nil {
+		return nil, nil
+	}
+	if f.Sources != nil {
+		sources = make([]string, len(f.Sources))
+		for i, source := range f.Sources {
+			sources[i] = string(source)
+		}
+	}
+	return sources, f.IsAdmin
 }
 
 func GetByEmail(ctx context.Context, email string) (*User, error) {

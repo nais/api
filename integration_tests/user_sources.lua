@@ -21,6 +21,45 @@ Test.gql("expose the recorded user source", function(t)
 	}
 end)
 
+Test.gql("count user facets across pages with the active filters", function(t)
+	t.addHeader("x-user-email", nais:email())
+	t.query [[
+		query {
+			unfiltered: users(first: 1) {
+				facets { sources { source count } isAdmin { value count } }
+			}
+			filtered: users(filter: {sources: [TENANT], isAdmin: true}) {
+				facets { sources { source count } isAdmin { value count } }
+			}
+			empty: users(filter: {sources: []}) {
+				facets { sources { source count } isAdmin { value count } }
+			}
+		}
+	]]
+	t.check {
+		data = {
+			unfiltered = {
+				facets = {
+					sources = { { source = "NAIS", count = 1 }, { source = "TENANT", count = 1 } },
+					isAdmin = { { value = false, count = 2 }, { value = true, count = 1 } },
+				},
+			},
+			filtered = {
+				facets = {
+					sources = { { source = "NAIS", count = 0 }, { source = "TENANT", count = 1 } },
+					isAdmin = { { value = false, count = 0 }, { value = true, count = 1 } },
+				},
+			},
+			empty = {
+				facets = {
+					sources = { { source = "NAIS", count = 0 }, { source = "TENANT", count = 0 } },
+					isAdmin = { { value = false, count = 0 }, { value = true, count = 0 } },
+				},
+			},
+		},
+	}
+end)
+
 Test.gql("filter the users list by global admin status", function(t)
 	t.addHeader("x-user-email", nais:email())
 	t.query [[

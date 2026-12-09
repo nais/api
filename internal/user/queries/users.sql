@@ -34,6 +34,31 @@ OFFSET
 	sqlc.arg('offset')
 ;
 
+-- name: FacetCounts :many
+SELECT
+	source,
+	admin,
+	COUNT(*) FILTER (
+		WHERE
+			(
+				sqlc.narg('sources')::TEXT[] IS NULL
+				OR source = ANY (sqlc.narg('sources')::TEXT[])
+			)
+			AND (
+				sqlc.narg('is_admin')::BOOLEAN IS NULL
+				OR admin = sqlc.narg('is_admin')::BOOLEAN
+			)
+	) AS matching_count
+FROM
+	users
+GROUP BY
+	source,
+	admin
+ORDER BY
+	source,
+	admin
+;
+
 -- name: GetByIDs :many
 SELECT
 	*

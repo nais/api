@@ -9,6 +9,62 @@ import (
 	"github.com/google/uuid"
 )
 
+const facetCounts = `-- name: FacetCounts :many
+SELECT
+	source,
+	admin,
+	COUNT(*) FILTER (
+		WHERE
+			(
+				$1::TEXT[] IS NULL
+				OR source = ANY ($1::TEXT[])
+			)
+			AND (
+				$2::BOOLEAN IS NULL
+				OR admin = $2::BOOLEAN
+			)
+	) AS matching_count
+FROM
+	users
+GROUP BY
+	source,
+	admin
+ORDER BY
+	source,
+	admin
+`
+
+type FacetCountsParams struct {
+	Sources []string
+	IsAdmin *bool
+}
+
+type FacetCountsRow struct {
+	Source        *string
+	Admin         bool
+	MatchingCount int64
+}
+
+func (q *Queries) FacetCounts(ctx context.Context, arg FacetCountsParams) ([]*FacetCountsRow, error) {
+	rows, err := q.db.Query(ctx, facetCounts, arg.Sources, arg.IsAdmin)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []*FacetCountsRow{}
+	for rows.Next() {
+		var i FacetCountsRow
+		if err := rows.Scan(&i.Source, &i.Admin, &i.MatchingCount); err != nil {
+			return nil, err
+		}
+		items = append(items, &i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const getByEmail = `-- name: GetByEmail :one
 SELECT
 	id, email, name, external_id, admin, source

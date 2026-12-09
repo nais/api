@@ -9,6 +9,7 @@ import (
 )
 
 type Querier interface {
+	FacetCounts(ctx context.Context, arg FacetCountsParams) ([]*FacetCountsRow, error)
 	GetByEmail(ctx context.Context, email string) (*User, error)
 	GetByExternalID(ctx context.Context, externalID string) (*User, error)
 	GetByIDs(ctx context.Context, ids []uuid.UUID) ([]*User, error)
