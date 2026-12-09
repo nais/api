@@ -89,11 +89,13 @@ func runUsersync(ctx context.Context, us *usersyncer.Usersynchronizer, interval 
 			start := time.Now()
 			result, err := us.Sync(ctx)
 			fields := logrus.Fields{
-				"duration":      time.Since(start),
-				"success":       err == nil,
-				"users_created": result.Changes.Created,
-				"users_updated": result.Changes.Updated,
-				"users_deleted": result.Changes.Deleted,
+				"duration":          time.Since(start),
+				"success":           err == nil,
+				"users_created":     result.Changes.Created,
+				"users_updated":     result.Changes.Updated,
+				"users_deleted":     result.Changes.Deleted,
+				"admin_grants":      result.Changes.AdminGrants,
+				"admin_revocations": result.Changes.AdminRevocations,
 			}
 			if result.TenantUsers != nil {
 				fields["google_users"] = *result.TenantUsers

@@ -58,7 +58,8 @@ type userMap struct {
 }
 
 type UserChanges struct {
-	Created, Updated, Deleted int
+	Created, Updated, Deleted     int
+	AdminGrants, AdminRevocations int
 }
 
 type SyncResult struct {
@@ -164,7 +165,7 @@ func (s *Usersynchronizer) Sync(ctx context.Context) (result SyncResult, err err
 		return result, err
 	}
 	changes.Deleted = len(users.byID)
-	if err := assignAdmins(ctx, querier, s.directory, tenantUserMap, s.log); err != nil {
+	if err := assignAdmins(ctx, querier, s.directory, tenantUserMap, &changes, s.log); err != nil {
 		return result, err
 	}
 	if err := tx.Commit(ctx); err != nil {
@@ -251,7 +252,7 @@ func deleteUnknownUsers(ctx context.Context, querier usersyncsql.Querier, unknow
 }
 
 // assignAdmins reconciles admin access with the tenant's admin group.
-func assignAdmins(ctx context.Context, querier usersyncsql.Querier, directory TenantDirectory, tenantUsers map[string]*usersyncsql.User, log logrus.FieldLogger) error {
+func assignAdmins(ctx context.Context, querier usersyncsql.Querier, directory TenantDirectory, tenantUsers map[string]*usersyncsql.User, changes *UserChanges, log logrus.FieldLogger) error {
 	ids, err := directory.AdminIDs(ctx)
 	if err != nil {
 		return err
@@ -276,6 +277,7 @@ func assignAdmins(ctx context.Context, querier usersyncsql.Querier, directory Te
 			if err := querier.RevokeGlobalAdmin(ctx, existingAdmin.ID); err != nil {
 				return err
 			}
+			changes.AdminRevocations++
 
 			if err := querier.CreateLogEntry(ctx, usersyncsql.CreateLogEntryParams{
 				Action:    usersyncsql.UsersyncLogEntryActionRevokeRole,
@@ -297,6 +299,7 @@ func assignAdmins(ctx context.Context, querier usersyncsql.Querier, directory Te
 		if err := querier.AssignGlobalAdmin(ctx, admin.ID); err != nil {
 			return err
 		}
+		changes.AdminGrants++
 
 		if err := querier.CreateLogEntry(ctx, usersyncsql.CreateLogEntryParams{
 			Action:    usersyncsql.UsersyncLogEntryActionAssignRole,

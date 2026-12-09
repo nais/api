@@ -325,7 +325,7 @@ func TestSync(t *testing.T) {
 			t.Fatal(err)
 		}
 		// The user with an unchanged profile is still updated to record its source.
-		if want := (usersyncer.UserChanges{Created: 1, Updated: 3, Deleted: 1}); result.Changes != want {
+		if want := (usersyncer.UserChanges{Created: 1, Updated: 3, Deleted: 1, AdminGrants: 1, AdminRevocations: 1}); result.Changes != want {
 			t.Errorf("committed user changes: got %+v, want %+v", result.Changes, want)
 		}
 
