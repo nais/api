@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 #MISE description="Format lua code using luafmt"
+#MISE wait_for=["generate:tester_spec"]
 
 set -e
 

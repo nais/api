@@ -112,7 +112,7 @@ The event must also be added to the union type `AuditEventNode` that is used to 
 The Go models for audit events are generated from the GraphQL schema:
 
 ```shell
-make generate-graphql
+mise run generate:graphql
 ```
 
 Structure:
@@ -159,7 +159,7 @@ func (a AuditEventTeamSetAlertsSlackChannel) GetData() any {
 1. Generate the Go models from the GraphQL schema:
 
 ```shell
-make generate-graphql
+mise run generate:graphql
 ```
 
 ### Add new method to the Auditor for persisting the event
