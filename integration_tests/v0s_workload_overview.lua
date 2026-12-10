@@ -3,6 +3,44 @@ local user = User.new()
 Team.new("v0s-overview", "Shared vulnerability selection", "#v0s")
 Helper.readK8sResources("k8s_resources/v0s_overview")
 
+Test.gql("Workload coverage exposes failure reason and retry time", function(t)
+	t.addHeader("x-user-email", user:email())
+	t.query [[{
+		team(slug: "v0s-overview") {
+			environment(name: "dev") {
+				rescan: workload(name: "zeta") {
+					vulnerabilityCoverage { status error failureReason nextFetchAt }
+					vulnerabilityFindings(first: 1) { pageInfo { totalCount } }
+				}
+				failed: workload(name: "failed") {
+					vulnerabilityCoverage { status error failureReason nextFetchAt }
+				}
+				unresolved: workload(name: "unresolved") {
+					vulnerabilityCoverage { status error failureReason nextFetchAt }
+				}
+				noSbom: workload(name: "no-sbom") {
+					vulnerabilityCoverage { status error failureReason nextFetchAt }
+				}
+			}
+		}
+	}]]
+	t.check { data = { team = { environment = {
+		rescan = { vulnerabilityCoverage = {
+			status = "SCANNED", error = "scanner failed", failureReason = "SCAN_FAILED", nextFetchAt = Null,
+		}, vulnerabilityFindings = { pageInfo = { totalCount = 1 } } },
+		failed = { vulnerabilityCoverage = {
+			status = "FAILED", error = "deadline exceeded", failureReason = "SBOM_FETCH_TIMEOUT",
+			nextFetchAt = "2026-12-10T12:00:00Z",
+		} },
+		unresolved = { vulnerabilityCoverage = {
+			status = "UNRESOLVED_IMAGE", error = "cannot resolve", failureReason = "LOOKUP_FAILED", nextFetchAt = Null,
+		} },
+		noSbom = { vulnerabilityCoverage = {
+			status = "NO_SBOM", error = Null, failureReason = Null, nextFetchAt = "2026-12-10T12:00:00Z",
+		} },
+	} } } }
+end)
+
 local labels = [[
 [
 	{key: "group", value: "core"}, {key: "present"}, {key: "empty", value: ""}

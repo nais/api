@@ -733,6 +733,52 @@ func (ec *executionContext) fieldContext_VulnerabilityCoverage_error(_ context.C
 	return graphql.NewScalarFieldContext("VulnerabilityCoverage", field, false, false, errors.New("field of type String does not have child fields"))
 }
 
+func (ec *executionContext) _VulnerabilityCoverage_failureReason(ctx context.Context, field graphql.CollectedField, obj *v0s.VulnerabilityCoverage) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_VulnerabilityCoverage_failureReason(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.FailureReason, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *v0s.VulnerabilityCoverageFailureReason) graphql.Marshaler {
+			return ec.marshalOVulnerabilityCoverageFailureReason2ᚖgithubᚗcomᚋnaisᚋapiᚋinternalᚋv0sᚐVulnerabilityCoverageFailureReason(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_VulnerabilityCoverage_failureReason(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("VulnerabilityCoverage", field, false, false, errors.New("field of type VulnerabilityCoverageFailureReason does not have child fields"))
+}
+
+func (ec *executionContext) _VulnerabilityCoverage_nextFetchAt(ctx context.Context, field graphql.CollectedField, obj *v0s.VulnerabilityCoverage) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_VulnerabilityCoverage_nextFetchAt(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.NextFetchAt, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *time.Time) graphql.Marshaler {
+			return ec.marshalOTime2ᚖtimeᚐTime(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_VulnerabilityCoverage_nextFetchAt(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("VulnerabilityCoverage", field, false, false, errors.New("field of type Time does not have child fields"))
+}
+
 func (ec *executionContext) _VulnerabilityCoverageCounts_totalWorkloads(ctx context.Context, field graphql.CollectedField, obj *workload.VulnerabilityCoverageCounts) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -4930,6 +4976,10 @@ func (ec *executionContext) _VulnerabilityCoverage(ctx context.Context, sel ast.
 			out.Values[i] = ec._VulnerabilityCoverage_scannedAt(ctx, field, obj)
 		case "error":
 			out.Values[i] = ec._VulnerabilityCoverage_error(ctx, field, obj)
+		case "failureReason":
+			out.Values[i] = ec._VulnerabilityCoverage_failureReason(ctx, field, obj)
+		case "nextFetchAt":
+			out.Values[i] = ec._VulnerabilityCoverage_nextFetchAt(ctx, field, obj)
 		default:
 			panic("unknown field " + strconv.Quote(field.Name))
 		}
@@ -7225,6 +7275,22 @@ func (ec *executionContext) marshalOVulnerability2ᚖgithubᚗcomᚋnaisᚋapi�
 		return graphql.Null
 	}
 	return ec._Vulnerability(ctx, sel, v)
+}
+
+func (ec *executionContext) unmarshalOVulnerabilityCoverageFailureReason2ᚖgithubᚗcomᚋnaisᚋapiᚋinternalᚋv0sᚐVulnerabilityCoverageFailureReason(ctx context.Context, v any) (*v0s.VulnerabilityCoverageFailureReason, error) {
+	if v == nil {
+		return nil, nil
+	}
+	var res = new(v0s.VulnerabilityCoverageFailureReason)
+	err := res.UnmarshalGQL(v)
+	return res, graphql.ErrorOnPath(ctx, err)
+}
+
+func (ec *executionContext) marshalOVulnerabilityCoverageFailureReason2ᚖgithubᚗcomᚋnaisᚋapiᚋinternalᚋv0sᚐVulnerabilityCoverageFailureReason(ctx context.Context, sel ast.SelectionSet, v *v0s.VulnerabilityCoverageFailureReason) graphql.Marshaler {
+	if v == nil {
+		return graphql.Null
+	}
+	return v
 }
 
 func (ec *executionContext) unmarshalOVulnerabilityCoverageStatus2ᚕgithubᚗcomᚋnaisᚋapiᚋinternalᚋv0sᚐVulnerabilityCoverageStatusᚄ(ctx context.Context, v any) ([]v0s.VulnerabilityCoverageStatus, error) {

@@ -46,7 +46,7 @@ require (
 	github.com/nais/pgrator/pkg/api v0.0.0-20261201075835-154cb84410ae
 	github.com/nais/tester v0.2.0
 	github.com/nais/unleasherator v0.0.0-20251216221129-efebc54203fe
-	github.com/nais/v0s/api v0.15.0
+	github.com/nais/v0s/api v0.15.1-0.20261209161007-c7a29a8476b4
 	github.com/package-url/packageurl-go v0.1.7
 	github.com/patrickmn/go-cache v2.1.0+incompatible
 	github.com/pressly/goose/v3 v3.27.0
