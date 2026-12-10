@@ -3587,6 +3587,7 @@ type ComplexityRoot struct {
 
 	UserConnection struct {
 		Edges    func(childComplexity int) int
+		Facets   func(childComplexity int) int
 		Nodes    func(childComplexity int) int
 		PageInfo func(childComplexity int) int
 	}
@@ -3612,6 +3613,16 @@ type ComplexityRoot struct {
 	UserEdge struct {
 		Cursor func(childComplexity int) int
 		Node   func(childComplexity int) int
+	}
+
+	UserFacets struct {
+		IsAdmin func(childComplexity int) int
+		Sources func(childComplexity int) int
+	}
+
+	UserSourceFacetItem struct {
+		Count  func(childComplexity int) int
+		Source func(childComplexity int) int
 	}
 
 	UserSyncLogEntryConnection struct {
@@ -19635,6 +19646,13 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 
 		return e.ComplexityRoot.UserConnection.Edges(childComplexity), true
 
+	case "UserConnection.facets":
+		if e.ComplexityRoot.UserConnection.Facets == nil {
+			break
+		}
+
+		return e.ComplexityRoot.UserConnection.Facets(childComplexity), true
+
 	case "UserConnection.nodes":
 		if e.ComplexityRoot.UserConnection.Nodes == nil {
 			break
@@ -19746,6 +19764,34 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.UserEdge.Node(childComplexity), true
+
+	case "UserFacets.isAdmin":
+		if e.ComplexityRoot.UserFacets.IsAdmin == nil {
+			break
+		}
+
+		return e.ComplexityRoot.UserFacets.IsAdmin(childComplexity), true
+
+	case "UserFacets.sources":
+		if e.ComplexityRoot.UserFacets.Sources == nil {
+			break
+		}
+
+		return e.ComplexityRoot.UserFacets.Sources(childComplexity), true
+
+	case "UserSourceFacetItem.count":
+		if e.ComplexityRoot.UserSourceFacetItem.Count == nil {
+			break
+		}
+
+		return e.ComplexityRoot.UserSourceFacetItem.Count(childComplexity), true
+
+	case "UserSourceFacetItem.source":
+		if e.ComplexityRoot.UserSourceFacetItem.Source == nil {
+			break
+		}
+
+		return e.ComplexityRoot.UserSourceFacetItem.Source(childComplexity), true
 
 	case "UserSyncLogEntryConnection.edges":
 		if e.ComplexityRoot.UserSyncLogEntryConnection.Edges == nil {
@@ -35359,6 +35405,9 @@ enum UserSource {
 Filters for the list of users.
 """
 input UserFilter {
+	"Match a case-insensitive substring of the user's full name or email address. Blank text is ignored."
+	query: String
+
 	"""
 	Include users from any of these categories. Omit this field to allow any source, including users without a recorded source. An empty list matches no users.
 	"""
@@ -35388,6 +35437,27 @@ type UserConnection {
 	List of edges.
 	"""
 	edges: [UserEdge!]!
+
+	"Facet counts for matching users across all pages. Values present in the unfiltered list may have a count of zero."
+	facets: UserFacets
+}
+
+"Distributions of users by filterable fields."
+type UserFacets {
+	"Distribution by recorded user source. Users without a recorded source are omitted from this facet."
+	sources: [UserSourceFacetItem!]!
+
+	"Distribution by global admin status."
+	isAdmin: [BooleanFacetItem!]!
+}
+
+"Number of matching users from a recorded source."
+type UserSourceFacetItem {
+	"The recorded user source."
+	source: UserSource!
+
+	"Number of matching users."
+	count: Int!
 }
 
 """
@@ -43148,6 +43218,8 @@ func (ec *executionContext) childFields_UserConnection(ctx context.Context, fiel
 		return ec.fieldContext_UserConnection_nodes(ctx, field)
 	case "edges":
 		return ec.fieldContext_UserConnection_edges(ctx, field)
+	case "facets":
+		return ec.fieldContext_UserConnection_facets(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type UserConnection", field.Name)
 }
@@ -43160,6 +43232,26 @@ func (ec *executionContext) childFields_UserEdge(ctx context.Context, field grap
 		return ec.fieldContext_UserEdge_node(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type UserEdge", field.Name)
+}
+
+func (ec *executionContext) childFields_UserFacets(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "sources":
+		return ec.fieldContext_UserFacets_sources(ctx, field)
+	case "isAdmin":
+		return ec.fieldContext_UserFacets_isAdmin(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type UserFacets", field.Name)
+}
+
+func (ec *executionContext) childFields_UserSourceFacetItem(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "source":
+		return ec.fieldContext_UserSourceFacetItem_source(ctx, field)
+	case "count":
+		return ec.fieldContext_UserSourceFacetItem_count(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type UserSourceFacetItem", field.Name)
 }
 
 func (ec *executionContext) childFields_UserSyncLogEntryConnection(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {

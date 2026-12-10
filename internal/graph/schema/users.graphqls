@@ -164,6 +164,9 @@ enum UserSource {
 Filters for the list of users.
 """
 input UserFilter {
+	"Match a case-insensitive substring of the user's full name or email address. Blank text is ignored."
+	query: String
+
 	"""
 	Include users from any of these categories. Omit this field to allow any source, including users without a recorded source. An empty list matches no users.
 	"""
@@ -193,6 +196,27 @@ type UserConnection {
 	List of edges.
 	"""
 	edges: [UserEdge!]!
+
+	"Facet counts for matching users across all pages. Values present in the unfiltered list may have a count of zero."
+	facets: UserFacets
+}
+
+"Distributions of users by filterable fields."
+type UserFacets {
+	"Distribution by recorded user source. Users without a recorded source are omitted from this facet."
+	sources: [UserSourceFacetItem!]!
+
+	"Distribution by global admin status."
+	isAdmin: [BooleanFacetItem!]!
+}
+
+"Number of matching users from a recorded source."
+type UserSourceFacetItem {
+	"The recorded user source."
+	source: UserSource!
+
+	"Number of matching users."
+	count: Int!
 }
 
 """

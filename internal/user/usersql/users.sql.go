@@ -9,6 +9,67 @@ import (
 	"github.com/google/uuid"
 )
 
+const facetCounts = `-- name: FacetCounts :many
+SELECT
+	source,
+	admin,
+	COUNT(*) FILTER (
+		WHERE
+			(
+				$1::TEXT[] IS NULL
+				OR source = ANY ($1::TEXT[])
+			)
+			AND (
+				$2::BOOLEAN IS NULL
+				OR admin = $2::BOOLEAN
+			)
+			AND (
+				STRPOS(LOWER(name), LOWER($3::TEXT)) > 0
+				OR STRPOS(LOWER(email), LOWER($3::TEXT)) > 0
+			)
+	) AS matching_count
+FROM
+	users
+GROUP BY
+	source,
+	admin
+ORDER BY
+	source,
+	admin
+`
+
+type FacetCountsParams struct {
+	Sources []string
+	IsAdmin *bool
+	Query   string
+}
+
+type FacetCountsRow struct {
+	Source        *string
+	Admin         bool
+	MatchingCount int64
+}
+
+func (q *Queries) FacetCounts(ctx context.Context, arg FacetCountsParams) ([]*FacetCountsRow, error) {
+	rows, err := q.db.Query(ctx, facetCounts, arg.Sources, arg.IsAdmin, arg.Query)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []*FacetCountsRow{}
+	for rows.Next() {
+		var i FacetCountsRow
+		if err := rows.Scan(&i.Source, &i.Admin, &i.MatchingCount); err != nil {
+			return nil, err
+		}
+		items = append(items, &i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const getByEmail = `-- name: GetByEmail :one
 SELECT
 	id, email, name, external_id, admin, source
@@ -109,30 +170,35 @@ WHERE
 		$2::BOOLEAN IS NULL
 		OR admin = $2::BOOLEAN
 	)
+	AND (
+		STRPOS(LOWER(name), LOWER($3::TEXT)) > 0
+		OR STRPOS(LOWER(email), LOWER($3::TEXT)) > 0
+	)
 ORDER BY
 	CASE
-		WHEN $3::TEXT = 'name:asc' THEN name
+		WHEN $4::TEXT = 'name:asc' THEN name
 	END ASC,
 	CASE
-		WHEN $3::TEXT = 'name:desc' THEN name
+		WHEN $4::TEXT = 'name:desc' THEN name
 	END DESC,
 	CASE
-		WHEN $3::TEXT = 'email:asc' THEN email
+		WHEN $4::TEXT = 'email:asc' THEN email
 	END ASC,
 	CASE
-		WHEN $3::TEXT = 'email:desc' THEN email
+		WHEN $4::TEXT = 'email:desc' THEN email
 	END DESC,
 	name,
 	email ASC
 LIMIT
-	$5
+	$6
 OFFSET
-	$4
+	$5
 `
 
 type ListParams struct {
 	Sources []string
 	IsAdmin *bool
+	Query   string
 	OrderBy string
 	Offset  int32
 	Limit   int32
@@ -147,6 +213,7 @@ func (q *Queries) List(ctx context.Context, arg ListParams) ([]*ListRow, error) 
 	rows, err := q.db.Query(ctx, list,
 		arg.Sources,
 		arg.IsAdmin,
+		arg.Query,
 		arg.OrderBy,
 		arg.Offset,
 		arg.Limit,

@@ -13,6 +13,10 @@ WHERE
 		sqlc.narg('is_admin')::BOOLEAN IS NULL
 		OR admin = sqlc.narg('is_admin')::BOOLEAN
 	)
+	AND (
+		STRPOS(LOWER(name), LOWER(@query::TEXT)) > 0
+		OR STRPOS(LOWER(email), LOWER(@query::TEXT)) > 0
+	)
 ORDER BY
 	CASE
 		WHEN @order_by::TEXT = 'name:asc' THEN name
@@ -32,6 +36,35 @@ LIMIT
 	sqlc.arg('limit')
 OFFSET
 	sqlc.arg('offset')
+;
+
+-- name: FacetCounts :many
+SELECT
+	source,
+	admin,
+	COUNT(*) FILTER (
+		WHERE
+			(
+				sqlc.narg('sources')::TEXT[] IS NULL
+				OR source = ANY (sqlc.narg('sources')::TEXT[])
+			)
+			AND (
+				sqlc.narg('is_admin')::BOOLEAN IS NULL
+				OR admin = sqlc.narg('is_admin')::BOOLEAN
+			)
+			AND (
+				STRPOS(LOWER(name), LOWER(@query::TEXT)) > 0
+				OR STRPOS(LOWER(email), LOWER(@query::TEXT)) > 0
+			)
+	) AS matching_count
+FROM
+	users
+GROUP BY
+	source,
+	admin
+ORDER BY
+	source,
+	admin
 ;
 
 -- name: GetByIDs :many
