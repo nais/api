@@ -72,20 +72,25 @@ WHERE
 SELECT
 	*
 FROM
-	usersync_log_entries
+	activity_log_entries
 WHERE
-	id = ANY (@ids::UUID[])
+	resource_type = 'USER_SYNC'
+	AND id = ANY (@ids::UUID[])
 ORDER BY
-	created_at DESC
+	created_at DESC,
+	id DESC
 ;
 
 -- name: ListLogEntries :many
 SELECT
 	*
 FROM
-	usersync_log_entries
+	activity_log_entries
+WHERE
+	resource_type = 'USER_SYNC'
 ORDER BY
-	created_at DESC
+	created_at DESC,
+	id DESC
 LIMIT
 	sqlc.arg('limit')
 OFFSET
@@ -96,29 +101,52 @@ OFFSET
 SELECT
 	COUNT(*)
 FROM
-	usersync_log_entries
+	activity_log_entries
+WHERE
+	resource_type = 'USER_SYNC'
 ;
 
 -- name: CreateLogEntry :exec
 INSERT INTO
-	usersync_log_entries (
+	activity_log_entries (
+		created_at,
+		actor,
 		action,
-		user_id,
-		user_name,
-		user_email,
-		old_user_name,
-		old_user_email,
-		role_name
+		resource_type,
+		resource_name,
+		data
 	)
 VALUES
 	(
+		CLOCK_TIMESTAMP(),
+		@actor,
 		@action,
-		@user_id,
-		@user_name,
-		@user_email,
-		@old_user_name,
-		@old_user_email,
-		@role_name
+		'USER_SYNC',
+		@user_email::TEXT,
+		CONVERT_TO(
+			(
+				JSONB_BUILD_OBJECT(
+					'userID',
+					@user_id::UUID,
+					'userName',
+					@user_name::TEXT,
+					'userEmail',
+					@user_email::TEXT,
+					'oldUserName',
+					sqlc.narg('old_user_name')::TEXT,
+					'oldUserEmail',
+					sqlc.narg('old_user_email')::TEXT,
+					'roleName',
+					sqlc.narg('role_name')::TEXT
+				) || JSONB_STRIP_NULLS(
+					JSONB_BUILD_OBJECT(
+						'externalID',
+						NULLIF(sqlc.narg('external_id')::TEXT, '')
+					)
+				)
+			)::TEXT,
+			'UTF8'
+		)
 	)
 ;
 
@@ -147,13 +175,30 @@ SELECT
 	PG_ADVISORY_XACT_LOCK(HASHTEXT ('nais-usersync'), 0)
 ;
 
--- name: SetGlobalAdmin :execrows
+-- name: SetGlobalAdmin :one
+WITH
+	current_user_state AS (
+		SELECT
+			users.id,
+			users.admin
+		FROM
+			users
+		WHERE
+			users.id = @id
+			AND users.external_id = @external_id
+		FOR UPDATE
+	)
 UPDATE users
 SET
 	admin = @admin
+FROM
+	current_user_state
 WHERE
-	id = @id
-	AND external_id = @external_id
+	users.id = current_user_state.id
+RETURNING
+	users.name,
+	users.email,
+	(current_user_state.admin <> users.admin)::BOOLEAN AS changed
 ;
 
 -- name: RevokeGlobalAdmin :exec

@@ -27,6 +27,7 @@ import (
 	activitylog1 "github.com/nais/api/internal/servicemaintenance/activitylog"
 	"github.com/nais/api/internal/team"
 	"github.com/nais/api/internal/unleash"
+	"github.com/nais/api/internal/usersync"
 	"github.com/nais/api/internal/v0s"
 	"github.com/nais/api/internal/workload"
 	"github.com/nais/api/internal/workload/application"
@@ -630,6 +631,55 @@ func (ec *executionContext) _ActivityLogEntry(ctx context.Context, sel ast.Selec
 			return graphql.Null
 		}
 		return ec._ValkeyCreatedActivityLogEntry(ctx, sel, obj)
+	case usersync.UserSyncUserUpdatedActivityLogEntry:
+		return ec._UserSyncUserUpdatedActivityLogEntry(ctx, sel, &obj)
+	case *usersync.UserSyncUserUpdatedActivityLogEntry:
+		if obj == nil {
+			return graphql.Null
+		}
+		return ec._UserSyncUserUpdatedActivityLogEntry(ctx, sel, obj)
+	case usersync.UserSyncUserDeletedActivityLogEntry:
+		return ec._UserSyncUserDeletedActivityLogEntry(ctx, sel, &obj)
+	case *usersync.UserSyncUserDeletedActivityLogEntry:
+		if obj == nil {
+			return graphql.Null
+		}
+		return ec._UserSyncUserDeletedActivityLogEntry(ctx, sel, obj)
+	case usersync.UserSyncUserCreatedActivityLogEntry:
+		return ec._UserSyncUserCreatedActivityLogEntry(ctx, sel, &obj)
+	case *usersync.UserSyncUserCreatedActivityLogEntry:
+		if obj == nil {
+			return graphql.Null
+		}
+		return ec._UserSyncUserCreatedActivityLogEntry(ctx, sel, obj)
+	case usersync.UserSyncRoleRevokedActivityLogEntry:
+		return ec._UserSyncRoleRevokedActivityLogEntry(ctx, sel, &obj)
+	case *usersync.UserSyncRoleRevokedActivityLogEntry:
+		if obj == nil {
+			return graphql.Null
+		}
+		return ec._UserSyncRoleRevokedActivityLogEntry(ctx, sel, obj)
+	case usersync.UserSyncRoleAssignedActivityLogEntry:
+		return ec._UserSyncRoleAssignedActivityLogEntry(ctx, sel, &obj)
+	case *usersync.UserSyncRoleAssignedActivityLogEntry:
+		if obj == nil {
+			return graphql.Null
+		}
+		return ec._UserSyncRoleAssignedActivityLogEntry(ctx, sel, obj)
+	case usersync.UserSyncAdminRevokedActivityLogEntry:
+		return ec._UserSyncAdminRevokedActivityLogEntry(ctx, sel, &obj)
+	case *usersync.UserSyncAdminRevokedActivityLogEntry:
+		if obj == nil {
+			return graphql.Null
+		}
+		return ec._UserSyncAdminRevokedActivityLogEntry(ctx, sel, obj)
+	case usersync.UserSyncAdminGrantedActivityLogEntry:
+		return ec._UserSyncAdminGrantedActivityLogEntry(ctx, sel, &obj)
+	case *usersync.UserSyncAdminGrantedActivityLogEntry:
+		if obj == nil {
+			return graphql.Null
+		}
+		return ec._UserSyncAdminGrantedActivityLogEntry(ctx, sel, obj)
 	case unleash.UnleashInstanceUpdatedActivityLogEntry:
 		return ec._UnleashInstanceUpdatedActivityLogEntry(ctx, sel, &obj)
 	case *unleash.UnleashInstanceUpdatedActivityLogEntry:

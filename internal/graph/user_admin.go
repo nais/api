@@ -19,7 +19,7 @@ func (r *mutationResolver) setUserAdmin(ctx context.Context, email string, admin
 	if err != nil {
 		return nil, err
 	}
-	if err := r.userSync.SetAdmin(ctx, target, admin); err != nil {
+	if err := r.userSync.SetAdmin(ctx, authz.ActorFromContext(ctx).User.Identity(), target, admin); err != nil {
 		return nil, err
 	}
 	return user.GetByExternalID(ctx, target.ExternalID)

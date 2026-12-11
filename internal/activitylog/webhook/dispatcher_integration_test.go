@@ -26,6 +26,8 @@ import (
 	"github.com/nais/api/internal/database"
 	"github.com/nais/api/internal/database/notify"
 	"github.com/nais/api/internal/slug"
+	"github.com/nais/api/internal/usersync"
+	"github.com/nais/api/internal/usersync/usersyncsql"
 	"github.com/sirupsen/logrus"
 	logrustest "github.com/sirupsen/logrus/hooks/test"
 	"github.com/testcontainers/testcontainers-go"
@@ -49,6 +51,52 @@ func TestDispatcherIntegration(t *testing.T) {
 	if err != nil {
 		t.Fatalf("failed to start postgres container: %v", err)
 	}
+
+	t.Run("user sync events are delivered to tenant-wide webhooks", func(t *testing.T) {
+		pool := getConnection(ctx, t, container, dsn, log)
+		team := slug.Slug("team-owner")
+		createTeam(ctx, t, pool, team.String())
+		q := webhooksql.New(pool)
+		subscribe := func(name string, teamSlug *slug.Slug, eventTypes []string) uuid.UUID {
+			t.Helper()
+			sub, err := q.CreateSubscription(ctx, webhooksql.CreateSubscriptionParams{
+				Name: name, TeamSlug: teamSlug, EventTypes: eventTypes, AllEvents: len(eventTypes) == 0,
+				Url: "https://subscriber.example.test", Secret: "test-secret",
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			return sub.ID
+		}
+		const eventType = "USER_SYNC_ADMIN_GRANTED"
+		selected := subscribe("Selected events", nil, []string{eventType})
+		all := subscribe("All tenant events", nil, nil)
+		subscribe("All team events", &team, nil)
+
+		if err := usersyncsql.New(pool).CreateLogEntry(ctx, usersyncsql.CreateLogEntryParams{
+			Actor:  usersync.SyncActor,
+			Action: usersync.ActionGrantAdmin, UserID: uuid.New(), UserName: "Synced User", UserEmail: "synced@example.com",
+			RoleName: new("Admin"),
+		}); err != nil {
+			t.Fatal(err)
+		}
+		d := newTestDispatcher(t, pool, log)
+		d.fanOutPendingEvents(ctx)
+		deliveries, err := q.ClaimPendingDeliveries(ctx, 10)
+		if err != nil {
+			t.Fatal(err)
+		}
+		got := map[uuid.UUID]int{}
+		for _, delivery := range deliveries {
+			got[delivery.WebhookSubscription.ID]++
+			if actual := cloudEventTypeFromEvent(toWebhookEvent(&delivery.ActivityLogEntry)); actual != "io.nais.user.sync.admin.granted" {
+				t.Errorf("unexpected CloudEvent type: %q", actual)
+			}
+		}
+		if diff := cmp.Diff(map[uuid.UUID]int{selected: 1, all: 1}, got); diff != "" {
+			t.Errorf("user sync webhook deliveries (-want +got):\n%s", diff)
+		}
+	})
 
 	t.Run("subscriptions without explicit sources preserve ownership scope", func(t *testing.T) {
 		pool := getConnection(ctx, t, container, dsn, log)
