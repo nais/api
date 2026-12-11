@@ -187,11 +187,13 @@ type VulnerabilitySeverityCounts struct {
 }
 
 type VulnerabilityCoverage struct {
-	Status      VulnerabilityCoverageStatus
-	ImageName   *string
-	ImageDigest *string
-	ScannedAt   *time.Time
-	Error       *string
+	Status        VulnerabilityCoverageStatus
+	ImageName     *string
+	ImageDigest   *string
+	ScannedAt     *time.Time
+	Error         *string
+	FailureReason *VulnerabilityCoverageFailureReason
+	NextFetchAt   *time.Time
 }
 
 type Vulnerability struct {
@@ -299,6 +301,27 @@ func (v VulnerabilityCoverageStatus) MarshalGQL(w io.Writer) {
 func (v *VulnerabilityCoverageStatus) UnmarshalGQL(value any) error {
 	s, err := enumValue(value, "PENDING", "SCANNED", "NO_SBOM", "FAILED", "UNRESOLVED_IMAGE")
 	*v = VulnerabilityCoverageStatus(s)
+	return err
+}
+
+type VulnerabilityCoverageFailureReason string
+
+const (
+	failureInvalidReference VulnerabilityCoverageFailureReason = "INVALID_REFERENCE"
+	failureLookupTimeout    VulnerabilityCoverageFailureReason = "LOOKUP_TIMEOUT"
+	failureLookupFailed     VulnerabilityCoverageFailureReason = "LOOKUP_FAILED"
+	failureSBOMFetchTimeout VulnerabilityCoverageFailureReason = "SBOM_FETCH_TIMEOUT"
+	failureSBOMFetchFailed  VulnerabilityCoverageFailureReason = "SBOM_FETCH_FAILED"
+	failureScanFailed       VulnerabilityCoverageFailureReason = "SCAN_FAILED"
+)
+
+func (v VulnerabilityCoverageFailureReason) MarshalGQL(w io.Writer) {
+	_, _ = io.WriteString(w, strconv.Quote(string(v)))
+}
+
+func (v *VulnerabilityCoverageFailureReason) UnmarshalGQL(value any) error {
+	s, err := enumValue(value, "INVALID_REFERENCE", "LOOKUP_TIMEOUT", "LOOKUP_FAILED", "SBOM_FETCH_TIMEOUT", "SBOM_FETCH_FAILED", "SCAN_FAILED")
+	*v = VulnerabilityCoverageFailureReason(s)
 	return err
 }
 

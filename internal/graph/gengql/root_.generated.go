@@ -3858,11 +3858,13 @@ type ComplexityRoot struct {
 	}
 
 	VulnerabilityCoverage struct {
-		Error       func(childComplexity int) int
-		ImageDigest func(childComplexity int) int
-		ImageName   func(childComplexity int) int
-		ScannedAt   func(childComplexity int) int
-		Status      func(childComplexity int) int
+		Error         func(childComplexity int) int
+		FailureReason func(childComplexity int) int
+		ImageDigest   func(childComplexity int) int
+		ImageName     func(childComplexity int) int
+		NextFetchAt   func(childComplexity int) int
+		ScannedAt     func(childComplexity int) int
+		Status        func(childComplexity int) int
 	}
 
 	VulnerabilityCoverageCounts struct {
@@ -20793,6 +20795,13 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 
 		return e.ComplexityRoot.VulnerabilityCoverage.Error(childComplexity), true
 
+	case "VulnerabilityCoverage.failureReason":
+		if e.ComplexityRoot.VulnerabilityCoverage.FailureReason == nil {
+			break
+		}
+
+		return e.ComplexityRoot.VulnerabilityCoverage.FailureReason(childComplexity), true
+
 	case "VulnerabilityCoverage.imageDigest":
 		if e.ComplexityRoot.VulnerabilityCoverage.ImageDigest == nil {
 			break
@@ -20806,6 +20815,13 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.VulnerabilityCoverage.ImageName(childComplexity), true
+
+	case "VulnerabilityCoverage.nextFetchAt":
+		if e.ComplexityRoot.VulnerabilityCoverage.NextFetchAt == nil {
+			break
+		}
+
+		return e.ComplexityRoot.VulnerabilityCoverage.NextFetchAt(childComplexity), true
 
 	case "VulnerabilityCoverage.scannedAt":
 		if e.ComplexityRoot.VulnerabilityCoverage.ScannedAt == nil {
@@ -36518,6 +36534,26 @@ type VulnerabilityCoverage {
 	scannedAt: Time
 	"The latest resolution, fetching or scanning error, if any."
 	error: String
+	"Why the latest attempt to resolve the image, fetch its package inventory or scan it failed, if known."
+	failureReason: VulnerabilityCoverageFailureReason
+	"The earliest time the image becomes eligible for another attempt to fetch its package inventory, if known. The attempt may happen later."
+	nextFetchAt: Time
+}
+
+"Why an attempt to resolve an image, fetch its package inventory or scan it failed."
+enum VulnerabilityCoverageFailureReason {
+	"The image reference is missing or invalid."
+	INVALID_REFERENCE
+	"The registry lookup did not finish in time."
+	LOOKUP_TIMEOUT
+	"The registry lookup failed."
+	LOOKUP_FAILED
+	"Fetching the package inventory did not finish in time."
+	SBOM_FETCH_TIMEOUT
+	"Fetching the package inventory failed."
+	SBOM_FETCH_FAILED
+	"Scanning the package inventory for vulnerabilities failed."
+	SCAN_FAILED
 }
 
 "How far a deployed image has progressed towards vulnerability findings."
@@ -43590,6 +43626,10 @@ func (ec *executionContext) childFields_VulnerabilityCoverage(ctx context.Contex
 		return ec.fieldContext_VulnerabilityCoverage_scannedAt(ctx, field)
 	case "error":
 		return ec.fieldContext_VulnerabilityCoverage_error(ctx, field)
+	case "failureReason":
+		return ec.fieldContext_VulnerabilityCoverage_failureReason(ctx, field)
+	case "nextFetchAt":
+		return ec.fieldContext_VulnerabilityCoverage_nextFetchAt(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type VulnerabilityCoverage", field.Name)
 }

@@ -117,7 +117,15 @@ func coverage(value *protoapi.Workload) (*VulnerabilityCoverage, error) {
 		return result, nil
 	}
 	if value.GetImage() == nil {
-		if value.GetResolveError() != "" {
+		switch value.GetResolveFailureReason() {
+		case protoapi.ResolveFailureReason_RESOLVE_FAILURE_REASON_INVALID_REFERENCE:
+			result.FailureReason = new(failureInvalidReference)
+		case protoapi.ResolveFailureReason_RESOLVE_FAILURE_REASON_LOOKUP_TIMEOUT:
+			result.FailureReason = new(failureLookupTimeout)
+		case protoapi.ResolveFailureReason_RESOLVE_FAILURE_REASON_LOOKUP_FAILED:
+			result.FailureReason = new(failureLookupFailed)
+		}
+		if result.FailureReason != nil || value.GetResolveError() != "" {
 			result.Status = VulnerabilityCoverageStatusUnresolvedImage
 			result.Error = optionalString(value.GetResolveError())
 		}
@@ -127,6 +135,17 @@ func coverage(value *protoapi.Workload) (*VulnerabilityCoverage, error) {
 	result.ImageName = optionalString(image.GetName())
 	result.ImageDigest = optionalString(image.GetDigest())
 	result.Error = optionalString(image.GetError())
+	switch image.GetFailureReason() {
+	case protoapi.ImageFailureReason_IMAGE_FAILURE_REASON_SBOM_FETCH_TIMEOUT:
+		result.FailureReason = new(failureSBOMFetchTimeout)
+	case protoapi.ImageFailureReason_IMAGE_FAILURE_REASON_SBOM_FETCH_FAILED:
+		result.FailureReason = new(failureSBOMFetchFailed)
+	case protoapi.ImageFailureReason_IMAGE_FAILURE_REASON_SCAN_FAILED:
+		result.FailureReason = new(failureScanFailed)
+	}
+	if nextFetchAt := image.GetNextFetchAt(); nextFetchAt.IsValid() {
+		result.NextFetchAt = new(nextFetchAt.AsTime())
+	}
 	if image.GetScannedAt() != nil {
 		if !image.GetScannedAt().IsValid() {
 			return nil, fmt.Errorf("invalid v0s scan timestamp")

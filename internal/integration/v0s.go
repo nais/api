@@ -10,6 +10,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/nais/api/internal/v0s"
 	protoapi "github.com/nais/v0s/api/v0s/v1"
@@ -74,6 +75,7 @@ func newV0sManager(config *Config) *v0s.Manager {
 }
 
 func (c *v0sClient) addWorkloadOverviewFixtures() {
+	retryAt := time.Date(2026, 12, 10, 12, 0, 0, 0, time.UTC)
 	for _, environment := range []string{"dev", "staging"} {
 		names := []string{"alpha"}
 		if environment == "dev" {
@@ -89,12 +91,21 @@ func (c *v0sClient) addWorkloadOverviewFixtures() {
 				Image: &protoapi.Image{Name: imageName, Digest: "sha256:" + environment + "-" + name, Status: protoapi.ImageStatus_IMAGE_STATUS_SCANNED},
 			}
 			switch name {
+			case "zeta":
+				w.Image.Error = "scanner failed"
+				w.Image.FailureReason = protoapi.ImageFailureReason_IMAGE_FAILURE_REASON_SCAN_FAILED
+				w.Image.ScannedAt = timestamppb.New(retryAt.Add(-time.Hour))
 			case "failed":
 				w.Image.Status = protoapi.ImageStatus_IMAGE_STATUS_FAILED
+				w.Image.Error = "deadline exceeded"
+				w.Image.FailureReason = protoapi.ImageFailureReason_IMAGE_FAILURE_REASON_SBOM_FETCH_TIMEOUT
+				w.Image.NextFetchAt = timestamppb.New(retryAt)
 			case "no-sbom":
 				w.Image.Status = protoapi.ImageStatus_IMAGE_STATUS_NO_SBOM
+				w.Image.NextFetchAt = timestamppb.New(retryAt)
 			case "unresolved":
 				w.Image, w.ResolveError = nil, "cannot resolve"
+				w.ResolveFailureReason = protoapi.ResolveFailureReason_RESOLVE_FAILURE_REASON_LOOKUP_FAILED
 			case "stale":
 				w.ImageReference = imageName + ":1"
 			}
