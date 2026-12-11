@@ -36536,7 +36536,7 @@ type VulnerabilityCoverage {
 	error: String
 	"Why the latest attempt to resolve the image, fetch its package inventory or scan it failed, if known."
 	failureReason: VulnerabilityCoverageFailureReason
-	"When the next attempt to fetch the image's package inventory is scheduled, if known."
+	"The earliest time the image becomes eligible for another attempt to fetch its package inventory, if known. The attempt may happen later."
 	nextFetchAt: Time
 }
 
