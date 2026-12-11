@@ -1,4 +1,21 @@
 version: "2"
+overrides:
+  go:
+    overrides:
+      - db_type: "slug"
+        engine: "postgresql"
+        go_type: "*github.com/nais/api/internal/slug.Slug"
+        nullable: true
+      - db_type: "slug"
+        engine: "postgresql"
+        go_type: "github.com/nais/api/internal/slug.Slug"
+      - db_type: "uuid"
+        engine: "postgresql"
+        go_type: "*github.com/google/uuid.UUID"
+        nullable: true
+      - db_type: "uuid"
+        engine: "postgresql"
+        go_type: "github.com/google/uuid.UUID"
 rules:
   - name: "always-order-by"
     rule: |
@@ -28,17 +45,6 @@ sql:
         json_tags_id_uppercase: true
         omit_unused_structs: true
         omit_sqlc_version: true
-        overrides:
-          - db_type: "slug"
-            go_type: "*github.com/nais/api/internal/slug.Slug"
-            nullable: true
-          - db_type: "slug"
-            go_type: "github.com/nais/api/internal/slug.Slug"
-          - db_type: "uuid"
-            go_type: "*github.com/google/uuid.UUID"
-            nullable: true
-          - db_type: "uuid"
-            go_type: "github.com/google/uuid.UUID"
 
   - <<: *default_domain
     name: "Service accounts SQL"
@@ -85,16 +91,6 @@ sql:
         package: "activitylogsql"
         out: "../internal/activitylog/activitylogsql"
         overrides:
-          - db_type: "slug"
-            go_type: "*github.com/nais/api/internal/slug.Slug"
-            nullable: true
-          - db_type: "slug"
-            go_type: "github.com/nais/api/internal/slug.Slug"
-          - db_type: "uuid"
-            go_type: "*github.com/google/uuid.UUID"
-            nullable: true
-          - db_type: "uuid"
-            go_type: "github.com/google/uuid.UUID"
           - column: "activity_log_combined_view.team_slug"
             go_type: "*github.com/nais/api/internal/slug.Slug"
 

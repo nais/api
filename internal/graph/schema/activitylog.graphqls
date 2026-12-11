@@ -1,6 +1,6 @@
 extend type Query {
 	"""
-	Activity log across all teams in the tenant.
+	Activity log for the tenant, including events that are not associated with a team.
 	"""
 	activityLog(
 		"""
@@ -289,7 +289,7 @@ input ActivityLogFilter {
 	to: Time
 }
 
-"Filtering options for activity log entries across teams."
+"Filtering options for the tenant activity log."
 input TenantActivityLogFilter {
 	"Filter by team selection. Excludes entries without a team."
 	teamScope: TeamScopeInput
@@ -322,7 +322,7 @@ interface ActivityLogEntry implements Node {
 	id: ID!
 
 	"""
-	The identity of the actor who performed the action. The value is either the name of a service account, or the email address of a user.
+	The identity of the user, service account, or automated process that performed the action.
 	"""
 	actor: String!
 

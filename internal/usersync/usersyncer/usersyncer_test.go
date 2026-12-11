@@ -9,14 +9,17 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"reflect"
 	"testing"
 
 	"github.com/google/go-cmp/cmp"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/nais/api/internal/activitylog"
 	"github.com/nais/api/internal/database"
 	"github.com/nais/api/internal/graph/pagination"
 	"github.com/nais/api/internal/test"
 	"github.com/nais/api/internal/user"
+	"github.com/nais/api/internal/usersync"
 	"github.com/nais/api/internal/usersync/googledirectory"
 	"github.com/nais/api/internal/usersync/localdirectory"
 	"github.com/nais/api/internal/usersync/usersyncer"
@@ -27,6 +30,7 @@ import (
 	"github.com/testcontainers/testcontainers-go/modules/postgres"
 	admindirectoryv1 "google.golang.org/api/admin/directory/v1"
 	"google.golang.org/api/option"
+	"k8s.io/utils/ptr"
 )
 
 const (
@@ -69,7 +73,7 @@ func TestSync(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if err := s.SetAdmin(ctx, dev, true); err != nil {
+		if err := s.SetAdmin(ctx, "operator@example.com", dev, true); err != nil {
 			t.Fatal(err)
 		}
 		if err := localdirectory.SeedGroupFiles(dir, members, false); err != nil {
@@ -336,6 +340,38 @@ func TestSync(t *testing.T) {
 			t.Fatalf("expected 4 users, got %d", total)
 		}
 
+		entries, err := activitylog.ListForTenant(activitylog.NewLoaderContext(ctx, pool), p, &activitylog.TenantActivityLogFilter{
+			ActivityLogFilter: activitylog.ActivityLogFilter{ResourceTypes: []activitylog.ActivityLogEntryResourceType{"USER_SYNC"}},
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		counts := map[reflect.Type]int{}
+		externalIDs := map[string]string{}
+		for _, node := range entries.Nodes() {
+			counts[reflect.TypeOf(node)]++
+			switch entry := node.(type) {
+			case usersync.UserSyncUserCreatedActivityLogEntry:
+				externalIDs[entry.ResourceName] = ptr.Deref(entry.Data.ExternalID, "")
+			case usersync.UserSyncUserUpdatedActivityLogEntry:
+				externalIDs[entry.ResourceName] = ptr.Deref(entry.Data.ExternalID, "")
+			}
+		}
+		wantCounts := map[reflect.Type]int{
+			reflect.TypeFor[usersync.UserSyncUserCreatedActivityLogEntry]():  1,
+			reflect.TypeFor[usersync.UserSyncUserUpdatedActivityLogEntry]():  2,
+			reflect.TypeFor[usersync.UserSyncUserDeletedActivityLogEntry]():  1,
+			reflect.TypeFor[usersync.UserSyncAdminGrantedActivityLogEntry](): 1,
+			reflect.TypeFor[usersync.UserSyncAdminRevokedActivityLogEntry](): 1,
+		}
+		if diff := cmp.Diff(wantCounts, counts); diff != "" {
+			t.Errorf("user sync activity counts (-want +got):\n%s", diff)
+		}
+		wantExternalIDs := map[string]string{"create-me@example.com": "5", "user1@example.com": "1", "user2@example.com": "2"}
+		if diff := cmp.Diff(wantExternalIDs, externalIDs); diff != "" {
+			t.Errorf("user sync activity external IDs (-want +got):\n%s", diff)
+		}
+
 		if u, err := user.Get(ctx, userWithIncorrectName.ID); err != nil {
 			t.Fatal(err)
 		} else if correctName := "Correct Name"; u.Name != correctName {
@@ -376,8 +412,9 @@ func TestSync(t *testing.T) {
 		}
 	})
 
-	t.Run("Direct admin membership changes update the local flag without syncing users", func(t *testing.T) {
+	t.Run("Direct admin membership changes update the local flag and record activity", func(t *testing.T) {
 		ctx, pool := setup(t)
+		const actor = "operator@example.com"
 		const profile = `{"id":"123","primaryEmail":"current@example.com","name":{"fullName":"Target"}}`
 		_, err := usersyncsql.New(pool).Create(ctx, usersyncsql.CreateParams{
 			Name: "Target", Email: "old@example.com", ExternalID: "123",
@@ -430,7 +467,7 @@ func TestSync(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if err := newTestSyncer(t, pool, googledirectory.New(svc, domain, adminGroupPrefix, "", log), nil, nil, log).SetAdmin(ctx, target, tc.admin); (err != nil) != tc.wantError {
+			if err := newTestSyncer(t, pool, googledirectory.New(svc, domain, adminGroupPrefix, "", log), nil, nil, log).SetAdmin(ctx, actor, target, tc.admin); (err != nil) != tc.wantError {
 				t.Fatalf("after %s (%s): got error %v, want error: %t", tc.method, tc.status, err, tc.wantError)
 			}
 			u, err := user.GetByExternalID(ctx, target.ExternalID)
@@ -440,6 +477,35 @@ func TestSync(t *testing.T) {
 			if u.Email != target.Email || u.IsAdmin() != tc.wantAdmin {
 				t.Errorf("after %s (%s): got %s with isAdmin=%t, want %s with isAdmin=%t", tc.method, tc.status, u.Email, u.IsAdmin(), target.Email, tc.wantAdmin)
 			}
+		}
+
+		page, _ := pagination.ParsePage(nil, nil, nil, nil)
+		entries, err := activitylog.ListForTenant(activitylog.NewLoaderContext(ctx, pool), page, &activitylog.TenantActivityLogFilter{
+			ActivityLogFilter: activitylog.ActivityLogFilter{ResourceTypes: []activitylog.ActivityLogEntryResourceType{"USER_SYNC"}},
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		var got []activitylog.ActivityLogActivityType
+		for _, node := range entries.Nodes() {
+			var entryActor, resourceName string
+			switch entry := node.(type) {
+			case usersync.UserSyncAdminGrantedActivityLogEntry:
+				entryActor, resourceName = entry.Actor, entry.ResourceName
+				got = append(got, entry.ActivityType)
+			case usersync.UserSyncAdminRevokedActivityLogEntry:
+				entryActor, resourceName = entry.Actor, entry.ResourceName
+				got = append(got, entry.ActivityType)
+			default:
+				t.Fatalf("unexpected activity log entry type %T", node)
+			}
+			if entryActor != actor || resourceName != target.Email {
+				t.Errorf("unexpected actor or target on %T: actor %q, resource name %q", node, entryActor, resourceName)
+			}
+		}
+		want := []activitylog.ActivityLogActivityType{"USER_SYNC_ADMIN_REVOKED", "USER_SYNC_ADMIN_GRANTED"}
+		if diff := cmp.Diff(want, got); diff != "" {
+			t.Errorf("admin activity entries (-want +got):\n%s", diff)
 		}
 	})
 
