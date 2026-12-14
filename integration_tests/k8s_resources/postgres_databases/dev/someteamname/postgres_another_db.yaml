@@ -1,0 +1,19 @@
+---
+apiVersion: nais.io/v1
+kind: Postgres
+metadata:
+  name: another-db
+  namespace: someteamname
+spec:
+  majorVersion: "16"
+status:
+  clusterName: pg-another-db-main-72a85261
+  reconcilePhase: Completed
+  configuration:
+    parameters: {}
+  conditions:
+    - type: cluster.postgresql.cnpg.io/ObservedState
+      status: "True"
+      reason: Reconciled
+      message: "Cluster is in phase: Cluster in healthy state"
+      lastTransitionTime: "2026-09-17T00:00:00Z"

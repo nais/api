@@ -12,6 +12,7 @@ import (
 	"github.com/99designs/gqlgen/graphql/handler/transport"
 	"github.com/nais/api/internal/graph/apierror"
 	"github.com/nais/api/internal/graph/gengql"
+	"github.com/nais/api/internal/usersync/usersyncer"
 	"github.com/ravilushqa/otelgqlgen"
 	"github.com/sirupsen/logrus"
 	"github.com/vektah/gqlparser/v2/ast"
@@ -24,9 +25,16 @@ type Resolver struct {
 	tenantName  string
 	pubsubTopic PubsubTopic
 	log         logrus.FieldLogger
+	userSync    *usersyncer.Usersynchronizer
 }
 
 type ResolverOption func(*Resolver)
+
+func WithUserSync(syncer *usersyncer.Usersynchronizer) ResolverOption {
+	return func(r *Resolver) {
+		r.userSync = syncer
+	}
+}
 
 func WithLogger(log logrus.FieldLogger) ResolverOption {
 	return func(r *Resolver) {

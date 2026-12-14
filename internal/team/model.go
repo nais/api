@@ -15,6 +15,7 @@ import (
 	"github.com/nais/api/internal/graph/model"
 	"github.com/nais/api/internal/graph/pagination"
 	"github.com/nais/api/internal/slug"
+	"github.com/nais/api/internal/team/teamscope"
 	"github.com/nais/api/internal/team/teamsql"
 	"github.com/nais/api/internal/validate"
 )
@@ -81,11 +82,13 @@ func (o *TeamOrder) String() string {
 type TeamOrderField string
 
 const (
-	TeamOrderFieldSlug TeamOrderField = "SLUG"
+	TeamOrderFieldSlug                                TeamOrderField = "SLUG"
+	TeamOrderFieldUniqueKnownExploitedVulnerabilities TeamOrderField = "UNIQUE_KNOWN_EXPLOITED_VULNERABILITIES"
 )
 
 var AllTeamOrderFields = []TeamOrderField{
 	TeamOrderFieldSlug,
+	TeamOrderFieldUniqueKnownExploitedVulnerabilities,
 }
 
 func (e TeamOrderField) IsValid() bool {
@@ -356,41 +359,8 @@ func (e UserTeamOrderField) MarshalGQL(w io.Writer) {
 }
 
 type TeamFilter struct {
-	HasWorkloads               *bool                           `json:"hasWorkloads"`
-	VulnerabilityPriorityGroup *TeamVulnerabilityPriorityGroup `json:"vulnerabilityPriorityGroup"`
-}
-
-type TeamVulnerabilityPriorityGroup string
-
-const (
-	TeamVulnerabilityPriorityGroupHigh     TeamVulnerabilityPriorityGroup = "HIGH"
-	TeamVulnerabilityPriorityGroupElevated TeamVulnerabilityPriorityGroup = "ELEVATED"
-	TeamVulnerabilityPriorityGroupMonitor  TeamVulnerabilityPriorityGroup = "MONITOR"
-	TeamVulnerabilityPriorityGroupNone     TeamVulnerabilityPriorityGroup = "NONE"
-)
-
-func (e TeamVulnerabilityPriorityGroup) IsValid() bool {
-	return slices.Contains([]TeamVulnerabilityPriorityGroup{TeamVulnerabilityPriorityGroupHigh, TeamVulnerabilityPriorityGroupElevated, TeamVulnerabilityPriorityGroupMonitor, TeamVulnerabilityPriorityGroupNone}, e)
-}
-
-func (e TeamVulnerabilityPriorityGroup) String() string {
-	return string(e)
-}
-
-func (e *TeamVulnerabilityPriorityGroup) UnmarshalGQL(v any) error {
-	str, ok := v.(string)
-	if !ok {
-		return fmt.Errorf("enums must be strings")
-	}
-	*e = TeamVulnerabilityPriorityGroup(str)
-	if !e.IsValid() {
-		return fmt.Errorf("%s is not a valid TeamVulnerabilityPriorityGroup", str)
-	}
-	return nil
-}
-
-func (e TeamVulnerabilityPriorityGroup) MarshalGQL(w io.Writer) {
-	fmt.Fprint(w, strconv.Quote(e.String()))
+	TeamScope    *teamscope.TeamScopeInput `json:"teamScope,omitempty"`
+	HasWorkloads *bool                     `json:"hasWorkloads"`
 }
 
 type CreateTeamInput struct {

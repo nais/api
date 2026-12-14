@@ -16,7 +16,7 @@ import (
 	"k8s.io/apimachinery/pkg/util/wait"
 )
 
-func TestPostgresBranchConfigurationFromStatus(t *testing.T) {
+func TestPostgresConfigurationFromStatus(t *testing.T) {
 	for _, tt := range []struct {
 		name    string
 		status  map[string]any
@@ -55,29 +55,25 @@ func TestPostgresBranchConfigurationFromStatus(t *testing.T) {
 		},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
-			obj := &unstructured.Unstructured{Object: map[string]any{
-				"apiVersion": "nais.io/v1", "kind": "PostgresBranch",
-				"metadata": map[string]any{"name": nais_io_v1.PostgresBranchObjectName("orders", "main"), "namespace": "team"},
-				"spec":     map[string]any{"postgres": "orders", "branchName": "main"},
-			}}
 			if tt.status != nil {
-				obj.Object["status"] = tt.status
+				tt.status["clusterName"] = "pg-orders"
 			}
-			branch, err := toPostgresBranch(obj, "dev")
+			obj := physicalPostgresObject("orders", tt.status)
+			pg, err := toPostgres(obj, "dev")
 			if (err != nil) != tt.wantErr {
-				t.Fatalf("toPostgresBranch error = %v, want error %t", err, tt.wantErr)
+				t.Fatalf("toPostgres error = %v, want error %t", err, tt.wantErr)
 			}
 			if tt.wantErr {
 				return
 			}
-			if diff := cmp.Diff(tt.want, branch.Configuration); diff != "" {
+			if diff := cmp.Diff(tt.want, pg.configuration); diff != "" {
 				t.Errorf("configuration mismatch (-want +got):\n%s", diff)
 			}
 		})
 	}
 }
 
-func TestPostgresBranchWatcherConfigurationUpdates(t *testing.T) {
+func TestPostgresWatcherConfigurationUpdates(t *testing.T) {
 	scheme, err := kubernetes.NewScheme()
 	if err != nil {
 		t.Fatal(err)
@@ -95,19 +91,19 @@ func TestPostgresBranchWatcherConfigurationUpdates(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	t.Cleanup(cancel)
 	obj := &unstructured.Unstructured{Object: map[string]any{
-		"apiVersion": "nais.io/v1", "kind": "PostgresBranch",
-		"metadata": map[string]any{"name": nais_io_v1.PostgresBranchObjectName("orders", "main"), "namespace": "team", "generation": int64(1)},
-		"spec":     map[string]any{"postgres": "orders", "branchName": "main"},
+		"apiVersion": "nais.io/v1", "kind": "Postgres",
+		"metadata": map[string]any{"name": "orders", "namespace": "team", "generation": int64(1)},
+		"spec":     map[string]any{"majorVersion": "18"},
 	}}
-	client := mgr.GetDynamicClients()["dev"].Resource(nais_io_v1.GroupVersion.WithResource("postgresbranches")).Namespace("team")
+	client := mgr.GetDynamicClients()["dev"].Resource(nais_io_v1.GroupVersion.WithResource("postgres")).Namespace("team")
 	if _, err := client.Create(ctx, obj, metav1.CreateOptions{}); err != nil {
 		t.Fatal(err)
 	}
-	w := NewPostgresBranchWatcher(ctx, mgr)
+	w := NewPostgresWatcher(ctx, mgr)
 	ready, cancelReady := context.WithTimeout(ctx, 5*time.Second)
 	defer cancelReady()
 	if !mgr.WaitForReady(ready) {
-		t.Fatal("PostgresBranch watcher did not synchronize")
+		t.Fatal("Postgres watcher did not synchronize")
 	}
 	for _, tt := range []struct {
 		parameters map[string]any
@@ -117,17 +113,17 @@ func TestPostgresBranchWatcherConfigurationUpdates(t *testing.T) {
 		{parameters: map[string]any{}, want: &PostgresConfiguration{Parameters: []*PostgresParameter{}}},
 		{},
 	} {
-		obj.Object["status"] = map[string]any{}
+		obj.Object["status"] = map[string]any{"clusterName": "pg-orders-main"}
 		if tt.parameters != nil {
-			obj.Object["status"] = map[string]any{"configuration": map[string]any{"parameters": tt.parameters}}
+			obj.Object["status"] = map[string]any{"clusterName": "pg-orders-main", "configuration": map[string]any{"parameters": tt.parameters}}
 		}
 		// Status updates do not change the resource generation.
 		if _, err := client.UpdateStatus(ctx, obj, metav1.UpdateOptions{}); err != nil {
 			t.Fatal(err)
 		}
 		if err := wait.PollUntilContextTimeout(ctx, 10*time.Millisecond, 5*time.Second, true, func(context.Context) (bool, error) {
-			branch, err := w.Get("dev", "team", obj.GetName())
-			return err == nil && cmp.Equal(tt.want, branch.Configuration), err
+			pg, err := w.Get("dev", "team", obj.GetName())
+			return err == nil && cmp.Equal(tt.want, pg.configuration), err
 		}); err != nil {
 			t.Fatalf("watcher did not observe configuration %#v: %v", tt.want, err)
 		}

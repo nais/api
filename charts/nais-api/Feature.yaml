@@ -50,13 +50,6 @@ values:
       template: |
         {{ .Env.hookd_frontend_pre_shared_key | quote }}
 
-  rest.psk:
-    description: The pre-shared key used to authorize REST requests
-    displayName: REST pre-shared key
-    computed:
-      template: |
-        {{ .Env.nais_api_rest_pre_shared_key | quote }}
-
   serviceaccount.email:
     displayName: GCP SA email
     description: nais-api service account email
@@ -85,6 +78,21 @@ values:
         {{- $tenantEnvs := filter "kind" "tenant" .Envs -}}
         {{ eachOf $tenantEnvs "name" | sortAlpha | join "," }}
         {{ end }}
+
+  logging.destinations:
+    displayName: Log destinations
+    description: JSON map of tenant and legacy environment names to log destination strings, preferring and defaulting to loki.
+    computed:
+      template: |
+        {{- $result := dict -}}
+        {{- range $env := .Envs -}}
+          {{- $destination := "loki" -}}
+          {{- if and (not $env.logging_loki_default_flow) $env.logging_team_logs_default_flow -}}
+            {{- $destination = "secure_logs" -}}
+          {{- end -}}
+          {{- $_ := set $result $env.name $destination -}}
+        {{- end -}}
+        {{- toJSON $result | quote -}}
 
   resources.cpu:
     displayName: CPU request
@@ -179,6 +187,12 @@ values:
     config:
       type: string
 
+  usersync.userGroupPrefix:
+    displayName: User group prefix for user sync
+    description: Optional Google Workspace group prefix (before @tenant-domain). When set, only active members, including nested members, are synced from Google, and existing users outside the group can be removed by the sync. Leave unset to sync all eligible Google Workspace users.
+    config:
+      type: string
+
   unleash.enabled:
     displayName: Unleash feature flag
     description: Enable Unleash feature flag
@@ -262,14 +276,43 @@ values:
         {{- end -}}
         {{- toJSON $result | quote -}}
 
+  kafka.environments:
+    displayName: Kafka environments
+    description: |
+      JSON mapping from canonical Nais environment names to pool and optional legacy aliases.
+      Defaults to each Kafka-enabled tenant environment's Aiven project and environment name.
+      Nav uses an explicit legacy mapping. Empty means Kafka credentials are unavailable.
+    config:
+      type: string
+    computed:
+      template: |
+        {{- if eq .Tenant.Name "nav" -}}
+        {{- dict
+          "dev-gcp" (dict "pool" "nav-dev" "aliases" (list "dev"))
+          "prod-gcp" (dict "pool" "nav-prod" "aliases" (list "prod"))
+          | toJSON | quote -}}
+        {{- else -}}
+        {{- $result := dict -}}
+        {{- range $env := .Envs -}}
+          {{- if and (eq $env.kind "tenant") $env.aiven_project $env.kafka_bootstrap_broker -}}
+            {{- $_ := set $result $env.name (dict "pool" $env.aiven_project) -}}
+          {{- end -}}
+        {{- end -}}
+        {{- toJSON $result | quote -}}
+        {{- end -}}
+
   kubernetes.oidcIssuers:
     displayName: Kubernetes OIDC issuers
     description: JSON array with objects containing `environment` and `issuer` for each supported environment.
     computed:
       template: |
-        {{- $tenantEnvs := filter "kind" "tenant" .Envs -}}
+        {{- $kinds := list "tenant" -}}
+        {{- if eq .Tenant.Name "nav" -}}
+          {{- $kinds = append $kinds "onprem" -}}
+        {{- end -}}
         {{- $result := list -}}
-        {{- range $env := $tenantEnvs -}}
+        {{- range $env := .Envs -}}
+          {{- if not (has $env.kind $kinds) }}{{ continue }}{{ end -}}
           {{- if not $env.apiserver_oidc_issuer }}{{ continue }}{{ end -}}
           {{- $currentIssuer := dict -}}
           {{- $_ := set $currentIssuer "environment" $env.name -}}

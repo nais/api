@@ -252,6 +252,9 @@ func (r *mutationResolver) SetTeamMemberRole(ctx context.Context, input team.Set
 }
 
 func (r *queryResolver) Teams(ctx context.Context, first *int, after *pagination.Cursor, last *int, before *pagination.Cursor, orderBy *team.TeamOrder, filter *team.TeamFilter) (*pagination.Connection[*team.Team], error) {
+	if orderBy != nil && orderBy.Field == team.TeamOrderFieldUniqueKnownExploitedVulnerabilities {
+		return orderedTeams(ctx, first, after, last, before, *orderBy, filter)
+	}
 	page, err := pagination.ParsePage(first, after, last, before)
 	if err != nil {
 		return nil, err

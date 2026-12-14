@@ -13,6 +13,7 @@ import (
 	"github.com/nais/api/internal/graph/scalar"
 	"github.com/nais/api/internal/persistence/sqlinstance"
 	"github.com/nais/api/internal/slug"
+	"github.com/nais/api/internal/team/teamscope"
 )
 
 type Issue interface {
@@ -48,14 +49,14 @@ func (ValkeyIssue) IsIssue() {}
 
 func (ValkeyIssue) IsNode() {}
 
-// PostgresBranchIssue reports a failure on a Postgres branch.
-type PostgresBranchIssue struct {
+// PostgresIssue reports a failure on a Postgres database.
+type PostgresIssue struct {
 	Base
 }
 
-func (PostgresBranchIssue) IsIssue() {}
+func (PostgresIssue) IsIssue() {}
 
-func (PostgresBranchIssue) IsNode() {}
+func (PostgresIssue) IsNode() {}
 
 type SqlInstanceVersionIssue struct {
 	Base
@@ -129,13 +130,13 @@ func (DeprecatedIngressIssue) IsNode() {}
 type ResourceType string
 
 const (
-	ResourceTypeOpensearch     ResourceType = "OPENSEARCH"
-	ResourceTypeValkey         ResourceType = "VALKEY"
-	ResourceTypeSQLInstance    ResourceType = "SQLINSTANCE"
-	ResourceTypeApplication    ResourceType = "APPLICATION"
-	ResourceTypeJob            ResourceType = "JOB"
-	ResourceTypeUnleash        ResourceType = "UNLEASH"
-	ResourceTypePostgresBranch ResourceType = "POSTGRES_BRANCH"
+	ResourceTypeOpensearch  ResourceType = "OPENSEARCH"
+	ResourceTypeValkey      ResourceType = "VALKEY"
+	ResourceTypeSQLInstance ResourceType = "SQLINSTANCE"
+	ResourceTypeApplication ResourceType = "APPLICATION"
+	ResourceTypeJob         ResourceType = "JOB"
+	ResourceTypeUnleash     ResourceType = "UNLEASH"
+	ResourceTypePostgres    ResourceType = "POSTGRES"
 )
 
 var AllResourceType = []ResourceType{
@@ -145,12 +146,12 @@ var AllResourceType = []ResourceType{
 	ResourceTypeApplication,
 	ResourceTypeJob,
 	ResourceTypeUnleash,
-	ResourceTypePostgresBranch,
+	ResourceTypePostgres,
 }
 
 func (e ResourceType) IsValid() bool {
 	switch e {
-	case ResourceTypeOpensearch, ResourceTypeValkey, ResourceTypeSQLInstance, ResourceTypeApplication, ResourceTypeJob, ResourceTypeUnleash, ResourceTypePostgresBranch:
+	case ResourceTypeOpensearch, ResourceTypeValkey, ResourceTypeSQLInstance, ResourceTypeApplication, ResourceTypeJob, ResourceTypeUnleash, ResourceTypePostgres:
 		return true
 	}
 	return false
@@ -221,7 +222,8 @@ const (
 	IssueTypeExternalIngressUrgentVulnerability IssueType = "EXTERNAL_INGRESS_URGENT_VULNERABILITY"
 	IssueTypeUnleashReleaseChannel              IssueType = "UNLEASH_RELEASE_CHANNEL"
 	IssueTypeApplicationRestartLoop             IssueType = "APPLICATION_RESTART_LOOP"
-	IssueTypePostgresBranch                     IssueType = "POSTGRES_BRANCH"
+	IssueTypeApplicationRolloutStuck            IssueType = "APPLICATION_ROLLOUT_STUCK"
+	IssueTypePostgres                           IssueType = "POSTGRES"
 )
 
 var AllIssueType = []IssueType{
@@ -241,7 +243,8 @@ var AllIssueType = []IssueType{
 	IssueTypeExternalIngressUrgentVulnerability,
 	IssueTypeUnleashReleaseChannel,
 	IssueTypeApplicationRestartLoop,
-	IssueTypePostgresBranch,
+	IssueTypeApplicationRolloutStuck,
+	IssueTypePostgres,
 }
 
 func (e IssueType) IsValid() bool {
@@ -252,7 +255,7 @@ func (e IssueType) IsValid() bool {
 		IssueTypeInvalidSpec, IssueTypeFailedSynchronization, IssueTypeVulnerableImage,
 		IssueTypeMissingSBOM,
 		IssueTypeExternalIngressUrgentVulnerability, IssueTypeUnleashReleaseChannel,
-		IssueTypeApplicationRestartLoop, IssueTypePostgresBranch:
+		IssueTypeApplicationRestartLoop, IssueTypeApplicationRolloutStuck, IssueTypePostgres:
 		return true
 	}
 	return false
@@ -292,20 +295,23 @@ type IssueScope struct {
 type IssueConnection struct {
 	pagination.Connection[Issue]
 
-	teamSlug slug.Slug
-	scope    *IssueScope
-	filter   *IssueFilter
+	teamSlug  slug.Slug
+	teamSlugs []slug.Slug
+	scope     *IssueScope
+	filter    *IssueFilter
 }
 
-func (c *IssueConnection) GetTeamSlug() slug.Slug  { return c.teamSlug }
-func (c *IssueConnection) GetScope() *IssueScope   { return c.scope }
-func (c *IssueConnection) GetFilter() *IssueFilter { return c.filter }
-
 type IssueFacets struct {
+	Teams         []IssueTeamFacetItem         `json:"teams"`
 	Environments  []model.StringFacetItem      `json:"environments"`
 	Severities    []IssueSeverityFacetItem     `json:"severities"`
 	ResourceTypes []IssueResourceTypeFacetItem `json:"resourceTypes"`
 	IssueTypes    []IssueTypeFacetItem         `json:"issueTypes"`
+}
+
+type IssueTeamFacetItem struct {
+	TeamSlug slug.Slug `json:"-"`
+	Count    int       `json:"count"`
 }
 
 type IssueSeverityFacetItem struct {
@@ -551,6 +557,11 @@ type IssueFilter struct {
 	ResourceIssueFilter
 }
 
+type TenantIssueFilter struct {
+	IssueFilter
+	TeamScope *teamscope.TeamScopeInput `json:"teamScope,omitempty"`
+}
+
 // ApplicationRestartLoopIssueDetails holds details about a restart loop issue.
 type ApplicationRestartLoopIssueDetails struct {
 	RestartCount      int       `json:"restartCount"`
@@ -567,3 +578,59 @@ type ApplicationRestartLoopIssue struct {
 func (ApplicationRestartLoopIssue) IsIssue() {}
 
 func (ApplicationRestartLoopIssue) IsNode() {}
+
+// ApplicationRolloutStuckIssueDetails holds details about a stuck rollout.
+type ApplicationRolloutStuckIssueDetails struct {
+	Reason ApplicationRolloutStuckReason `json:"reason"`
+}
+
+// ApplicationRolloutStuckIssue is an issue raised when a new version of an application is not being rolled out.
+type ApplicationRolloutStuckIssue struct {
+	Base
+	ApplicationRolloutStuckIssueDetails
+}
+
+func (ApplicationRolloutStuckIssue) IsIssue() {}
+
+func (ApplicationRolloutStuckIssue) IsNode() {}
+
+type ApplicationRolloutStuckReason string
+
+const (
+	ApplicationRolloutStuckReasonTimedOut               ApplicationRolloutStuckReason = "TIMED_OUT"
+	ApplicationRolloutStuckReasonInstanceCreationFailed ApplicationRolloutStuckReason = "INSTANCE_CREATION_FAILED"
+)
+
+var AllApplicationRolloutStuckReason = []ApplicationRolloutStuckReason{
+	ApplicationRolloutStuckReasonTimedOut,
+	ApplicationRolloutStuckReasonInstanceCreationFailed,
+}
+
+func (e ApplicationRolloutStuckReason) IsValid() bool {
+	switch e {
+	case ApplicationRolloutStuckReasonTimedOut, ApplicationRolloutStuckReasonInstanceCreationFailed:
+		return true
+	}
+	return false
+}
+
+func (e ApplicationRolloutStuckReason) String() string {
+	return string(e)
+}
+
+func (e *ApplicationRolloutStuckReason) UnmarshalGQL(v any) error {
+	str, ok := v.(string)
+	if !ok {
+		return fmt.Errorf("enums must be strings")
+	}
+
+	*e = ApplicationRolloutStuckReason(str)
+	if !e.IsValid() {
+		return fmt.Errorf("%s is not a valid ApplicationRolloutStuckReason", str)
+	}
+	return nil
+}
+
+func (e ApplicationRolloutStuckReason) MarshalGQL(w io.Writer) {
+	fmt.Fprint(w, strconv.Quote(e.String()))
+}

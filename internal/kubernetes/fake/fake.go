@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"io/fs"
-	"maps"
 	"os"
 	"path/filepath"
 	"strings"
@@ -15,7 +14,6 @@ import (
 	"github.com/nais/api/internal/kubernetes/watcher"
 	liberator_aiven_io_v1alpha1 "github.com/nais/liberator/pkg/apis/aiven.io/v1alpha1"
 	nais_io_v1 "github.com/nais/liberator/pkg/apis/nais.io/v1"
-	nais_io_v1alpha1 "github.com/nais/liberator/pkg/apis/nais.io/v1alpha1"
 	mapperatorv1 "github.com/nais/pgrator/pkg/api/v1"
 	unleash_nais_io_v1 "github.com/nais/unleasherator/api/v1"
 	"k8s.io/apimachinery/pkg/api/errors"
@@ -195,8 +193,6 @@ func depluralized(s string) string {
 		return "remoteunleashes"
 	case "postgreses":
 		return "postgres"
-	case "postgresbranchs":
-		return "postgresbranches"
 	}
 
 	return s
@@ -222,9 +218,9 @@ func NewDynamicClient(scheme *runtime.Scheme) *dynfake.FakeDynamicClient {
 			unleash_nais_io_v1.GroupVersion.WithResource("unleashes"):             "UnleashList",
 			unleash_nais_io_v1.GroupVersion.WithResource("remoteunleashes"):       "RemoteUnleashList",
 			mapperatorv1.GroupVersion.WithResource("postgres"):                    "PostgresList",
-			mapperatorv1.GroupVersion.WithResource("postgresbranches"):            "PostgresBranchList",
+			mapperatorv1.GroupVersion.WithResource("postgresbackups"):             "PostgresBackupList",
+			mapperatorv1.GroupVersion.WithResource("postgresrecoveries"):          "PostgresRecoveryList",
 			nais_io_v1.GroupVersion.WithResource("naisjobs"):                      "NaisjobList",
-			nais_io_v1alpha1.GroupVersion.WithResource("tunnels"):                 "TunnelList",
 			mapperatorv1.GroupVersion.WithResource("valkeys"):                     "ValkeyList",
 			mapperatorv1.GroupVersion.WithResource("opensearches"):                "OpenSearchList",
 		})
@@ -356,62 +352,6 @@ func NewDynamicClient(scheme *runtime.Scheme) *dynfake.FakeDynamicClient {
 		}
 
 		return true, modified, nil
-	})
-
-	client.PrependReactor("patch", "*", func(action k8stesting.Action) (handled bool, ret runtime.Object, err error) {
-		patchAction, ok := action.(k8stesting.PatchAction)
-		if !ok {
-			return false, nil, nil
-		}
-
-		if patchAction.GetPatchType() != types.ApplyPatchType {
-			return false, nil, nil
-		}
-
-		gvr := patchAction.GetResource()
-		ns := patchAction.GetNamespace()
-		name := patchAction.GetName()
-
-		desired := &unstructured.Unstructured{}
-		if err := json.Unmarshal(patchAction.GetPatch(), &desired.Object); err != nil {
-			return true, nil, fmt.Errorf("unmarshaling apply patch: %w", err)
-		}
-
-		existing, err := client.Tracker().Get(gvr, ns, name)
-		if err != nil {
-			if err := client.Tracker().Create(gvr, desired, ns); err != nil {
-				return true, nil, fmt.Errorf("creating object via apply: %w", err)
-			}
-			return true, desired, nil
-		}
-
-		existingUnstr, ok := existing.(*unstructured.Unstructured)
-		if !ok {
-			return true, nil, fmt.Errorf("expected *unstructured.Unstructured, got %T", existing)
-		}
-
-		merged := existingUnstr.DeepCopy()
-		for k, v := range desired.Object {
-			if k == "metadata" {
-				// Merge metadata rather than replacing it wholesale.
-				desiredMeta, ok1 := v.(map[string]any)
-				existingMeta, ok2 := merged.Object["metadata"].(map[string]any)
-				if ok1 && ok2 {
-					maps.Copy(existingMeta, desiredMeta)
-					merged.Object["metadata"] = existingMeta
-				} else {
-					merged.Object[k] = v
-				}
-			} else {
-				merged.Object[k] = v
-			}
-		}
-
-		if err := client.Tracker().Update(gvr, merged, ns); err != nil {
-			return true, nil, fmt.Errorf("updating object via apply: %w", err)
-		}
-
-		return true, merged, nil
 	})
 
 	return client

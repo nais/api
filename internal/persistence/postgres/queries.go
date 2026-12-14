@@ -37,99 +37,7 @@ import (
 	"k8s.io/client-go/dynamic"
 )
 
-func Delete(ctx context.Context, input DeletePostgresBranchInput) (*DeletePostgresBranchPayload, error) {
-	if err := input.Validate(ctx); err != nil {
-		return nil, err
-	}
-
-	client, err := fromContext(ctx).postgresBranchWatcher.SystemAuthenticatedClient(ctx, input.EnvironmentName)
-	if err != nil {
-		return nil, err
-	}
-	objectName := nais_io_v1.PostgresBranchObjectName(input.Postgres, input.Branch)
-	instance, err := client.Namespace(input.TeamSlug.String()).Get(ctx, objectName, metav1.GetOptions{})
-	if k8serrors.IsNotFound(err) {
-		return nil, apierror.Errorf("PostgresBranch %q not found in Postgres %q", input.Branch, input.Postgres)
-	}
-	if err != nil {
-		return nil, fmt.Errorf("getting PostgresBranch %q before deletion: %w", input.Branch, err)
-	}
-	branch, err := toPostgresBranch(instance, input.EnvironmentName)
-	if err != nil || branch.PostgresName != input.Postgres || branch.Name != input.Branch {
-		return nil, apierror.Errorf("PostgresBranch %q not found in Postgres %q", input.Branch, input.Postgres)
-	}
-	postgresClient, err := fromContext(ctx).postgresBranchWatcher.SystemAuthenticatedClient(ctx, input.EnvironmentName, watcher.WithImpersonatedClientGVR(schema.GroupVersionResource{
-		Group: "nais.io", Version: "v1", Resource: "postgres",
-	}))
-	if err != nil {
-		return nil, err
-	}
-	postgres, err := postgresClient.Namespace(input.TeamSlug.String()).Get(ctx, input.Postgres, metav1.GetOptions{})
-	if err != nil {
-		return nil, fmt.Errorf("getting Postgres %q before instance deletion: %w", input.Postgres, err)
-	}
-	if err := ensureInstanceMayBeDeleted(input.Branch, postgres); err != nil {
-		return nil, err
-	}
-	branches, err := client.Namespace(input.TeamSlug.String()).List(ctx, metav1.ListOptions{})
-	if err != nil {
-		return nil, fmt.Errorf("listing remaining Postgres branches before deletion: %w", err)
-	}
-	if err := ensureAnotherBranchExists(input.Postgres, input.Branch, branches); err != nil {
-		return nil, err
-	}
-	if err := client.Namespace(input.TeamSlug.String()).Delete(ctx, objectName, metav1.DeleteOptions{Preconditions: &metav1.Preconditions{UID: new(instance.GetUID())}}); err != nil {
-		return nil, err
-	}
-
-	if err = logPostgresChange(ctx, activityLogEntryActionBranchDeleted, input.Postgres, input.EnvironmentName, input.TeamSlug, PostgresBranchActivityLogEntryData{
-		Branch: input.Branch,
-	}); err != nil {
-		return nil, err
-	}
-
-	return &DeletePostgresBranchPayload{PostgresBranchDeleted: new(true)}, nil
-}
-
-// ensureInstanceMayBeDeleted prevents an API request from marking the active
-// instance as terminating. Pgrator independently blocks finalization as well.
-func ensureInstanceMayBeDeleted(branch string, postgres *unstructured.Unstructured) error {
-	obj, err := kubernetes.ToConcrete[nais_io_v1.Postgres](postgres)
-	if err != nil {
-		return err
-	}
-	requested := obj.Spec.ActiveBranch
-	current := ""
-	if obj.Status != nil {
-		current = obj.Status.ActiveBranch
-	}
-	// Until an observed selection exists, bindings follow the initial main,
-	// even when activation of another branch has already been requested.
-	if current == "" {
-		current = nais_io_v1.DefaultBranchName
-	}
-	if branch == requested || branch == current {
-		return apierror.Errorf("PostgresBranch %q is active and cannot be deleted", branch)
-	}
-	return nil
-}
-
-func ensureAnotherBranchExists(postgres, branch string, branches *unstructured.UnstructuredList) error {
-	for i := range branches.Items {
-		obj := &branches.Items[i]
-		if obj.GetDeletionTimestamp() != nil {
-			continue
-		}
-		candidate, err := toPostgresBranch(obj, "")
-		if err == nil && candidate.PostgresName == postgres && candidate.Name != branch {
-			return nil
-		}
-	}
-	return apierror.Errorf("PostgresBranch %q is the last branch in Postgres %q; delete the whole Postgres instead", branch, postgres)
-}
-
-// ListPostgresForWorkload resolves the Postgres databases referenced by a workload,
-// including databases without an active branch.
+// ListPostgresForWorkload resolves the Postgres databases referenced by a workload.
 func ListPostgresForWorkload(ctx context.Context, teamSlug slug.Slug, environmentName string, uses []liberatorv1.PostgresUse) ([]*Postgres, error) {
 	instances := make([]*Postgres, 0, len(uses))
 	for _, use := range uses {
@@ -168,11 +76,6 @@ func WorkloadPostgresesForWorkload(ctx context.Context, teamSlug slug.Slug, envi
 	workloadPostgreses := make([]*WorkloadPostgres, 0, len(instances))
 	for _, instance := range instances {
 		use := usesByName[instance.Name]
-		branchName := selectedBranchName(instance, use)
-		branch, err := GetPostgresBranch(ctx, teamSlug, environmentName, instance.Name, branchName)
-		if err != nil {
-			return nil, 0, err
-		}
 		role, err := workloadPostgresRole(use.Role)
 		if err != nil {
 			return nil, 0, err
@@ -180,7 +83,6 @@ func WorkloadPostgresesForWorkload(ctx context.Context, teamSlug slug.Slug, envi
 		workloadPostgreses = append(workloadPostgreses, &WorkloadPostgres{
 			EnvPrefix: optionalPostgresUseString(use.EnvPrefix),
 			Role:      role,
-			Branch:    branch,
 			Postgres:  instance,
 		})
 	}
@@ -211,26 +113,13 @@ func uniquePostgresUses(uses []liberatorv1.PostgresUse) ([]liberatorv1.PostgresU
 	unique := make([]liberatorv1.PostgresUse, 0, len(uses))
 	byName := make(map[string]liberatorv1.PostgresUse, len(uses))
 	for _, use := range uses {
-		if existing, ok := byName[use.Name]; ok {
-			if existing.Branch != use.Branch {
-				return nil, fmt.Errorf("workload references multiple branches for Postgres %q", use.Name)
-			}
+		if _, ok := byName[use.Name]; ok {
 			continue
 		}
 		byName[use.Name] = use
 		unique = append(unique, use)
 	}
 	return unique, nil
-}
-
-func selectedBranchName(instance *Postgres, use liberatorv1.PostgresUse) string {
-	if use.Branch != "" {
-		return use.Branch
-	}
-	if instance.ActiveBranch != nil {
-		return *instance.ActiveBranch
-	}
-	return nais_io_v1.DefaultBranchName
 }
 
 func ListPostgresForTeam(ctx context.Context, teamSlug slug.Slug, page *pagination.Pagination, filter *TeamPostgresFilter) *PostgresConnection {
@@ -251,26 +140,12 @@ func ListPostgresForTeam(ctx context.Context, teamSlug slug.Slug, page *paginati
 	return pagination.NewFacetableConnection(conn, all, filter)
 }
 
-func ListAllForTeam(ctx context.Context, teamSlug slug.Slug, filter *PostgresBranchFilter) []*PostgresBranch {
-	all := fromContext(ctx).postgresBranchWatcher.GetByNamespace(teamSlug.String())
-	return watcher.Objects(all)
-}
-
 func CountForTeam(ctx context.Context, teamSlug slug.Slug) int {
-	return len(fromContext(ctx).postgresBranchWatcher.GetByNamespace(teamSlug.String()))
-}
-
-func GetPostgresBranchByIdent(ctx context.Context, id ident.Ident) (*PostgresBranch, error) {
-	teamSlug, environmentName, postgresName, branchName, err := parsePostgresBranchIdent(id)
-	if err != nil {
-		return nil, err
-	}
-
-	return GetPostgresBranch(ctx, teamSlug, environmentName, postgresName, branchName)
+	return len(watcher.Objects(fromContext(ctx).postgresWatcher.GetByNamespace(teamSlug.String(), watcher.WithoutDeleted())))
 }
 
 func GetPostgresByIdent(ctx context.Context, id ident.Ident) (*Postgres, error) {
-	teamSlug, environmentName, name, err := parseAccessIdent(id)
+	teamSlug, environmentName, name, err := parseIdent(id)
 	if err != nil {
 		return nil, err
 	}
@@ -278,7 +153,7 @@ func GetPostgresByIdent(ctx context.Context, id ident.Ident) (*Postgres, error) 
 }
 
 func GetPostgresAccessByIdent(ctx context.Context, id ident.Ident) (*PostgresAccess, error) {
-	teamSlug, environmentName, name, err := parseAccessIdent(id)
+	teamSlug, environmentName, name, err := parseIdent(id)
 	if err != nil {
 		return nil, err
 	}
@@ -358,7 +233,7 @@ func GetPostgresAccessConnection(ctx context.Context, input PostgresAccessConnec
 }
 
 func getPostgresAccessResource(ctx context.Context, name string, teamSlug slug.Slug, environmentName string) (*unstructured.Unstructured, error) {
-	accessClient, err := fromContext(ctx).postgresBranchWatcher.SystemAuthenticatedClient(ctx, environmentName, watcher.WithImpersonatedClientGVR(postgresAccessGVR()))
+	accessClient, err := fromContext(ctx).postgresWatcher.SystemAuthenticatedClient(ctx, environmentName, watcher.WithImpersonatedClientGVR(postgresAccessGVR()))
 	if err != nil {
 		return nil, fmt.Errorf("creating postgresaccess client: %w", err)
 	}
@@ -408,6 +283,9 @@ func toPostgresAccess(u *unstructured.Unstructured, teamSlug slug.Slug, environm
 	if err != nil {
 		return nil, fmt.Errorf("converting PostgresAccess %q: %w", name, err)
 	}
+	if obj.Spec.Postgres == "" {
+		return nil, fmt.Errorf("PostgresAccess %q must have a Postgres reference", name)
+	}
 	expiresAt := obj.Spec.ExpiresAt.Time
 	levelStr := obj.Spec.AccessLevel
 	level := PostgresAccessLevel(strings.ToUpper(string(levelStr)))
@@ -423,16 +301,16 @@ func toPostgresAccess(u *unstructured.Unstructured, teamSlug slug.Slug, environm
 	}
 
 	return &PostgresAccess{
-		Name:               name,
-		TeamSlug:           teamSlug,
-		EnvironmentName:    environmentName,
-		PostgresBranchName: obj.Spec.PostgresBranch,
-		Username:           obj.Spec.Username,
-		AccessLevel:        level,
-		ExpiresAt:          expiresAt,
-		State:              state,
-		Message:            strPtr(message),
-		RelayAccess:        strPtr(relayName),
+		Name:            name,
+		TeamSlug:        teamSlug,
+		EnvironmentName: environmentName,
+		PostgresName:    obj.Spec.Postgres,
+		Username:        obj.Spec.Username,
+		AccessLevel:     level,
+		ExpiresAt:       expiresAt,
+		State:           state,
+		Message:         strPtr(message),
+		RelayAccess:     strPtr(relayName),
 	}, nil
 }
 
@@ -465,89 +343,46 @@ func postgresAccessState(obj *nais_io_v1.PostgresAccess, expiresAt time.Time) (P
 	return PostgresAccessStatePending, "waiting for controller"
 }
 
-func GetReadyPostgresBranch(ctx context.Context, teamSlug slug.Slug, environmentName, postgresName, branchName string) (*PostgresBranch, error) {
-	instance, err := GetPostgresBranch(ctx, teamSlug, environmentName, postgresName, branchName)
+// readyPostgresState reads the parent fresh and corroborates its status with
+// CNPG's own Ready condition before personal access can be issued.
+func readyPostgresState(ctx context.Context, teamSlug slug.Slug, environmentName, postgresName string) (PostgresState, error) {
+	pg, err := GetPostgres(ctx, teamSlug, environmentName, postgresName)
 	if err != nil {
-		return nil, err
+		return "", err
 	}
-	if instance.State != PostgresBranchStateAvailable {
-		return instance, nil
-	}
-	if _, err := GetPostgres(ctx, teamSlug, environmentName, instance.PostgresName); err != nil {
-		return nil, fmt.Errorf("getting Postgres %q for branch %q: %w", instance.PostgresName, branchName, err)
-	}
-	// The pgrator reconciliation condition reflects the CNPG phase, but must be
-	// corroborated with CNPG's own Ready condition before issuing access.
-	client, err := fromContext(ctx).postgresBranchWatcher.SystemAuthenticatedClient(ctx, environmentName, watcher.WithImpersonatedClientGVR(schema.GroupVersionResource{Group: "postgresql.cnpg.io", Version: "v1", Resource: "clusters"}))
+	return corroboratedPostgresState(ctx, pg)
+}
+
+func corroboratedPostgresState(ctx context.Context, pg *Postgres) (PostgresState, error) {
+	state, _, err := PhysicalStatus(ctx, pg)
 	if err != nil {
-		return nil, err
+		return "", err
 	}
-	cluster, err := client.Namespace(teamSlug.String()).Get(ctx, nais_io_v1.CNPGClusterName(nais_io_v1.PostgresBranchObjectName(postgresName, branchName)), metav1.GetOptions{})
+	if state != PostgresStateAvailable {
+		return state, nil
+	}
+	client, err := fromContext(ctx).postgresWatcher.SystemAuthenticatedClient(ctx, pg.EnvironmentName, watcher.WithImpersonatedClientGVR(schema.GroupVersionResource{Group: "postgresql.cnpg.io", Version: "v1", Resource: "clusters"}))
+	if err != nil {
+		return "", err
+	}
+	cluster, err := client.Namespace(pg.TeamSlug.String()).Get(ctx, *pg.directClusterName, metav1.GetOptions{})
 	if k8serrors.IsNotFound(err) {
-		instance.State = PostgresBranchStateProgressing
-		return instance, nil
+		return PostgresStateProgressing, nil
 	}
 	if err != nil {
-		return nil, fmt.Errorf("getting CNPG Cluster for PostgresBranch %q: %w", branchName, err)
+		return "", fmt.Errorf("getting CNPG Cluster for Postgres %q: %w", pg.Name, err)
 	}
-	conditions, found, err := unstructured.NestedSlice(cluster.Object, "status", "conditions")
+	conditions, _, err := unstructured.NestedSlice(cluster.Object, "status", "conditions")
 	if err != nil {
-		return nil, err
-	}
-	if !found {
-		instance.State = PostgresBranchStateProgressing
-		return instance, nil
+		return "", err
 	}
 	for _, raw := range conditions {
 		condition, ok := raw.(map[string]any)
 		if ok && condition["type"] == "Ready" && condition["status"] == "True" {
-			return instance, nil
+			return PostgresStateAvailable, nil
 		}
 	}
-	instance.State = PostgresBranchStateProgressing
-	return instance, nil
-}
-
-func GetPostgresBranch(ctx context.Context, teamSlug slug.Slug, environmentName, postgresName, branchName string) (*PostgresBranch, error) {
-	branch, err := fromContext(ctx).postgresBranchWatcher.Get(environmentName, teamSlug.String(), nais_io_v1.PostgresBranchObjectName(postgresName, branchName))
-	if errors.Is(err, &watcher.ErrorNotFound{}) {
-		return nil, &watcher.ErrorNotFound{Cluster: environmentName, Namespace: teamSlug.String(), Name: postgresName + "/" + branchName}
-	}
-	if err != nil {
-		return nil, err
-	}
-	if branch.PostgresName != postgresName || branch.Name != branchName {
-		return nil, &watcher.ErrorNotFound{Cluster: environmentName, Namespace: teamSlug.String(), Name: postgresName + "/" + branchName}
-	}
-	return branch, nil
-}
-
-// GetPostgresBranchByObjectName resolves the internal object name from PostgresAccess.
-func GetPostgresBranchByObjectName(ctx context.Context, teamSlug slug.Slug, environmentName, objectName string) (*PostgresBranch, error) {
-	branch, err := fromContext(ctx).postgresBranchWatcher.Get(environmentName, teamSlug.String(), objectName)
-	if errors.Is(err, &watcher.ErrorNotFound{}) {
-		return nil, &watcher.ErrorNotFound{Cluster: environmentName, Namespace: teamSlug.String(), Name: "Postgres branch"}
-	}
-	if err != nil {
-		return nil, err
-	}
-	if nais_io_v1.PostgresBranchObjectName(branch.PostgresName, branch.Name) != objectName {
-		return nil, &watcher.ErrorNotFound{Cluster: environmentName, Namespace: teamSlug.String(), Name: "Postgres branch"}
-	}
-	return branch, nil
-}
-
-func ListForPostgres(ctx context.Context, pg *Postgres, page *pagination.Pagination, orderBy *PostgresBranchOrder) *PostgresBranchConnection {
-	all := make([]*PostgresBranch, 0)
-	for _, branch := range ListAllForTeam(ctx, pg.TeamSlug, nil) {
-		if branch.EnvironmentName == pg.EnvironmentName && branch.PostgresName == pg.Name {
-			all = append(all, branch)
-		}
-	}
-	if orderBy == nil {
-		orderBy = &PostgresBranchOrder{Field: PostgresBranchOrderFieldName, Direction: model.OrderDirectionAsc}
-	}
-	return SortFilterPostgresBranch.PaginatedList(ctx, all, page, orderBy.Field, orderBy.Direction, nil)
+	return PostgresStateProgressing, nil
 }
 
 func GetPostgres(ctx context.Context, teamSlug slug.Slug, environmentName, name string) (*Postgres, error) {
@@ -591,20 +426,29 @@ func CreatePostgresAccess(ctx context.Context, input CreatePostgresAccessInput) 
 	if parent.GetDeletionTimestamp() != nil {
 		return nil, apierror.Errorf("Postgres %q is being deleted", input.Postgres)
 	}
+	pg, err := toPostgres(parent, input.EnvironmentName)
+	if err != nil {
+		return nil, err
+	}
+	state, err := corroboratedPostgresState(ctx, pg)
+	if err != nil {
+		return nil, err
+	}
+	if state != PostgresStateAvailable {
+		return nil, apierror.Errorf("Postgres %q is not available", pg.Name)
+	}
 
-	client, err := fromContext(ctx).postgresBranchWatcher.SystemAuthenticatedClient(ctx, input.EnvironmentName, watcher.WithImpersonatedClientGVR(postgresAccessGVR()))
+	client, err := fromContext(ctx).postgresWatcher.SystemAuthenticatedClient(ctx, input.EnvironmentName, watcher.WithImpersonatedClientGVR(postgresAccessGVR()))
 	if err != nil {
 		return nil, err
 	}
 
-	expiresAt := time.Now().Add(accessTTL)
+	expiresAt := time.Now().Add(accessTTL).Truncate(time.Second)
 	username := authz.ActorFromContext(ctx).User.Identity()
-	branchObjectName := nais_io_v1.PostgresBranchObjectName(input.Postgres, input.Branch)
-
-	// One access per user and branch: pgrator derives a single personal database role from
-	// them, so a second access could never become ready. The name is derived from the pair, so
-	// the API server enforces this atomically through AlreadyExists.
-	name := postgresAccessName(username, branchObjectName)
+	// Keep the physical access identity stable so existing accesses cannot be
+	// duplicated during rollout. It is an opaque controller-owned identifier.
+	physicalName := nais_io_v1.PostgresPhysicalName(input.Postgres)
+	name := postgresAccessName(username, physicalName)
 	accesses := client.Namespace(input.TeamSlug.String())
 
 	res := newPostgresAccessResource(input, username, name, expiresAt)
@@ -621,10 +465,17 @@ func CreatePostgresAccess(ctx context.Context, input CreatePostgresAccessInput) 
 			if attempt == 0 {
 				continue // Deleted between Create and Get; retry once.
 			}
-			return nil, apierror.Errorf("Your previous access to this branch is still being cleaned up. Try again later.")
+			return nil, apierror.Errorf("Your previous access to this Postgres is still being cleaned up. Try again later.")
 		}
 		if getErr != nil {
 			return nil, getErr
+		}
+		oldAccess, err := kubernetes.ToConcrete[nais_io_v1.PostgresAccess](existing)
+		if err != nil {
+			return nil, fmt.Errorf("reading existing PostgresAccess %q: %w", name, err)
+		}
+		if oldAccess.Spec.Username != username || oldAccess.Spec.Postgres != input.Postgres {
+			return nil, apierror.Errorf("Existing PostgresAccess %q has a conflicting identity", name)
 		}
 		if existing.GetDeletionTimestamp() == nil && existingExpiry(existing).After(time.Now()) {
 			level, _, _ := unstructured.NestedString(existing.Object, "spec", "accessLevel")
@@ -633,7 +484,7 @@ func CreatePostgresAccess(ctx context.Context, input CreatePostgresAccessInput) 
 			}
 		}
 		if attempt > 0 {
-			return nil, apierror.Errorf("Your previous access to this branch is still being cleaned up. Try again later.")
+			return nil, apierror.Errorf("Your previous access to this Postgres is still being cleaned up. Try again later.")
 		}
 		// The immutable access must disappear before it can be replaced after
 		// expiry or a change in access level.
@@ -683,7 +534,7 @@ func waitForPostgresAccessDeletion(ctx context.Context, accesses dynamic.Resourc
 		return current.GetUID() != uid, nil
 	})
 	if errors.Is(err, context.DeadlineExceeded) && ctx.Err() == nil {
-		return apierror.Errorf("Your previous access to this branch is still being cleaned up after 10 seconds (access %s). Try again later.", name)
+		return apierror.Errorf("Your previous access to this Postgres is still being cleaned up after 10 seconds (access %s). Try again later.", name)
 	}
 	return err
 }
@@ -694,11 +545,10 @@ func existingExpiry(access *unstructured.Unstructured) time.Time {
 	return t
 }
 
-// postgresAccessName derives the access name from user and branch, so the Kubernetes API
-// server rejects a second concurrent access for the same pair. The NUL separator keeps
-// different (user, branch) pairs from producing the same input.
-func postgresAccessName(username, branchObjectName string) string {
-	sum := sha256.Sum256([]byte(username + "\x00" + branchObjectName))
+// postgresAccessName derives a stable access name from user and physical database
+// identity. The NUL separator avoids ambiguous pairs; Kubernetes enforces uniqueness.
+func postgresAccessName(username, physicalName string) string {
+	sum := sha256.Sum256([]byte(username + "\x00" + physicalName))
 	return "postgres-access-" + hex.EncodeToString(sum[:])[:16]
 }
 
@@ -729,27 +579,12 @@ func newPostgresAccessResource(input CreatePostgresAccessInput, username, name s
 	res.SetAnnotations(kubernetes.WithCommonAnnotations(nil, username))
 	kubernetes.SetManagedByConsoleLabel(res)
 	res.Object["spec"] = map[string]any{
-		"postgresBranch": nais_io_v1.PostgresBranchObjectName(input.Postgres, input.Branch),
-		"username":       username,
-		"accessLevel":    input.AccessLevel.CRDValue(),
-		"expiresAt":      expiresAt.Format(time.RFC3339),
+		"postgres":    input.Postgres,
+		"username":    username,
+		"accessLevel": input.AccessLevel.CRDValue(),
+		"expiresAt":   expiresAt.Format(time.RFC3339),
 	}
 	return res
-}
-
-func WorkloadsForInstance(ctx context.Context, teamSlug slug.Slug, environmentName, postgresName, branchName string) []workload.Workload {
-	instance, err := GetPostgresBranch(ctx, teamSlug, environmentName, postgresName, branchName)
-	if err != nil {
-		return nil
-	}
-	postgres, err := GetPostgres(ctx, teamSlug, environmentName, instance.PostgresName)
-	if err != nil {
-		return nil
-	}
-	usesBranch := func(use liberatorv1.PostgresUse) bool {
-		return use.Name == instance.PostgresName && selectedBranchName(postgres, use) == branchName
-	}
-	return workloadsMatchingPostgresUse(ctx, teamSlug, environmentName, usesBranch)
 }
 
 func WorkloadsForPostgres(ctx context.Context, postgres *Postgres) []*PostgresWorkload {
@@ -758,21 +593,7 @@ func WorkloadsForPostgres(ctx context.Context, postgres *Postgres) []*PostgresWo
 	})
 	ret := make([]*PostgresWorkload, 0, len(workloads))
 	for _, current := range workloads {
-		var uses []liberatorv1.PostgresUse
-		switch current := current.(type) {
-		case *application.Application:
-			uses = current.Spec.Uses.Postgres
-		case *job.Job:
-			uses = current.Spec.Uses.Postgres
-		}
-		branchName := nais_io_v1.DefaultBranchName
-		for _, use := range uses {
-			if use.Name == postgres.Name {
-				branchName = selectedBranchName(postgres, use)
-				break
-			}
-		}
-		ret = append(ret, &PostgresWorkload{Workload: current, PostgresName: postgres.Name, BranchName: branchName})
+		ret = append(ret, &PostgresWorkload{Workload: current, Postgres: postgres})
 	}
 	return ret
 }
@@ -810,7 +631,7 @@ func postgresGVR() schema.GroupVersionResource {
 // postgresClient returns a namespaced client for Postgres that writes with the API's own
 // identity. Users never write the CRD directly; authorization is decided by the resolver.
 func postgresClient(ctx context.Context, environmentName string, teamSlug slug.Slug) (dynamic.ResourceInterface, error) {
-	client, err := fromContext(ctx).postgresBranchWatcher.SystemAuthenticatedClient(ctx, environmentName, watcher.WithImpersonatedClientGVR(postgresGVR()))
+	client, err := fromContext(ctx).postgresWatcher.SystemAuthenticatedClient(ctx, environmentName, watcher.WithImpersonatedClientGVR(postgresGVR()))
 	if err != nil {
 		return nil, err
 	}
@@ -841,11 +662,26 @@ func Create(ctx context.Context, input CreatePostgresInput) (*CreatePostgresPayl
 	pg.SetAnnotations(kubernetes.WithCommonAnnotations(nil, authz.ActorFromContext(ctx).User.Identity()))
 	kubernetes.SetManagedByConsoleLabel(pg)
 	setPostgresUserLabels(pg, input.Labels)
+	companionRecovery, err := resolveRecovery(ctx, client, input, pg)
+	if err != nil {
+		return nil, err
+	}
 	if input.HighAvailability != nil {
 		pg.Spec.HighAvailability = *input.HighAvailability
 	}
 	if err := applyResources(&pg.Spec.Resources, input.CPU, input.Memory, input.DiskSize); err != nil {
 		return nil, err
+	}
+	if input.BackupRetentionDays != nil {
+		pg.Spec.PITR = &nais_io_v1.PostgresPITRPolicy{WindowDays: new(int32(*input.BackupRetentionDays))} // #nosec G115 -- validated to 2-30
+	}
+
+	var recClient dynamic.ResourceInterface
+	if companionRecovery != nil {
+		recClient, err = postgresRecoveryClient(ctx, input.TeamSlug, input.EnvironmentName)
+		if err != nil {
+			return nil, err
+		}
 	}
 
 	obj, err := toUnstructuredWithoutZeroResources(pg)
@@ -853,7 +689,10 @@ func Create(ctx context.Context, input CreatePostgresInput) (*CreatePostgresPayl
 		return nil, err
 	}
 
-	created, err := client.Create(ctx, obj, metav1.CreateOptions{})
+	// Create the annotated target Postgres first so its name is reserved before
+	// publishing a companion PostgresRecovery. The postgres.nais.io/recovery
+	// annotation keeps pgrator waiting until the companion resource exists.
+	created, err := client.Create(ctx, obj, metav1.CreateOptions{FieldValidation: metav1.FieldValidationStrict})
 	if err != nil {
 		if k8serrors.IsAlreadyExists(err) {
 			return nil, apierror.ErrAlreadyExists
@@ -861,7 +700,30 @@ func Create(ctx context.Context, input CreatePostgresInput) (*CreatePostgresPayl
 		return nil, err
 	}
 
-	if err := logPostgresChange(ctx, activitylog.ActivityLogEntryActionCreated, input.Name, input.EnvironmentName, input.TeamSlug, nil); err != nil {
+	if companionRecovery != nil {
+		if err := createCompanionRecovery(ctx, recClient, companionRecovery, created); err != nil {
+			rollbackCreatedPostgres(ctx, client, created)
+			return nil, err
+		}
+	}
+
+	var creationData any
+	if companionRecovery != nil {
+		switch {
+		case companionRecovery.Spec.PointInTime != nil:
+			creationData = PostgresCreatedActivityLogEntryData{
+				Recovery:  input.Recovery,
+				SourceUID: companionRecovery.Spec.PointInTime.SourceUID,
+			}
+		case companionRecovery.Spec.Backup != nil:
+			creationData = PostgresCreatedActivityLogEntryData{
+				BackupName:     input.BackupName,
+				BackupUID:      companionRecovery.Spec.Backup.BackupUID,
+				SourcePostgres: companionRecovery.Spec.Backup.SourcePostgres,
+			}
+		}
+	}
+	if err := logPostgresChange(ctx, activitylog.ActivityLogEntryActionCreated, input.Name, input.EnvironmentName, input.TeamSlug, creationData); err != nil {
 		return nil, err
 	}
 
@@ -899,8 +761,10 @@ func Update(ctx context.Context, input UpdatePostgresInput) (*UpdatePostgresPayl
 	for _, f := range []func(*nais_io_v1.Postgres, UpdatePostgresInput) ([]*PostgresUpdatedActivityLogEntryDataUpdatedField, error){
 		updatePostgresUserLabels,
 		updateHighAvailability,
+		updateAutoExplain,
 		updateResources,
 		updateExtensions,
+		updateBackupRetentionDays,
 	} {
 		res, err := f(pg, input)
 		if err != nil {
@@ -923,7 +787,9 @@ func Update(ctx context.Context, input UpdatePostgresInput) (*UpdatePostgresPayl
 	}
 	obj.SetAnnotations(kubernetes.WithCommonAnnotations(obj.GetAnnotations(), authz.ActorFromContext(ctx).User.Identity()))
 
-	updated, err := client.Update(ctx, obj, metav1.UpdateOptions{})
+	// An older CRD must reject fields it does not know, never silently prune them and
+	// report a change that was not saved.
+	updated, err := client.Update(ctx, obj, metav1.UpdateOptions{FieldValidation: metav1.FieldValidationStrict})
 	if err != nil {
 		return nil, err
 	}
@@ -1040,6 +906,19 @@ func updateHighAvailability(pg *nais_io_v1.Postgres, input UpdatePostgresInput) 
 	}}, nil
 }
 
+func updateAutoExplain(pg *nais_io_v1.Postgres, input UpdatePostgresInput) ([]*PostgresUpdatedActivityLogEntryDataUpdatedField, error) {
+	if input.AutoExplain == nil || pg.Spec.AutoExplain == *input.AutoExplain {
+		return nil, nil
+	}
+	old := pg.Spec.AutoExplain
+	pg.Spec.AutoExplain = *input.AutoExplain
+	return []*PostgresUpdatedActivityLogEntryDataUpdatedField{{
+		Field:    "autoExplain",
+		OldValue: new(strconv.FormatBool(old)),
+		NewValue: new(strconv.FormatBool(pg.Spec.AutoExplain)),
+	}}, nil
+}
+
 func postgresExtensions(names []string) []nais_io_v1.PostgresExtension {
 	extensions := make([]nais_io_v1.PostgresExtension, 0, len(names))
 	for _, name := range names {
@@ -1100,4 +979,21 @@ func updateResources(pg *nais_io_v1.Postgres, input UpdatePostgresInput) ([]*Pos
 		changes = append(changes, change)
 	}
 	return changes, nil
+}
+
+func updateBackupRetentionDays(pg *nais_io_v1.Postgres, input UpdatePostgresInput) ([]*PostgresUpdatedActivityLogEntryDataUpdatedField, error) {
+	if input.BackupRetentionDays == nil {
+		return nil, nil
+	}
+	old := pg.Spec.BackupRetentionDays()
+	days := int32(*input.BackupRetentionDays) // #nosec G115 -- validated to 2-30
+	if old == days {
+		return nil, nil
+	}
+	pg.Spec.PITR = &nais_io_v1.PostgresPITRPolicy{WindowDays: &days}
+	return []*PostgresUpdatedActivityLogEntryDataUpdatedField{{
+		Field:    "backupRetentionDays",
+		OldValue: new(strconv.Itoa(int(old))),
+		NewValue: new(strconv.Itoa(int(days))),
+	}}, nil
 }

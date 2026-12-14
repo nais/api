@@ -51,6 +51,17 @@ func ListAllForTeam(ctx context.Context, teamSlug slug.Slug, orderBy *JobOrder, 
 	return ret
 }
 
+func ListForVulnerabilitySummary(ctx context.Context, teamSlug slug.Slug) []*Job {
+	objects := fromContext(ctx).jobWatcher.GetByNamespaceWithFields(teamSlug.String(),
+		[]string{"metadata", "labels"}, []string{"spec", "image"}, []string{"status", "effectiveImage"},
+	)
+	ret := make([]*Job, len(objects))
+	for i, obj := range objects {
+		ret[i] = toGraphJob(obj.Obj, obj.Cluster)
+	}
+	return ret
+}
+
 func ListAllInEnvironment(ctx context.Context, environment string) []*Job {
 	jobs := fromContext(ctx).jobWatcher.GetByCluster(environment)
 	ret := make([]*Job, len(jobs))
@@ -257,6 +268,7 @@ func Trigger(ctx context.Context, teamSlug slug.Slug, environmentName, name, run
 		Actor:           authz.ActorFromContext(ctx).User,
 		ResourceType:    ActivityLogEntryResourceTypeJob,
 		ResourceName:    name,
+		Data:            &JobTriggeredActivityLogEntryData{RunName: newRun.GetName()},
 		EnvironmentName: &environmentName,
 		TeamSlug:        &teamSlug,
 	}); err != nil {
@@ -302,9 +314,9 @@ func Update(ctx context.Context, input UpdateJobInput) (*UpdateJobPayload, error
 		return nil, fmt.Errorf("converting naisjob to unstructured: %w", err)
 	}
 
-	client, err := w.ImpersonatedClient(ctx, input.EnvironmentName)
+	client, err := w.SystemAuthenticatedClient(ctx, input.EnvironmentName)
 	if err != nil {
-		return nil, fmt.Errorf("creating impersonated client: %w", err)
+		return nil, fmt.Errorf("creating job client: %w", err)
 	}
 
 	if _, err := client.Namespace(input.TeamSlug.String()).Update(ctx, &unstructured.Unstructured{Object: obj}, metav1.UpdateOptions{}); err != nil {

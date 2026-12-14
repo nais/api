@@ -68,12 +68,12 @@ autobind:
   - "github.com/nais/api/internal/servicemaintenance"
   - "github.com/nais/api/internal/servicemaintenance/activitylog"
   - "github.com/nais/api/internal/team"
-  - "github.com/nais/api/internal/tunnel"
+  - "github.com/nais/api/internal/team/teamscope"
   - "github.com/nais/api/internal/unleash"
   - "github.com/nais/api/internal/user"
   - "github.com/nais/api/internal/usersync"
   - "github.com/nais/api/internal/utilization"
-  - "github.com/nais/api/internal/vulnerability"
+  - "github.com/nais/api/internal/v0s"
   - "github.com/nais/api/internal/workload"
   - "github.com/nais/api/internal/workload/application"
   - "github.com/nais/api/internal/workload/job"
@@ -83,6 +83,7 @@ autobind:
   - "github.com/nais/api/internal/workload/config"
   - "github.com/nais/api/internal/workload/instancegroup"
   - "github.com/nais/api/internal/workload/secret"
+  - "github.com/nais/api/internal/activitylog/webhook"
 
 # Don't generate Get<FieldName> functions for fields included in the GraphQL interfaces
 omit_getters: true
@@ -142,3 +143,19 @@ models:
   PageInfo:
     model:
       - github.com/nais/api/internal/graph/pagination.PageInfo
+    fields:
+      totalCount:
+        fieldName: Count
+
+  VulnerabilityFinding:
+    fields:
+      workload:
+        resolver: true
+  VulnerabilitySuppression:
+    fields:
+      workload:
+        resolver: true
+  TeamWorkloadsFilter:
+    fields:
+      vulnerabilityCoverageStatuses:
+        resolver: true

@@ -38,6 +38,7 @@ jobs:
           restore-keys: test
       - run: helm lint --strict ./charts/*
       - run: mise run check:staticcheck
+      - run: mise run check:vulncheck-apiclient
       - name: Vulnerability check (govulncheck) # Temporary allow-fail due to GO-2026-5662
         run: mise run check:vulncheck
         continue-on-error: true
@@ -102,7 +103,7 @@ jobs:
     permissions:
       id-token: write
     steps:
-      - uses: nais/fasit-deploy@58a70a338b16dc646373c91724fc7e7522d085a4 # ratchet:nais/fasit-deploy@v4.0.1
+      - uses: nais/fasit-deploy@80eadb41b3fa0489493693c5876737c67610cd5d # ratchet:nais/fasit-deploy@v4.2.0
         with:
           chart: ${{ env.IMAGE_REPOSITORY }}/${{ env.NAME }}
           version: ${{ needs.build_push.outputs.version }}

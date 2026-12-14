@@ -40,7 +40,10 @@ spec:
     - to:
         - podSelector:
             matchLabels:
-              app.kubernetes.io/name: v13s
+              app: v0s
+      ports:
+        - port: 50051
+          protocol: TCP
     - to:
         - podSelector:
             matchLabels:

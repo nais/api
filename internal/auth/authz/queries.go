@@ -336,6 +336,22 @@ func CanDeletePostgres(ctx context.Context, teamSlug slug.Slug) error {
 	return requireTeamAuthorization(ctx, teamSlug, "postgres:delete")
 }
 
+func CanReadPostgresBackups(ctx context.Context, teamSlug slug.Slug) error {
+	return requireStrictTeamAuthorization(ctx, teamSlug, "postgres:backups:read")
+}
+
+func CanCreatePostgresBackup(ctx context.Context, teamSlug slug.Slug) error {
+	return requireStrictTeamAuthorization(ctx, teamSlug, "postgres:backups:create")
+}
+
+func CanDeletePostgresBackup(ctx context.Context, teamSlug slug.Slug) error {
+	return requireStrictTeamAuthorization(ctx, teamSlug, "postgres:backups:delete")
+}
+
+func CanDownloadPostgresBackup(ctx context.Context, teamSlug slug.Slug) error {
+	return requireStrictTeamAuthorization(ctx, teamSlug, "postgres:backups:download")
+}
+
 func CanCreateKafkaCredentials(ctx context.Context, teamSlug slug.Slug) error {
 	return requireTeamAuthorization(ctx, teamSlug, "kafka:credentials:create")
 }
@@ -352,8 +368,32 @@ func CanCreateValkeyCredentials(ctx context.Context, teamSlug slug.Slug) error {
 	return requireTeamAuthorization(ctx, teamSlug, "valkey:credentials:create")
 }
 
-func CanCreateTunnel(ctx context.Context, teamSlug slug.Slug) error {
-	return requireTeamAuthorization(ctx, teamSlug, "tunnels:create")
+func CanCreateWebhook(ctx context.Context, teamSlug *slug.Slug) error {
+	if teamSlug == nil {
+		return RequireGlobalAdmin(ctx)
+	}
+	return requireTeamAuthorization(ctx, *teamSlug, "webhooks:create")
+}
+
+func CanReadWebhook(ctx context.Context, teamSlug *slug.Slug) error {
+	if teamSlug == nil {
+		return RequireGlobalAdmin(ctx)
+	}
+	return requireTeamAuthorization(ctx, *teamSlug, "webhooks:read")
+}
+
+func CanUpdateWebhook(ctx context.Context, teamSlug *slug.Slug) error {
+	if teamSlug == nil {
+		return RequireGlobalAdmin(ctx)
+	}
+	return requireTeamAuthorization(ctx, *teamSlug, "webhooks:update")
+}
+
+func CanDeleteWebhook(ctx context.Context, teamSlug *slug.Slug) error {
+	if teamSlug == nil {
+		return RequireGlobalAdmin(ctx)
+	}
+	return requireTeamAuthorization(ctx, *teamSlug, "webhooks:delete")
 }
 
 func RequireGlobalAdmin(ctx context.Context) error {

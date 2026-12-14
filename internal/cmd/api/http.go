@@ -12,6 +12,7 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/nais/api/internal/activitylog"
+	"github.com/nais/api/internal/activitylog/webhook"
 	"github.com/nais/api/internal/alerts"
 	"github.com/nais/api/internal/auth/authn"
 	"github.com/nais/api/internal/auth/authz"
@@ -23,7 +24,9 @@ import (
 	"github.com/nais/api/internal/environment"
 	"github.com/nais/api/internal/feature"
 	"github.com/nais/api/internal/github/repository"
+	"github.com/nais/api/internal/graph/apierror"
 	"github.com/nais/api/internal/graph/loader"
+	"github.com/nais/api/internal/grpc/grpcworkload"
 	"github.com/nais/api/internal/issue"
 	apik8s "github.com/nais/api/internal/kubernetes"
 	"github.com/nais/api/internal/kubernetes/crd"
@@ -52,12 +55,11 @@ import (
 	"github.com/nais/api/internal/thirdparty/hookd"
 	"github.com/nais/api/internal/thirdparty/promclient"
 	promfake "github.com/nais/api/internal/thirdparty/promclient/fake"
-	"github.com/nais/api/internal/tunnel"
 	"github.com/nais/api/internal/unleash"
 	"github.com/nais/api/internal/user"
 	"github.com/nais/api/internal/usersync"
 	"github.com/nais/api/internal/utilization"
-	"github.com/nais/api/internal/vulnerability"
+	"github.com/nais/api/internal/v0s"
 	"github.com/nais/api/internal/workload"
 	"github.com/nais/api/internal/workload/application"
 	"github.com/nais/api/internal/workload/config"
@@ -67,6 +69,7 @@ import (
 	"github.com/nais/api/internal/workload/podlog"
 	fakepodlog "github.com/nais/api/internal/workload/podlog/fake"
 	"github.com/nais/api/internal/workload/secret"
+	"github.com/nais/api/pkg/apiclient/protoapi"
 	"github.com/rs/cors"
 	"github.com/sirupsen/logrus"
 	"go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp"
@@ -156,7 +159,7 @@ func newHTTPRouter(
 			))
 			r.Method("POST", "/", graphHandler)
 		})
-		r.Mount("/api/loki", otelhttp.NewHandler(http.StripPrefix("/api", lokiProxy), "loki"))
+		r.Mount("/api/loki", otelhttp.NewHandler(http.StripPrefix("/api", postgres.WithLogScope(lokiProxy)), "loki"))
 	})
 
 	router.Route("/oauth2", func(r chi.Router) {
@@ -212,19 +215,25 @@ func ConfigureGraph(
 	serviceMaintenanceManager *servicemaintenance.Manager,
 	aivenClient aiven.AivenClient,
 	aivenProjects aiven.Projects,
-	vulnMgr *vulnerability.Manager,
+	kafkaEnvironments kafkatopic.Environments,
+	v0sMgr *v0s.Manager,
 	tenantName string,
 	clusters []string,
 	hookdClient hookd.Client,
 	unleashCfg UnleashConfig,
 	allowedClusters []string,
-	defaultLogDestinations []logging.SupportedLogDestination,
+	environmentDestinations logging.EnvironmentDestinations,
 	notifier *notify.Notifier,
 	lokiClient loki.Client,
 	auditLogProjectID string,
 	auditLogLocation string,
+	googleServiceAccountEmail string,
+	webhookDispatcher *webhook.Dispatcher,
 	log logrus.FieldLogger,
 ) (func(http.Handler) http.Handler, error) {
+	if err := kafkaEnvironments.Validate(clusters); err != nil {
+		return nil, fmt.Errorf("configure Kafka environments: %w", err)
+	}
 	logStep := func(name string, fn func() error) error {
 		log.WithField("step", name).Info("starting setup step")
 		start := time.Now()
@@ -341,6 +350,26 @@ func ConfigureGraph(
 
 	dynamicClients := watcherMgr.GetDynamicClients()
 
+	var backupArchiveStore postgres.BackupArchiveStore
+	if err := logStep("postgres.BackupArchiveStore", func() error {
+		if fakes.WithFakeKubernetes {
+			backupArchiveStore = postgres.NewFakeBackupArchiveStore()
+			return nil
+		}
+		if googleServiceAccountEmail == "" {
+			log.Warn("GOOGLE_SERVICE_ACCOUNT_EMAIL not set; Postgres backup download URLs disabled")
+			return nil
+		}
+		var err error
+		backupArchiveStore, err = postgres.NewGCSBackupArchiveStore(ctx, googleServiceAccountEmail)
+		if err != nil {
+			return fmt.Errorf("create Postgres backup archive store: %w", err)
+		}
+		return nil
+	}); err != nil {
+		return nil, err
+	}
+
 	var costOpts []cost.Option
 	if fakes.WithFakeCostClient {
 		costOpts = append(costOpts, cost.WithClient(cost.NewFakeClient()))
@@ -364,11 +393,11 @@ func ConfigureGraph(
 	setupContext := func(ctx context.Context) context.Context {
 		ctx = crd.NewLoaderContext(ctx, watchers.AvailableValues)
 		ctx = podlog.NewLoaderContext(ctx, podLogStreamer)
-		ctx = application.NewLoaderContext(ctx, watchers.AppWatcher, watchers.IngressWatcher, log)
+		ctx = application.NewLoaderContext(ctx, watchers.AppWatcher, watchers.IngressWatcher, watchers.HorizontalPodAutoscalerWatcher, log)
 		ctx = bigquery.NewLoaderContext(ctx, watchers.BqWatcher)
 		ctx = bucket.NewLoaderContext(ctx, watchers.BucketWatcher)
 		ctx = job.NewLoaderContext(ctx, watchers.JobWatcher, watchers.RunWatcher)
-		ctx = kafkatopic.NewLoaderContext(ctx, watchers.KafkaTopicWatcher, log)
+		ctx = kafkatopic.NewLoaderContext(ctx, watchers.KafkaTopicWatcher, log, kafkaEnvironments)
 		ctx = workload.NewLoaderContext(ctx, watchers.PodWatcher)
 		ctx = secret.NewLoaderContext(ctx, watchers.SecretWatcher, secretClientCreator, dynamicClients, clusters, log)
 		ctx = config.NewLoaderContext(ctx, watchers.ConfigWatcher, log)
@@ -381,7 +410,7 @@ func ConfigureGraph(
 		ctx = alerts.NewLoaderContext(ctx, prometheusClient, log)
 		ctx = metrics.NewLoaderContext(ctx, prometheusClient, log)
 		ctx = sqlinstance.NewLoaderContext(ctx, sqlAdminService, watchers.SqlDatabaseWatcher, watchers.SqlInstanceWatcher, auditLogProjectID, auditLogLocation)
-		ctx = postgres.NewLoaderContext(ctx, watchers.PostgresBranchWatcher, watchers.PostgresWatcher, auditLogProjectID, auditLogLocation, tenantName, dynamicClients)
+		ctx = postgres.NewLoaderContext(ctx, watchers.PostgresWatcher, watchers.PostgresBackupWatcher, auditLogProjectID, auditLogLocation, tenantName, dynamicClients, postgres.WithBackupArchiveStore(backupArchiveStore))
 		ctx = aivencredentials.NewClientContext(ctx, dynamicClients, log)
 		ctx = database.NewLoaderContext(ctx, pool)
 		ctx = issue.NewContext(ctx, pool)
@@ -394,7 +423,15 @@ func ConfigureGraph(
 		ctx = authz.NewLoaderContext(ctx, pool)
 		ctx = activitylog.NewLoaderContext(ctx, pool)
 		ctx = event.NewLoaderContext(ctx, pool)
-		ctx = vulnerability.NewLoaderContext(ctx, vulnMgr, log)
+		ctx = v0s.WithManager(ctx, v0sMgr)
+		ctx = v0s.NewLoaderContext(ctx, func(ctx context.Context) (*protoapi.ListWorkloadImagesResponse, error) {
+			for _, env := range watchers.AppWatcher.EnvironmentNames() {
+				if !watchers.AppWatcher.HasSynced(env) || !watchers.JobWatcher.HasSynced(env) {
+					return nil, apierror.Errorf("Workload inventory is not ready; vulnerability coverage is unavailable.")
+				}
+			}
+			return grpcworkload.NewServer(watchers.AppWatcher, watchers.JobWatcher).ListImages(ctx, &protoapi.ListWorkloadImagesRequest{})
+		})
 		ctx = servicemaintenance.NewLoaderContext(ctx, serviceMaintenanceManager, log)
 		ctx = reconciler.NewLoaderContext(ctx, pool)
 		ctx = deployment.NewLoaderContext(ctx, pool, hookdClient)
@@ -402,9 +439,9 @@ func ConfigureGraph(
 		ctx = session.NewLoaderContext(ctx, pool)
 		ctx = search.NewLoaderContext(ctx, pool, searcher)
 		ctx = unleash.NewLoaderContext(ctx, tenantName, watchers.UnleashWatcher, unleashCfg.Enabled, unleashCfg.BifrostAPIURL, unleashCfg.BifrostAPIKey, allowedClusters, log)
-		ctx = tunnel.WithLoaders(ctx, tunnel.NewLoaders(watchers.TunnelWatcher))
-		ctx = logging.NewPackageContext(ctx, tenantName, defaultLogDestinations)
+		ctx = logging.NewPackageContext(ctx, tenantName, environmentDestinations)
 		ctx = environment.NewLoaderContext(ctx, pool)
+		ctx = webhook.NewLoaderContext(ctx, pool, webhookDispatcher)
 		unleashAvailable := unleashCfg.Enabled && watchers.UnleashWatcher != nil && watchers.UnleashWatcher.Enabled()
 		ctx = feature.NewLoaderContext(
 			ctx,

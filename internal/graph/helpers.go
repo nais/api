@@ -2,7 +2,7 @@ package graph
 
 import (
 	"context"
-	"maps"
+	"strings"
 
 	"github.com/99designs/gqlgen/graphql"
 )
@@ -31,19 +31,31 @@ func getPreloadString(prefix, name string) string {
 	return name
 }
 
-func onlyAsksForPageInfoTotalCount(ctx context.Context) bool {
-	preloads := make(map[string]struct{})
-	for _, preload := range getPreloads(ctx) {
-		switch preload {
-		case "__typename", "pageInfo.__typename":
-			continue
+func needsVulnerabilityFindingPage(ctx context.Context) bool {
+	for _, field := range getPreloads(ctx) {
+		switch field {
+		case "facets.packageTypes":
+			return true
+		case "vulnerabilities", "summary", "affectedWorkloads", "facets", "__typename":
 		default:
-			preloads[preload] = struct{}{}
+			if !strings.Contains(field, ".") {
+				return true
+			}
 		}
 	}
+	return false
+}
 
-	return len(preloads) == 2 && maps.Equal(preloads, map[string]struct{}{
-		"pageInfo":            {},
-		"pageInfo.totalCount": {},
-	})
+func vulnerabilitySummaryOnly(ctx context.Context) bool {
+	summary := false
+	for _, field := range graphql.CollectFieldsCtx(ctx, nil) {
+		switch field.Name {
+		case "summary":
+			summary = true
+		case "__typename":
+		default:
+			return false
+		}
+	}
+	return summary
 }

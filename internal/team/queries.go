@@ -3,6 +3,7 @@ package team
 import (
 	"context"
 	"errors"
+	"slices"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -165,6 +166,26 @@ func List(ctx context.Context, page *pagination.Pagination, orderBy *TeamOrder, 
 }
 
 func listAndSortByExternalSort(ctx context.Context, page *pagination.Pagination, orderBy *TeamOrder, filter *TeamFilter) (*TeamConnection, error) {
+	filteredTeams, err := listFiltered(ctx, orderBy, filter)
+	if err != nil {
+		return nil, err
+	}
+	if orderBy == nil {
+		orderBy = &TeamOrder{Field: "_SLUG", Direction: model.OrderDirectionAsc}
+	} else if orderBy.Field == TeamOrderFieldSlug {
+		sort := *orderBy
+		sort.Field = "_SLUG"
+		orderBy = &sort
+	}
+	SortFilter.Sort(ctx, filteredTeams, orderBy.Field, orderBy.Direction)
+	return pagination.NewConnection(pagination.Slice(filteredTeams, page), page, len(filteredTeams)), nil
+}
+
+func ListFiltered(ctx context.Context, filter *TeamFilter) ([]*Team, error) {
+	return listFiltered(ctx, nil, filter)
+}
+
+func listFiltered(ctx context.Context, orderBy *TeamOrder, filter *TeamFilter) ([]*Team, error) {
 	all, err := db(ctx).ListAllForExternalSort(ctx, orderBy.String())
 	if err != nil {
 		return nil, err
@@ -175,31 +196,17 @@ func listAndSortByExternalSort(ctx context.Context, page *pagination.Pagination,
 		teams[i] = toGraphTeam(t)
 	}
 
+	if filter != nil {
+		if scope := filter.TeamScope.Resolve(ctx); scope != nil {
+			teams = slices.DeleteFunc(teams, func(t *Team) bool {
+				return !slices.Contains(scope, t.Slug)
+			})
+		}
+	}
+
 	filteredTeams := SortFilter.Filter(ctx, teams, filter)
 
-	if filter != nil && filter.VulnerabilityPriorityGroup != nil {
-		filteredTeams, err = groupByVulnerabilityPriority(ctx, filteredTeams, *filter.VulnerabilityPriorityGroup)
-		if err != nil {
-			return nil, err
-		}
-		if orderBy == nil {
-			return pagination.NewConnection(pagination.Slice(filteredTeams, page), page, len(filteredTeams)), nil
-		}
-		order := *orderBy
-		orderBy = &order
-	}
-
-	if orderBy == nil {
-		orderBy = &TeamOrder{
-			Field:     "_SLUG",
-			Direction: model.OrderDirectionAsc,
-		}
-	} else if orderBy.Field == TeamOrderFieldSlug {
-		orderBy.Field = "_SLUG"
-	}
-
-	SortFilter.Sort(ctx, filteredTeams, orderBy.Field, orderBy.Direction)
-	return pagination.NewConnection(pagination.Slice(filteredTeams, page), page, len(filteredTeams)), nil
+	return filteredTeams, nil
 }
 
 func ListForUser(ctx context.Context, userID uuid.UUID, page *pagination.Pagination, orderBy *UserTeamOrder) (*TeamMemberConnection, error) {

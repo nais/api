@@ -14,6 +14,7 @@ import (
 	liberatorv1 "github.com/nais/liberator/pkg/apis/nais.io/v1"
 	"github.com/nais/pgrator/pkg/api"
 	nais_io_v1 "github.com/nais/pgrator/pkg/api/v1"
+	"k8s.io/apimachinery/pkg/api/resource"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime"
@@ -197,6 +198,79 @@ func TestUpdatePostgresWithoutLabelsKeepsExistingLabelsAndUpdatesOtherFields(t *
 	}
 }
 
+func TestUpdatePostgresAutoExplain(t *testing.T) {
+	for _, tt := range []struct {
+		name        string
+		existing    bool
+		input       *bool
+		want        bool
+		wantChanges []*PostgresUpdatedActivityLogEntryDataUpdatedField
+	}{
+		{
+			name: "enable", input: new(true), want: true,
+			wantChanges: []*PostgresUpdatedActivityLogEntryDataUpdatedField{{
+				Field: "autoExplain", OldValue: new("false"), NewValue: new("true"),
+			}},
+		},
+		{
+			name: "explicitly disable", existing: true, input: new(false),
+			wantChanges: []*PostgresUpdatedActivityLogEntryDataUpdatedField{{
+				Field: "autoExplain", OldValue: new("true"), NewValue: new("false"),
+			}},
+		},
+		{name: "omitted preserves enabled", existing: true, want: true},
+		{name: "omitted preserves disabled"},
+		{name: "already enabled", existing: true, input: new(true), want: true},
+		{name: "already disabled", input: new(false)},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			pg := &nais_io_v1.Postgres{
+				ObjectMeta: metav1.ObjectMeta{
+					Name: "orders", Namespace: "team-a",
+					Labels:      map[string]string{"owner": "payments"},
+					Annotations: map[string]string{"example.com/setting": "preserved"},
+				},
+				Spec: nais_io_v1.PostgresSpec{
+					MajorVersion: "17", HighAvailability: true, AutoExplain: tt.existing,
+					Extensions: []nais_io_v1.PostgresExtension{{Name: "pg_trgm"}},
+					Resources: nais_io_v1.PostgresResources{
+						Cpu: resource.MustParse("100m"), Memory: resource.MustParse("512Mi"), DiskSize: resource.MustParse("10Gi"),
+					},
+					PITR: &nais_io_v1.PostgresPITRPolicy{WindowDays: new(int32(14))},
+				},
+			}
+			expected := pg.DeepCopy()
+			expected.Spec.AutoExplain = tt.want
+
+			changes, err := updateAutoExplain(pg, UpdatePostgresInput{AutoExplain: tt.input})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if diff := cmp.Diff(tt.wantChanges, changes); diff != "" {
+				t.Errorf("changes mismatch (-want +got):\n%s", diff)
+			}
+			gotObject, err := toUnstructuredWithoutZeroResources(pg)
+			if err != nil {
+				t.Fatal(err)
+			}
+			wantObject, err := toUnstructuredWithoutZeroResources(expected)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if diff := cmp.Diff(wantObject.Object, gotObject.Object); diff != "" {
+				t.Errorf("resource mismatch (-want +got):\n%s", diff)
+			}
+			got, err := toPostgres(gotObject, "dev")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got.AutoExplain != tt.want {
+				t.Errorf("round-trip autoExplain = %t, want %t", got.AutoExplain, tt.want)
+			}
+		})
+	}
+}
+
 func TestUpdatePostgresExtensions(t *testing.T) {
 	for _, tt := range []struct {
 		name        string
@@ -265,14 +339,14 @@ func TestUniquePostgresUses(t *testing.T) {
 		wantErr string
 	}{
 		{
-			name: "duplicate references to the same branch collapse",
-			uses: []liberatorv1.PostgresUse{{Name: "orders", Branch: "main"}, {Name: "orders", Branch: "main"}},
-			want: []liberatorv1.PostgresUse{{Name: "orders", Branch: "main"}},
+			name: "duplicate references collapse",
+			uses: []liberatorv1.PostgresUse{{Name: "orders"}, {Name: "orders"}},
+			want: []liberatorv1.PostgresUse{{Name: "orders"}},
 		},
 		{
-			name:    "one Postgres cannot reference multiple branches",
-			uses:    []liberatorv1.PostgresUse{{Name: "orders", Branch: "main"}, {Name: "orders", Branch: "green"}},
-			wantErr: "multiple branches for Postgres \"orders\"",
+			name: "distinct databases remain separate",
+			uses: []liberatorv1.PostgresUse{{Name: "orders"}, {Name: "archive"}},
+			want: []liberatorv1.PostgresUse{{Name: "orders"}, {Name: "archive"}},
 		},
 	}
 	for _, tt := range tests {
@@ -297,7 +371,7 @@ func TestUniquePostgresUses(t *testing.T) {
 func TestNewPostgresAccessResource(t *testing.T) {
 	expiresAt := time.Date(2026, time.September, 17, 12, 0, 0, 0, time.UTC)
 	resource := newPostgresAccessResource(CreatePostgresAccessInput{
-		Postgres: "orders", Branch: "main",
+		Postgres:        "orders",
 		TeamSlug:        slug.Slug("team-a"),
 		EnvironmentName: "dev",
 		AccessLevel:     PostgresAccessLevelReadWrite,
@@ -321,10 +395,10 @@ func TestNewPostgresAccessResource(t *testing.T) {
 		t.Fatalf("spec = (%v, %t, %v), want a spec", spec, found, err)
 	}
 	wantSpec := map[string]any{
-		"postgresBranch": nais_io_v1.PostgresBranchObjectName("orders", "main"),
-		"username":       "user@example.com",
-		"accessLevel":    "readwrite",
-		"expiresAt":      "2026-09-17T12:00:00Z",
+		"postgres":    "orders",
+		"username":    "user@example.com",
+		"accessLevel": "readwrite",
+		"expiresAt":   "2026-09-17T12:00:00Z",
 	}
 	if diff := cmp.Diff(wantSpec, spec); diff != "" {
 		t.Errorf("spec mismatch (-want +got):\n%s", diff)
@@ -523,7 +597,7 @@ func TestPostgresAccessConnectionDetails(t *testing.T) {
 	}
 }
 
-func TestPostgresAccessNameIsStablePerUserAndBranch(t *testing.T) {
+func TestPostgresAccessNameIsStablePerUserAndDatabase(t *testing.T) {
 	name := postgresAccessName("user@example.com", "orders-main-abc")
 	if name != postgresAccessName("user@example.com", "orders-main-abc") {
 		t.Error("name must be stable, so a second request for the same pair conflicts")
@@ -531,11 +605,11 @@ func TestPostgresAccessNameIsStablePerUserAndBranch(t *testing.T) {
 	for _, other := range []string{
 		postgresAccessName("other@example.com", "orders-main-abc"),
 		postgresAccessName("user@example.com", "orders-recovered-abc"),
-		// Shifting the boundary between user and branch must not collide.
+		// Shifting the boundary between user and database must not collide.
 		postgresAccessName("user@example.comorders", "-main-abc"),
 	} {
 		if other == name {
-			t.Errorf("different user/branch produced the same name %q", name)
+			t.Errorf("different user/database produced the same name %q", name)
 		}
 	}
 	if errs := validation.IsDNS1123Subdomain(name); len(errs) > 0 {
@@ -571,5 +645,56 @@ func TestOmittedResourcesAreNotSent(t *testing.T) {
 	}
 	if _, found, _ := unstructured.NestedMap(empty.Object, "spec", "resources"); found {
 		t.Error("spec.resources must be left out entirely when nothing is set")
+	}
+}
+
+func TestUpdateBackupRetentionDays(t *testing.T) {
+	withRetention := func(days int32) *nais_io_v1.Postgres {
+		return &nais_io_v1.Postgres{Spec: nais_io_v1.PostgresSpec{Backup: &nais_io_v1.PostgresBackupPolicy{RetentionDays: &days}}}
+	}
+	tests := []struct {
+		name     string
+		pg       *nais_io_v1.Postgres
+		days     *int
+		wantDays int32
+		want     []*PostgresUpdatedActivityLogEntryDataUpdatedField
+	}{
+		{name: "omitted leaves it unchanged", pg: withRetention(10), wantDays: 10},
+		{name: "same as default is no change", pg: &nais_io_v1.Postgres{}, days: new(2), wantDays: 2},
+		{name: "same value is no change", pg: withRetention(10), days: new(10), wantDays: 10},
+		{
+			name: "changing from the default", pg: &nais_io_v1.Postgres{}, days: new(14), wantDays: 14,
+			want: []*PostgresUpdatedActivityLogEntryDataUpdatedField{{Field: "backupRetentionDays", OldValue: new("2"), NewValue: new("14")}},
+		},
+		{
+			name: "shortening", pg: withRetention(30), days: new(2), wantDays: 2,
+			want: []*PostgresUpdatedActivityLogEntryDataUpdatedField{{Field: "backupRetentionDays", OldValue: new("30"), NewValue: new("2")}},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got, err := updateBackupRetentionDays(tt.pg, UpdatePostgresInput{BackupRetentionDays: tt.days})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if diff := cmp.Diff(tt.want, got); diff != "" {
+				t.Errorf("changes mismatch (-want +got):\n%s", diff)
+			}
+			if days := tt.pg.Spec.BackupRetentionDays(); days != tt.wantDays {
+				t.Errorf("retention = %d, want %d", days, tt.wantDays)
+			}
+			if len(tt.want) != 0 && (tt.pg.Spec.PITR == nil || tt.pg.Spec.PITR.WindowDays == nil || *tt.pg.Spec.PITR.WindowDays != tt.wantDays) {
+				t.Errorf("update did not write spec.pitr.windowDays: %+v", tt.pg.Spec.PITR)
+			}
+		})
+	}
+}
+
+func TestBackupRetentionDaysValidation(t *testing.T) {
+	for days, valid := range map[int]bool{-1: false, 0: false, 1: false, 2: true, 7: true, 30: true, 31: false} {
+		update := UpdatePostgresInput{Name: "orders", EnvironmentName: "dev", TeamSlug: "team-a", BackupRetentionDays: new(days)}
+		if err := update.Validate(t.Context()); (err == nil) != valid {
+			t.Errorf("update with %d days: valid=%v, err=%v", days, valid, err)
+		}
 	}
 }

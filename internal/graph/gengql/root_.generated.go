@@ -10,6 +10,7 @@ import (
 
 	"github.com/99designs/gqlgen/graphql"
 	"github.com/nais/api/internal/activitylog"
+	"github.com/nais/api/internal/activitylog/webhook"
 	"github.com/nais/api/internal/alerts"
 	"github.com/nais/api/internal/auth/authz"
 	"github.com/nais/api/internal/cost"
@@ -36,11 +37,10 @@ import (
 	"github.com/nais/api/internal/servicemaintenance"
 	"github.com/nais/api/internal/slug"
 	"github.com/nais/api/internal/team"
-	"github.com/nais/api/internal/tunnel"
 	"github.com/nais/api/internal/unleash"
 	"github.com/nais/api/internal/user"
 	"github.com/nais/api/internal/utilization"
-	"github.com/nais/api/internal/vulnerability"
+	"github.com/nais/api/internal/v0s"
 	"github.com/nais/api/internal/workload"
 	"github.com/nais/api/internal/workload/application"
 	"github.com/nais/api/internal/workload/config"
@@ -65,17 +65,16 @@ type ResolverRoot interface {
 	ApplicationConnection() ApplicationConnectionResolver
 	ApplicationInstance() ApplicationInstanceResolver
 	ApplicationRestartLoopIssue() ApplicationRestartLoopIssueResolver
+	ApplicationRolloutStuckIssue() ApplicationRolloutStuckIssueResolver
+	ApplicationScaling() ApplicationScalingResolver
 	AvailableValues() AvailableValuesResolver
 	BigQueryDataset() BigQueryDatasetResolver
 	BigQueryDatasetConnection() BigQueryDatasetConnectionResolver
 	Bucket() BucketResolver
 	BucketConnection() BucketConnectionResolver
-	CVE() CVEResolver
 	Config() ConfigResolver
 	ConfigConnection() ConfigConnectionResolver
 	ContainerImage() ContainerImageResolver
-	ContainerImageSBOM() ContainerImageSBOMResolver
-	ContainerImageWorkloadReference() ContainerImageWorkloadReferenceResolver
 	CurrentUnitPrices() CurrentUnitPricesResolver
 	DeleteApplicationPayload() DeleteApplicationPayloadResolver
 	DeleteJobPayload() DeleteJobPayloadResolver
@@ -90,6 +89,7 @@ type ResolverRoot interface {
 	InstanceGroup() InstanceGroupResolver
 	InvalidSpecIssue() InvalidSpecIssueResolver
 	IssueConnection() IssueConnectionResolver
+	IssueTeamFacetItem() IssueTeamFacetItemResolver
 	Job() JobResolver
 	JobConnection() JobConnectionResolver
 	JobRun() JobRunResolver
@@ -108,11 +108,10 @@ type ResolverRoot interface {
 	OpenSearchMaintenance() OpenSearchMaintenanceResolver
 	Postgres() PostgresResolver
 	PostgresAccess() PostgresAccessResolver
-	PostgresBranch() PostgresBranchResolver
-	PostgresBranchConnection() PostgresBranchConnectionResolver
-	PostgresBranchIssue() PostgresBranchIssueResolver
+	PostgresBackup() PostgresBackupResolver
 	PostgresConnection() PostgresConnectionResolver
-	PostgresWorkload() PostgresWorkloadResolver
+	PostgresCost() PostgresCostResolver
+	PostgresIssue() PostgresIssueResolver
 	PrometheusAlert() PrometheusAlertResolver
 	Query() QueryResolver
 	Reconciler() ReconcilerResolver
@@ -140,7 +139,6 @@ type ResolverRoot interface {
 	TeamServiceUtilization() TeamServiceUtilizationResolver
 	TeamServiceUtilizationSqlInstances() TeamServiceUtilizationSqlInstancesResolver
 	TeamUtilizationData() TeamUtilizationDataResolver
-	TeamVulnerabilitySummary() TeamVulnerabilitySummaryResolver
 	TriggerJobPayload() TriggerJobPayloadResolver
 	UnleashInstance() UnleashInstanceResolver
 	UnleashInstanceMetrics() UnleashInstanceMetricsResolver
@@ -154,13 +152,16 @@ type ResolverRoot interface {
 	ValkeyConnection() ValkeyConnectionResolver
 	ValkeyIssue() ValkeyIssueResolver
 	ValkeyMaintenance() ValkeyMaintenanceResolver
+	VulnerabilityFinding() VulnerabilityFindingResolver
+	VulnerabilityOverview() VulnerabilityOverviewResolver
+	VulnerabilitySuppression() VulnerabilitySuppressionResolver
 	VulnerableImageIssue() VulnerableImageIssueResolver
+	WebhookSubscription() WebhookSubscriptionResolver
 	WorkloadCost() WorkloadCostResolver
 	WorkloadCostSample() WorkloadCostSampleResolver
 	WorkloadProblemIssue() WorkloadProblemIssueResolver
 	WorkloadUtilization() WorkloadUtilizationResolver
 	WorkloadUtilizationData() WorkloadUtilizationDataResolver
-	WorkloadVulnerabilitySummary() WorkloadVulnerabilitySummaryResolver
 	TeamWorkloadsFilter() TeamWorkloadsFilterResolver
 }
 
@@ -168,10 +169,6 @@ type DirectiveRoot struct {
 }
 
 type ComplexityRoot struct {
-	ActivatePostgresBranchPayload struct {
-		Postgres func(childComplexity int) int
-	}
-
 	ActivityLogActivityTypeFacetItem struct {
 		ActivityType func(childComplexity int) int
 		Count        func(childComplexity int) int
@@ -248,41 +245,42 @@ type ComplexityRoot struct {
 	}
 
 	Application struct {
-		ActivityLog               func(childComplexity int, first *int, after *pagination.Cursor, last *int, before *pagination.Cursor, filter *activitylog.ActivityLogFilter) int
-		AuthIntegrations          func(childComplexity int) int
-		BigQueryDatasets          func(childComplexity int, orderBy *bigquery.BigQueryDatasetOrder) int
-		Buckets                   func(childComplexity int, orderBy *bucket.BucketOrder) int
-		Configs                   func(childComplexity int, first *int, after *pagination.Cursor, last *int, before *pagination.Cursor) int
-		Cost                      func(childComplexity int) int
-		DeletionStartedAt         func(childComplexity int) int
-		Deployments               func(childComplexity int, first *int, after *pagination.Cursor, last *int, before *pagination.Cursor) int
-		Events                    func(childComplexity int, first *int, after *pagination.Cursor, last *int, before *pagination.Cursor, filter *event.WorkloadEventFilter) int
-		History                   func(childComplexity int) int
-		ID                        func(childComplexity int) int
-		Image                     func(childComplexity int) int
-		ImageVulnerabilityHistory func(childComplexity int, from scalar.Date) int
-		Ingresses                 func(childComplexity int) int
-		InstanceGroups            func(childComplexity int) int
-		Instances                 func(childComplexity int, first *int, after *pagination.Cursor, last *int, before *pagination.Cursor) int
-		Issues                    func(childComplexity int, first *int, after *pagination.Cursor, last *int, before *pagination.Cursor, orderBy *issue.IssueOrder, filter *issue.ResourceIssueFilter) int
-		KafkaTopicAcls            func(childComplexity int, orderBy *kafkatopic.KafkaTopicACLOrder) int
-		Labels                    func(childComplexity int) int
-		LogDestinations           func(childComplexity int) int
-		Manifest                  func(childComplexity int) int
-		Name                      func(childComplexity int) int
-		NetworkPolicy             func(childComplexity int) int
-		OpenSearch                func(childComplexity int) int
-		Postgreses                func(childComplexity int, first *int, after *pagination.Cursor, last *int, before *pagination.Cursor) int
-		Resources                 func(childComplexity int) int
-		SQLInstances              func(childComplexity int, orderBy *sqlinstance.SQLInstanceOrder) int
-		Secrets                   func(childComplexity int, first *int, after *pagination.Cursor, last *int, before *pagination.Cursor) int
-		ServiceAccount            func(childComplexity int) int
-		State                     func(childComplexity int) int
-		Team                      func(childComplexity int) int
-		TeamEnvironment           func(childComplexity int) int
-		Utilization               func(childComplexity int) int
-		Valkeys                   func(childComplexity int, orderBy *valkey.ValkeyOrder) int
-		VulnerabilityFixHistory   func(childComplexity int, from scalar.Date) int
+		ActivityLog           func(childComplexity int, first *int, after *pagination.Cursor, last *int, before *pagination.Cursor, filter *activitylog.ActivityLogFilter) int
+		AuthIntegrations      func(childComplexity int) int
+		BigQueryDatasets      func(childComplexity int, orderBy *bigquery.BigQueryDatasetOrder) int
+		Buckets               func(childComplexity int, orderBy *bucket.BucketOrder) int
+		Configs               func(childComplexity int, first *int, after *pagination.Cursor, last *int, before *pagination.Cursor) int
+		Cost                  func(childComplexity int) int
+		DeletionStartedAt     func(childComplexity int) int
+		Deployments           func(childComplexity int, first *int, after *pagination.Cursor, last *int, before *pagination.Cursor) int
+		Events                func(childComplexity int, first *int, after *pagination.Cursor, last *int, before *pagination.Cursor, filter *event.WorkloadEventFilter) int
+		History               func(childComplexity int) int
+		ID                    func(childComplexity int) int
+		Image                 func(childComplexity int) int
+		Ingresses             func(childComplexity int) int
+		InstanceGroups        func(childComplexity int) int
+		Instances             func(childComplexity int, first *int, after *pagination.Cursor, last *int, before *pagination.Cursor) int
+		Issues                func(childComplexity int, first *int, after *pagination.Cursor, last *int, before *pagination.Cursor, orderBy *issue.IssueOrder, filter *issue.ResourceIssueFilter) int
+		KafkaTopicAcls        func(childComplexity int, orderBy *kafkatopic.KafkaTopicACLOrder) int
+		Labels                func(childComplexity int) int
+		LogDestinations       func(childComplexity int) int
+		Manifest              func(childComplexity int) int
+		Name                  func(childComplexity int) int
+		NetworkPolicy         func(childComplexity int) int
+		OpenSearch            func(childComplexity int) int
+		Postgreses            func(childComplexity int, first *int, after *pagination.Cursor, last *int, before *pagination.Cursor) int
+		Resources             func(childComplexity int) int
+		SQLInstances          func(childComplexity int, orderBy *sqlinstance.SQLInstanceOrder) int
+		Secrets               func(childComplexity int, first *int, after *pagination.Cursor, last *int, before *pagination.Cursor) int
+		ServiceAccount        func(childComplexity int) int
+		State                 func(childComplexity int) int
+		Team                  func(childComplexity int) int
+		TeamEnvironment       func(childComplexity int) int
+		Utilization           func(childComplexity int) int
+		Valkeys               func(childComplexity int, orderBy *valkey.ValkeyOrder) int
+		VulnerabilityCoverage func(childComplexity int) int
+		VulnerabilityFindings func(childComplexity int, filter *v0s.WorkloadVulnerabilityFindingsFilter, first *int, after *pagination.Cursor, last *int, before *pagination.Cursor, orderBy *v0s.VulnerabilityFindingOrder) int
+		VulnerabilityOverview func(childComplexity int, filter *v0s.WorkloadVulnerabilityOverviewFilter) int
 	}
 
 	ApplicationConnection struct {
@@ -400,6 +398,15 @@ type ComplexityRoot struct {
 		TeamSlug          func(childComplexity int) int
 	}
 
+	ApplicationRolloutStuckIssue struct {
+		ID              func(childComplexity int) int
+		Message         func(childComplexity int) int
+		Reason          func(childComplexity int) int
+		Severity        func(childComplexity int) int
+		TeamEnvironment func(childComplexity int) int
+		Workload        func(childComplexity int) int
+	}
+
 	ApplicationScaledActivityLogEntry struct {
 		Actor             func(childComplexity int) int
 		CreatedAt         func(childComplexity int) int
@@ -421,7 +428,15 @@ type ComplexityRoot struct {
 	ApplicationScaling struct {
 		MaxInstances func(childComplexity int) int
 		MinInstances func(childComplexity int) int
+		Status       func(childComplexity int) int
 		Strategies   func(childComplexity int) int
+	}
+
+	ApplicationScalingStatus struct {
+		CurrentInstances func(childComplexity int) int
+		DesiredInstances func(childComplexity int) int
+		Message          func(childComplexity int) int
+		State            func(childComplexity int) int
 	}
 
 	ApplicationStateFacetItem struct {
@@ -561,40 +576,6 @@ type ComplexityRoot struct {
 		Threshold func(childComplexity int) int
 	}
 
-	CVE struct {
-		CVSSScore          func(childComplexity int) int
-		Description        func(childComplexity int) int
-		DetailsLink        func(childComplexity int) int
-		EpssPercentile     func(childComplexity int) int
-		EpssScore          func(childComplexity int) int
-		HasKevEntry        func(childComplexity int) int
-		ID                 func(childComplexity int) int
-		Identifier         func(childComplexity int) int
-		KnownRansomwareUse func(childComplexity int) int
-		Priority           func(childComplexity int) int
-		RiskAssessment     func(childComplexity int) int
-		Severity           func(childComplexity int) int
-		Title              func(childComplexity int) int
-		Workloads          func(childComplexity int, first *int, after *pagination.Cursor, last *int, before *pagination.Cursor, filter *vulnerability.CVEWorkloadsFilter, orderBy *vulnerability.CVEWorkloadOrder) int
-	}
-
-	CVEConnection struct {
-		Edges    func(childComplexity int) int
-		Nodes    func(childComplexity int) int
-		PageInfo func(childComplexity int) int
-	}
-
-	CVEEdge struct {
-		Cursor func(childComplexity int) int
-		Node   func(childComplexity int) int
-	}
-
-	CVEImpact struct {
-		ImageCount    func(childComplexity int) int
-		PackageCount  func(childComplexity int) int
-		WorkloadCount func(childComplexity int) int
-	}
-
 	ChangeDeploymentKeyPayload struct {
 		DeploymentKey func(childComplexity int) int
 	}
@@ -708,37 +689,11 @@ type ComplexityRoot struct {
 	}
 
 	ContainerImage struct {
-		ActivityLog          func(childComplexity int, first *int, after *pagination.Cursor, last *int, before *pagination.Cursor, filter *activitylog.ActivityLogFilter) int
-		Digest               func(childComplexity int) int
-		HasSbom              func(childComplexity int) int
-		ID                   func(childComplexity int) int
-		Name                 func(childComplexity int) int
-		Sbom                 func(childComplexity int) int
-		Tag                  func(childComplexity int) int
-		Vulnerabilities      func(childComplexity int, first *int, after *pagination.Cursor, last *int, before *pagination.Cursor, filter *vulnerability.ImageVulnerabilityFilter, orderBy *vulnerability.ImageVulnerabilityOrder) int
-		VulnerabilitySummary func(childComplexity int) int
-		WorkloadReferences   func(childComplexity int, first *int, after *pagination.Cursor, last *int, before *pagination.Cursor) int
-	}
-
-	ContainerImageSBOM struct {
-		ID                  func(childComplexity int) int
-		ProcessingStartedAt func(childComplexity int) int
-		Status              func(childComplexity int) int
-	}
-
-	ContainerImageWorkloadReference struct {
-		Workload func(childComplexity int) int
-	}
-
-	ContainerImageWorkloadReferenceConnection struct {
-		Edges    func(childComplexity int) int
-		Nodes    func(childComplexity int) int
-		PageInfo func(childComplexity int) int
-	}
-
-	ContainerImageWorkloadReferenceEdge struct {
-		Cursor func(childComplexity int) int
-		Node   func(childComplexity int) int
+		ActivityLog func(childComplexity int, first *int, after *pagination.Cursor, last *int, before *pagination.Cursor, filter *activitylog.ActivityLogFilter) int
+		Digest      func(childComplexity int) int
+		ID          func(childComplexity int) int
+		Name        func(childComplexity int) int
+		Tag         func(childComplexity int) int
 	}
 
 	CostMonthlySummary struct {
@@ -750,7 +705,8 @@ type ComplexityRoot struct {
 	}
 
 	CreateKafkaCredentialsPayload struct {
-		Credentials func(childComplexity int) int
+		Credentials     func(childComplexity int) int
+		EnvironmentName func(childComplexity int) int
 	}
 
 	CreateOpenSearchCredentialsPayload struct {
@@ -766,8 +722,14 @@ type ComplexityRoot struct {
 		Name      func(childComplexity int) int
 	}
 
-	CreatePostgresBranchPayload struct {
-		PostgresBranch func(childComplexity int) int
+	CreatePostgresBackupDownloadPayload struct {
+		Backup    func(childComplexity int) int
+		ExpiresAt func(childComplexity int) int
+		Files     func(childComplexity int) int
+	}
+
+	CreatePostgresBackupPayload struct {
+		Backup func(childComplexity int) int
 	}
 
 	CreatePostgresPayload struct {
@@ -792,10 +754,6 @@ type ComplexityRoot struct {
 		Team func(childComplexity int) int
 	}
 
-	CreateTunnelPayload struct {
-		Tunnel func(childComplexity int) int
-	}
-
 	CreateUnleashForTeamPayload struct {
 		Unleash func(childComplexity int) int
 	}
@@ -806,6 +764,10 @@ type ComplexityRoot struct {
 
 	CreateValkeyPayload struct {
 		Valkey func(childComplexity int) int
+	}
+
+	CreateWebhookPayload struct {
+		Webhook func(childComplexity int) int
 	}
 
 	CurrentUnitPrices struct {
@@ -836,8 +798,8 @@ type ComplexityRoot struct {
 		OpenSearchDeleted func(childComplexity int) int
 	}
 
-	DeletePostgresBranchPayload struct {
-		PostgresBranchDeleted func(childComplexity int) int
+	DeletePostgresBackupPayload struct {
+		DeletionRequested func(childComplexity int) int
 	}
 
 	DeletePostgresPayload struct {
@@ -857,16 +819,20 @@ type ComplexityRoot struct {
 		ServiceAccountTokenDeleted func(childComplexity int) int
 	}
 
-	DeleteTunnelPayload struct {
-		Success func(childComplexity int) int
-	}
-
 	DeleteUnleashInstancePayload struct {
 		UnleashDeleted func(childComplexity int) int
 	}
 
 	DeleteValkeyPayload struct {
 		ValkeyDeleted func(childComplexity int) int
+	}
+
+	DeleteVulnerabilitySuppressionsPayload struct {
+		Deleted func(childComplexity int) int
+	}
+
+	DeleteWebhookPayload struct {
+		WebhookID func(childComplexity int) int
 	}
 
 	Deployment struct {
@@ -1095,79 +1061,12 @@ type ComplexityRoot struct {
 		WorkflowSha          func(childComplexity int) int
 	}
 
+	GrantUserAdminPayload struct {
+		User func(childComplexity int) int
+	}
+
 	IDPortenAuthIntegration struct {
 		Name func(childComplexity int) int
-	}
-
-	ImageVulnerability struct {
-		CVSSScore                func(childComplexity int) int
-		Description              func(childComplexity int) int
-		EpssPercentile           func(childComplexity int) int
-		EpssScore                func(childComplexity int) int
-		FixVersion               func(childComplexity int) int
-		HasKevEntry              func(childComplexity int) int
-		ID                       func(childComplexity int) int
-		Identifier               func(childComplexity int) int
-		KnownRansomwareUse       func(childComplexity int) int
-		LatestVersion            func(childComplexity int) int
-		Package                  func(childComplexity int) int
-		Priority                 func(childComplexity int) int
-		Remediation              func(childComplexity int) int
-		RiskAssessment           func(childComplexity int) int
-		Severity                 func(childComplexity int) int
-		SeveritySince            func(childComplexity int) int
-		Suppression              func(childComplexity int) int
-		VulnerabilityDetailsLink func(childComplexity int) int
-	}
-
-	ImageVulnerabilityConnection struct {
-		Edges    func(childComplexity int) int
-		Nodes    func(childComplexity int) int
-		PageInfo func(childComplexity int) int
-	}
-
-	ImageVulnerabilityEdge struct {
-		Cursor func(childComplexity int) int
-		Node   func(childComplexity int) int
-	}
-
-	ImageVulnerabilityHistory struct {
-		Samples func(childComplexity int) int
-	}
-
-	ImageVulnerabilitySample struct {
-		Date    func(childComplexity int) int
-		Summary func(childComplexity int) int
-	}
-
-	ImageVulnerabilitySummary struct {
-		CountsByPriority func(childComplexity int) int
-		CountsBySeverity func(childComplexity int) int
-		Critical         func(childComplexity int) int
-		High             func(childComplexity int) int
-		LastUpdated      func(childComplexity int) int
-		Low              func(childComplexity int) int
-		Medium           func(childComplexity int) int
-		RiskScore        func(childComplexity int) int
-		StaleImageTag    func(childComplexity int) int
-		Total            func(childComplexity int) int
-		Unassigned       func(childComplexity int) int
-	}
-
-	ImageVulnerabilitySummaryCountsByPriority struct {
-		ElevatedRisk   func(childComplexity int) int
-		HighRisk       func(childComplexity int) int
-		KnownExploited func(childComplexity int) int
-		Monitor        func(childComplexity int) int
-		Urgent         func(childComplexity int) int
-	}
-
-	ImageVulnerabilitySummaryCountsBySeverity struct {
-		Critical   func(childComplexity int) int
-		High       func(childComplexity int) int
-		Low        func(childComplexity int) int
-		Medium     func(childComplexity int) int
-		Unassigned func(childComplexity int) int
 	}
 
 	ImageVulnerabilitySuppression struct {
@@ -1241,6 +1140,7 @@ type ComplexityRoot struct {
 		IssueTypes    func(childComplexity int) int
 		ResourceTypes func(childComplexity int) int
 		Severities    func(childComplexity int) int
+		Teams         func(childComplexity int) int
 	}
 
 	IssueResourceTypeFacetItem struct {
@@ -1253,44 +1153,50 @@ type ComplexityRoot struct {
 		Severity func(childComplexity int) int
 	}
 
+	IssueTeamFacetItem struct {
+		Count func(childComplexity int) int
+		Team  func(childComplexity int) int
+	}
+
 	IssueTypeFacetItem struct {
 		Count     func(childComplexity int) int
 		IssueType func(childComplexity int) int
 	}
 
 	Job struct {
-		ActivityLog               func(childComplexity int, first *int, after *pagination.Cursor, last *int, before *pagination.Cursor, filter *activitylog.ActivityLogFilter) int
-		AuthIntegrations          func(childComplexity int) int
-		BigQueryDatasets          func(childComplexity int, orderBy *bigquery.BigQueryDatasetOrder) int
-		Buckets                   func(childComplexity int, orderBy *bucket.BucketOrder) int
-		Configs                   func(childComplexity int, first *int, after *pagination.Cursor, last *int, before *pagination.Cursor) int
-		Cost                      func(childComplexity int) int
-		DeletionStartedAt         func(childComplexity int) int
-		Deployments               func(childComplexity int, first *int, after *pagination.Cursor, last *int, before *pagination.Cursor) int
-		Events                    func(childComplexity int, first *int, after *pagination.Cursor, last *int, before *pagination.Cursor, filter *event.WorkloadEventFilter) int
-		ID                        func(childComplexity int) int
-		Image                     func(childComplexity int) int
-		ImageVulnerabilityHistory func(childComplexity int, from scalar.Date) int
-		Issues                    func(childComplexity int, first *int, after *pagination.Cursor, last *int, before *pagination.Cursor, orderBy *issue.IssueOrder, filter *issue.ResourceIssueFilter) int
-		KafkaTopicAcls            func(childComplexity int, orderBy *kafkatopic.KafkaTopicACLOrder) int
-		Labels                    func(childComplexity int) int
-		LogDestinations           func(childComplexity int) int
-		Manifest                  func(childComplexity int) int
-		Name                      func(childComplexity int) int
-		NetworkPolicy             func(childComplexity int) int
-		OpenSearch                func(childComplexity int) int
-		Postgreses                func(childComplexity int, first *int, after *pagination.Cursor, last *int, before *pagination.Cursor) int
-		Resources                 func(childComplexity int) int
-		Runs                      func(childComplexity int, first *int, after *pagination.Cursor, last *int, before *pagination.Cursor) int
-		SQLInstances              func(childComplexity int, orderBy *sqlinstance.SQLInstanceOrder) int
-		Schedule                  func(childComplexity int) int
-		Secrets                   func(childComplexity int, first *int, after *pagination.Cursor, last *int, before *pagination.Cursor) int
-		ServiceAccount            func(childComplexity int) int
-		State                     func(childComplexity int) int
-		Team                      func(childComplexity int) int
-		TeamEnvironment           func(childComplexity int) int
-		Valkeys                   func(childComplexity int, orderBy *valkey.ValkeyOrder) int
-		VulnerabilityFixHistory   func(childComplexity int, from scalar.Date) int
+		ActivityLog           func(childComplexity int, first *int, after *pagination.Cursor, last *int, before *pagination.Cursor, filter *activitylog.ActivityLogFilter) int
+		AuthIntegrations      func(childComplexity int) int
+		BigQueryDatasets      func(childComplexity int, orderBy *bigquery.BigQueryDatasetOrder) int
+		Buckets               func(childComplexity int, orderBy *bucket.BucketOrder) int
+		Configs               func(childComplexity int, first *int, after *pagination.Cursor, last *int, before *pagination.Cursor) int
+		Cost                  func(childComplexity int) int
+		DeletionStartedAt     func(childComplexity int) int
+		Deployments           func(childComplexity int, first *int, after *pagination.Cursor, last *int, before *pagination.Cursor) int
+		Events                func(childComplexity int, first *int, after *pagination.Cursor, last *int, before *pagination.Cursor, filter *event.WorkloadEventFilter) int
+		ID                    func(childComplexity int) int
+		Image                 func(childComplexity int) int
+		Issues                func(childComplexity int, first *int, after *pagination.Cursor, last *int, before *pagination.Cursor, orderBy *issue.IssueOrder, filter *issue.ResourceIssueFilter) int
+		KafkaTopicAcls        func(childComplexity int, orderBy *kafkatopic.KafkaTopicACLOrder) int
+		Labels                func(childComplexity int) int
+		LogDestinations       func(childComplexity int) int
+		Manifest              func(childComplexity int) int
+		Name                  func(childComplexity int) int
+		NetworkPolicy         func(childComplexity int) int
+		OpenSearch            func(childComplexity int) int
+		Postgreses            func(childComplexity int, first *int, after *pagination.Cursor, last *int, before *pagination.Cursor) int
+		Resources             func(childComplexity int) int
+		Runs                  func(childComplexity int, first *int, after *pagination.Cursor, last *int, before *pagination.Cursor) int
+		SQLInstances          func(childComplexity int, orderBy *sqlinstance.SQLInstanceOrder) int
+		Schedule              func(childComplexity int) int
+		Secrets               func(childComplexity int, first *int, after *pagination.Cursor, last *int, before *pagination.Cursor) int
+		ServiceAccount        func(childComplexity int) int
+		State                 func(childComplexity int) int
+		Team                  func(childComplexity int) int
+		TeamEnvironment       func(childComplexity int) int
+		Valkeys               func(childComplexity int, orderBy *valkey.ValkeyOrder) int
+		VulnerabilityCoverage func(childComplexity int) int
+		VulnerabilityFindings func(childComplexity int, filter *v0s.WorkloadVulnerabilityFindingsFilter, first *int, after *pagination.Cursor, last *int, before *pagination.Cursor, orderBy *v0s.VulnerabilityFindingOrder) int
+		VulnerabilityOverview func(childComplexity int, filter *v0s.WorkloadVulnerabilityOverviewFilter) int
 	}
 
 	JobConnection struct {
@@ -1386,8 +1292,12 @@ type ComplexityRoot struct {
 	}
 
 	JobRunInstance struct {
-		ID   func(childComplexity int) int
-		Name func(childComplexity int) int
+		Created  func(childComplexity int) int
+		ID       func(childComplexity int) int
+		Image    func(childComplexity int) int
+		Name     func(childComplexity int) int
+		Restarts func(childComplexity int) int
+		Status   func(childComplexity int) int
 	}
 
 	JobRunInstanceConnection struct {
@@ -1399,6 +1309,14 @@ type ComplexityRoot struct {
 	JobRunInstanceEdge struct {
 		Cursor func(childComplexity int) int
 		Node   func(childComplexity int) int
+	}
+
+	JobRunInstanceStatus struct {
+		LastExitCode      func(childComplexity int) int
+		LastExitReason    func(childComplexity int) int
+		LastExitTimestamp func(childComplexity int) int
+		Message           func(childComplexity int) int
+		State             func(childComplexity int) int
 	}
 
 	JobRunStatus struct {
@@ -1645,7 +1563,6 @@ type ComplexityRoot struct {
 	}
 
 	Mutation struct {
-		ActivatePostgresBranch           func(childComplexity int, input postgres.ActivatePostgresBranchInput) int
 		AddConfigValue                   func(childComplexity int, input config.AddConfigValueInput) int
 		AddRepositoryToTeam              func(childComplexity int, input repository.AddRepositoryToTeamInput) int
 		AddSecretValue                   func(childComplexity int, input secret.AddSecretValueInput) int
@@ -1662,30 +1579,33 @@ type ComplexityRoot struct {
 		CreateOpenSearchCredentials      func(childComplexity int, input opensearch.CreateOpenSearchCredentialsInput) int
 		CreatePostgres                   func(childComplexity int, input postgres.CreatePostgresInput) int
 		CreatePostgresAccess             func(childComplexity int, input postgres.CreatePostgresAccessInput) int
-		CreatePostgresBranch             func(childComplexity int, input postgres.CreatePostgresBranchInput) int
+		CreatePostgresBackup             func(childComplexity int, input postgres.CreatePostgresBackupInput) int
+		CreatePostgresBackupDownload     func(childComplexity int, input postgres.CreatePostgresBackupDownloadInput) int
 		CreateSecret                     func(childComplexity int, input secret.CreateSecretInput) int
 		CreateServiceAccount             func(childComplexity int, input serviceaccount.CreateServiceAccountInput) int
 		CreateServiceAccountToken        func(childComplexity int, input serviceaccount.CreateServiceAccountTokenInput) int
 		CreateTeam                       func(childComplexity int, input team.CreateTeamInput) int
-		CreateTunnel                     func(childComplexity int, input tunnel.CreateTunnelInput) int
 		CreateUnleashForTeam             func(childComplexity int, input unleash.CreateUnleashForTeamInput) int
 		CreateValkey                     func(childComplexity int, input valkey.CreateValkeyInput) int
 		CreateValkeyCredentials          func(childComplexity int, input valkey.CreateValkeyCredentialsInput) int
+		CreateWebhook                    func(childComplexity int, input webhook.CreateWebhookInput) int
 		DeleteApplication                func(childComplexity int, input application.DeleteApplicationInput) int
 		DeleteConfig                     func(childComplexity int, input config.DeleteConfigInput) int
 		DeleteJob                        func(childComplexity int, input job.DeleteJobInput) int
 		DeleteJobRun                     func(childComplexity int, input job.DeleteJobRunInput) int
 		DeleteOpenSearch                 func(childComplexity int, input opensearch.DeleteOpenSearchInput) int
 		DeletePostgres                   func(childComplexity int, input postgres.DeletePostgresInput) int
-		DeletePostgresBranch             func(childComplexity int, input postgres.DeletePostgresBranchInput) int
+		DeletePostgresBackup             func(childComplexity int, input postgres.DeletePostgresBackupInput) int
 		DeleteSecret                     func(childComplexity int, input secret.DeleteSecretInput) int
 		DeleteServiceAccount             func(childComplexity int, input serviceaccount.DeleteServiceAccountInput) int
 		DeleteServiceAccountToken        func(childComplexity int, input serviceaccount.DeleteServiceAccountTokenInput) int
-		DeleteTunnel                     func(childComplexity int, input tunnel.DeleteTunnelInput) int
 		DeleteUnleashInstance            func(childComplexity int, input unleash.DeleteUnleashInstanceInput) int
 		DeleteValkey                     func(childComplexity int, input valkey.DeleteValkeyInput) int
+		DeleteVulnerabilitySuppressions  func(childComplexity int, input v0s.DeleteVulnerabilitySuppressionsInput) int
+		DeleteWebhook                    func(childComplexity int, input webhook.DeleteWebhookInput) int
 		DisableReconciler                func(childComplexity int, input reconciler.DisableReconcilerInput) int
 		EnableReconciler                 func(childComplexity int, input reconciler.EnableReconcilerInput) int
+		GrantUserAdmin                   func(childComplexity int, input user.GrantUserAdminInput) int
 		RemoveConfigValue                func(childComplexity int, input config.RemoveConfigValueInput) int
 		RemoveRepositoryFromTeam         func(childComplexity int, input repository.RemoveRepositoryFromTeamInput) int
 		RemoveSecretValue                func(childComplexity int, input secret.RemoveSecretValueInput) int
@@ -1695,14 +1615,16 @@ type ComplexityRoot struct {
 		RestartApplication               func(childComplexity int, input application.RestartApplicationInput) int
 		RevokeRoleFromServiceAccount     func(childComplexity int, input serviceaccount.RevokeRoleFromServiceAccountInput) int
 		RevokeTeamAccessToUnleash        func(childComplexity int, input unleash.RevokeTeamAccessToUnleashInput) int
+		RevokeUserAdmin                  func(childComplexity int, input user.RevokeUserAdminInput) int
 		SetTeamMemberRole                func(childComplexity int, input team.SetTeamMemberRoleInput) int
+		SetVulnerabilitySuppressions     func(childComplexity int, input v0s.SetVulnerabilitySuppressionsInput) int
 		StartOpenSearchMaintenance       func(childComplexity int, input servicemaintenance.StartOpenSearchMaintenanceInput) int
 		StartValkeyMaintenance           func(childComplexity int, input servicemaintenance.StartValkeyMaintenanceInput) int
+		TestWebhook                      func(childComplexity int, input webhook.TestWebhookInput) int
 		TriggerJob                       func(childComplexity int, input job.TriggerJobInput) int
 		UpdateApplication                func(childComplexity int, input application.UpdateApplicationInput) int
 		UpdateConfig                     func(childComplexity int, input config.UpdateConfigInput) int
 		UpdateConfigValue                func(childComplexity int, input config.UpdateConfigValueInput) int
-		UpdateImageVulnerability         func(childComplexity int, input vulnerability.UpdateImageVulnerabilityInput) int
 		UpdateJob                        func(childComplexity int, input job.UpdateJobInput) int
 		UpdateKafkaTopic                 func(childComplexity int, input kafkatopic.UpdateKafkaTopicInput) int
 		UpdateOpenSearch                 func(childComplexity int, input opensearch.UpdateOpenSearchInput) int
@@ -1715,6 +1637,7 @@ type ComplexityRoot struct {
 		UpdateTeamEnvironment            func(childComplexity int, input team.UpdateTeamEnvironmentInput) int
 		UpdateUnleashInstance            func(childComplexity int, input unleash.UpdateUnleashInstanceInput) int
 		UpdateValkey                     func(childComplexity int, input valkey.UpdateValkeyInput) int
+		UpdateWebhook                    func(childComplexity int, input webhook.UpdateWebhookInput) int
 		ViewSecretValues                 func(childComplexity int, input secret.ViewSecretValuesInput) int
 	}
 
@@ -1922,28 +1845,33 @@ type ComplexityRoot struct {
 	}
 
 	PageInfo struct {
+		Count           func(childComplexity int) int
 		EndCursor       func(childComplexity int) int
 		HasNextPage     func(childComplexity int) int
 		HasPreviousPage func(childComplexity int) int
 		PageEnd         func(childComplexity int) int
 		PageStart       func(childComplexity int) int
 		StartCursor     func(childComplexity int) int
-		TotalCount      func(childComplexity int) int
 	}
 
 	Postgres struct {
-		ActiveBranch        func(childComplexity int) int
 		ActivityLog         func(childComplexity int, first *int, after *pagination.Cursor, last *int, before *pagination.Cursor, filter *activitylog.ActivityLogFilter) int
-		Branch              func(childComplexity int, name string) int
-		Branches            func(childComplexity int, first *int, after *pagination.Cursor, last *int, before *pagination.Cursor, orderBy *postgres.PostgresBranchOrder) int
-		DesiredActiveBranch func(childComplexity int) int
+		AutoExplain         func(childComplexity int) int
+		BackupRetentionDays func(childComplexity int) int
+		Configuration       func(childComplexity int) int
+		Cost                func(childComplexity int) int
+		CreatedAt           func(childComplexity int) int
+		EarliestRestoreTime func(childComplexity int) int
 		Extensions          func(childComplexity int) int
 		HighAvailability    func(childComplexity int) int
 		ID                  func(childComplexity int) int
+		Issues              func(childComplexity int, first *int, after *pagination.Cursor, last *int, before *pagination.Cursor, orderBy *issue.IssueOrder, filter *issue.ResourceIssueFilter) int
 		Labels              func(childComplexity int) int
 		MajorVersion        func(childComplexity int) int
 		Name                func(childComplexity int) int
+		Recovery            func(childComplexity int) int
 		Resources           func(childComplexity int) int
+		State               func(childComplexity int) int
 		Team                func(childComplexity int) int
 		TeamEnvironment     func(childComplexity int) int
 		Workloads           func(childComplexity int, first *int, after *pagination.Cursor, last *int, before *pagination.Cursor) int
@@ -1956,7 +1884,7 @@ type ComplexityRoot struct {
 		ID              func(childComplexity int) int
 		Message         func(childComplexity int) int
 		Name            func(childComplexity int) int
-		PostgresBranch  func(childComplexity int) int
+		Postgres        func(childComplexity int) int
 		RelayAccess     func(childComplexity int) int
 		State           func(childComplexity int) int
 		Team            func(childComplexity int) int
@@ -1973,25 +1901,28 @@ type ComplexityRoot struct {
 		Username      func(childComplexity int) int
 	}
 
-	PostgresBranch struct {
-		Configuration       func(childComplexity int) int
-		CreatedAt           func(childComplexity int) int
-		EarliestRestoreTime func(childComplexity int) int
-		ID                  func(childComplexity int) int
-		Issues              func(childComplexity int, first *int, after *pagination.Cursor, last *int, before *pagination.Cursor, orderBy *issue.IssueOrder, filter *issue.ResourceIssueFilter) int
-		Labels              func(childComplexity int) int
-		Name                func(childComplexity int) int
-		Postgres            func(childComplexity int) int
-		State               func(childComplexity int) int
-		Team                func(childComplexity int) int
-		TeamEnvironment     func(childComplexity int) int
-		Workloads           func(childComplexity int, first *int, after *pagination.Cursor, last *int, before *pagination.Cursor) int
+	PostgresBackup struct {
+		CompletedAt     func(childComplexity int) int
+		CreatedAt       func(childComplexity int) int
+		DiskSize        func(childComplexity int) int
+		ErrorMessage    func(childComplexity int) int
+		ExpiresAt       func(childComplexity int) int
+		Extensions      func(childComplexity int) int
+		ID              func(childComplexity int) int
+		MajorVersion    func(childComplexity int) int
+		Name            func(childComplexity int) int
+		Phase           func(childComplexity int) int
+		RetentionDays   func(childComplexity int) int
+		SizeBytes       func(childComplexity int) int
+		SourcePostgres  func(childComplexity int) int
+		StartedAt       func(childComplexity int) int
+		Team            func(childComplexity int) int
+		TeamEnvironment func(childComplexity int) int
 	}
 
-	PostgresBranchActivatedActivityLogEntry struct {
+	PostgresBackupActivityLogEntry struct {
 		Actor             func(childComplexity int) int
 		CreatedAt         func(childComplexity int) int
-		Data              func(childComplexity int) int
 		EnvironmentName   func(childComplexity int) int
 		GitHubActorClaims func(childComplexity int) int
 		ID                func(childComplexity int) int
@@ -2001,67 +1932,22 @@ type ComplexityRoot struct {
 		TeamSlug          func(childComplexity int) int
 	}
 
-	PostgresBranchActivityLogEntryData struct {
-		Branch       func(childComplexity int) int
-		SourceBranch func(childComplexity int) int
-		TargetTime   func(childComplexity int) int
-	}
-
-	PostgresBranchConnection struct {
+	PostgresBackupConnection struct {
 		Edges    func(childComplexity int) int
-		Facets   func(childComplexity int) int
 		Nodes    func(childComplexity int) int
 		PageInfo func(childComplexity int) int
 	}
 
-	PostgresBranchCreatedActivityLogEntry struct {
-		Actor             func(childComplexity int) int
-		CreatedAt         func(childComplexity int) int
-		Data              func(childComplexity int) int
-		EnvironmentName   func(childComplexity int) int
-		GitHubActorClaims func(childComplexity int) int
-		ID                func(childComplexity int) int
-		Message           func(childComplexity int) int
-		ResourceName      func(childComplexity int) int
-		ResourceType      func(childComplexity int) int
-		TeamSlug          func(childComplexity int) int
+	PostgresBackupDownloadFile struct {
+		Key       func(childComplexity int) int
+		SHA256    func(childComplexity int) int
+		SizeBytes func(childComplexity int) int
+		URL       func(childComplexity int) int
 	}
 
-	PostgresBranchDeletedActivityLogEntry struct {
-		Actor             func(childComplexity int) int
-		CreatedAt         func(childComplexity int) int
-		Data              func(childComplexity int) int
-		EnvironmentName   func(childComplexity int) int
-		GitHubActorClaims func(childComplexity int) int
-		ID                func(childComplexity int) int
-		Message           func(childComplexity int) int
-		ResourceName      func(childComplexity int) int
-		ResourceType      func(childComplexity int) int
-		TeamSlug          func(childComplexity int) int
-	}
-
-	PostgresBranchEdge struct {
+	PostgresBackupEdge struct {
 		Cursor func(childComplexity int) int
 		Node   func(childComplexity int) int
-	}
-
-	PostgresBranchFacets struct {
-		Environments func(childComplexity int) int
-		Labels       func(childComplexity int) int
-		States       func(childComplexity int) int
-	}
-
-	PostgresBranchIssue struct {
-		Branch          func(childComplexity int) int
-		ID              func(childComplexity int) int
-		Message         func(childComplexity int) int
-		Severity        func(childComplexity int) int
-		TeamEnvironment func(childComplexity int) int
-	}
-
-	PostgresBranchStateFacetItem struct {
-		Count func(childComplexity int) int
-		State func(childComplexity int) int
 	}
 
 	PostgresConfiguration struct {
@@ -2073,6 +1959,16 @@ type ComplexityRoot struct {
 		Facets   func(childComplexity int) int
 		Nodes    func(childComplexity int) int
 		PageInfo func(childComplexity int) int
+	}
+
+	PostgresCost struct {
+		Daily   func(childComplexity int, from scalar.Date, to scalar.Date) int
+		Monthly func(childComplexity int) int
+	}
+
+	PostgresCostPeriod struct {
+		Series func(childComplexity int) int
+		Sum    func(childComplexity int) int
 	}
 
 	PostgresCreatedActivityLogEntry struct {
@@ -2126,6 +2022,14 @@ type ComplexityRoot struct {
 		Until   func(childComplexity int) int
 	}
 
+	PostgresIssue struct {
+		ID              func(childComplexity int) int
+		Message         func(childComplexity int) int
+		Postgres        func(childComplexity int) int
+		Severity        func(childComplexity int) int
+		TeamEnvironment func(childComplexity int) int
+	}
+
 	PostgresParameter struct {
 		Name  func(childComplexity int) int
 		Value func(childComplexity int) int
@@ -2163,6 +2067,14 @@ type ComplexityRoot struct {
 		Username    func(childComplexity int) int
 	}
 
+	PostgresRecovery struct {
+		BackupName     func(childComplexity int) int
+		Completed      func(childComplexity int) int
+		FailureMessage func(childComplexity int) int
+		SourcePostgres func(childComplexity int) int
+		TargetTime     func(childComplexity int) int
+	}
+
 	PostgresResources struct {
 		CPU      func(childComplexity int) int
 		DiskSize func(childComplexity int) int
@@ -2193,7 +2105,7 @@ type ComplexityRoot struct {
 	}
 
 	PostgresWorkload struct {
-		Branch   func(childComplexity int) int
+		Postgres func(childComplexity int) int
 		Workload func(childComplexity int) int
 	}
 
@@ -2234,16 +2146,15 @@ type ComplexityRoot struct {
 	}
 
 	Query struct {
-		ActivityLog               func(childComplexity int, first *int, after *pagination.Cursor, last *int, before *pagination.Cursor, filter *activitylog.ActivityLogFilter) int
-		CVE                       func(childComplexity int, identifier string) int
+		ActivityLog               func(childComplexity int, first *int, after *pagination.Cursor, last *int, before *pagination.Cursor, filter *activitylog.TenantActivityLogFilter) int
 		CostMonthlySummary        func(childComplexity int, from scalar.Date, to scalar.Date) int
 		CurrentUnitPrices         func(childComplexity int) int
-		Cves                      func(childComplexity int, first *int, after *pagination.Cursor, last *int, before *pagination.Cursor, orderBy *vulnerability.CVEOrder, filter *vulnerability.CVEFilter) int
 		Deployments               func(childComplexity int, first *int, after *pagination.Cursor, last *int, before *pagination.Cursor, orderBy *deployment.DeploymentOrder, filter *deployment.DeploymentFilter) int
 		Environment               func(childComplexity int, name string) int
 		Environments              func(childComplexity int, orderBy *environment.EnvironmentOrder) int
 		Features                  func(childComplexity int) int
-		ImageVulnerabilityHistory func(childComplexity int, from scalar.Date) int
+		GlobalWebhooks            func(childComplexity int, first *int, after *pagination.Cursor, last *int, before *pagination.Cursor) int
+		Issues                    func(childComplexity int, first *int, after *pagination.Cursor, last *int, before *pagination.Cursor, orderBy *issue.IssueOrder, filter *issue.TenantIssueFilter) int
 		Me                        func(childComplexity int) int
 		Node                      func(childComplexity int, id ident.Ident) int
 		Reconcilers               func(childComplexity int, first *int, after *pagination.Cursor, last *int, before *pagination.Cursor) int
@@ -2257,10 +2168,11 @@ type ComplexityRoot struct {
 		UnleashReleaseChannels    func(childComplexity int) int
 		User                      func(childComplexity int, email *string) int
 		UserSyncLog               func(childComplexity int, first *int, after *pagination.Cursor, last *int, before *pagination.Cursor) int
-		Users                     func(childComplexity int, first *int, after *pagination.Cursor, last *int, before *pagination.Cursor, orderBy *user.UserOrder) int
-		VulnerabilityFixHistory   func(childComplexity int, from scalar.Date) int
-		VulnerabilitySummaries    func(childComplexity int, first *int, after *pagination.Cursor, last *int, before *pagination.Cursor, filter *vulnerability.TenantVulnerabilitySummaryFilter, orderBy *vulnerability.VulnerabilitySummaryOrder) int
-		VulnerabilitySummary      func(childComplexity int) int
+		Users                     func(childComplexity int, first *int, after *pagination.Cursor, last *int, before *pagination.Cursor, orderBy *user.UserOrder, filter *user.UserFilter) int
+		Vulnerability             func(childComplexity int, identifier string) int
+		VulnerabilityFindings     func(childComplexity int, filter *v0s.VulnerabilityFindingsFilter, first *int, after *pagination.Cursor, last *int, before *pagination.Cursor, orderBy *v0s.VulnerabilityFindingOrder) int
+		VulnerabilitySuppressions func(childComplexity int, filter *v0s.VulnerabilitySuppressionFilter, first *int, after *pagination.Cursor, last *int, before *pagination.Cursor) int
+		WebhookEventTypes         func(childComplexity int) int
 	}
 
 	Reconciler struct {
@@ -2443,6 +2355,10 @@ type ComplexityRoot struct {
 
 	RevokeTeamAccessToUnleashPayload struct {
 		Unleash func(childComplexity int) int
+	}
+
+	RevokeUserAdminPayload struct {
+		User func(childComplexity int) int
 	}
 
 	Role struct {
@@ -2920,6 +2836,10 @@ type ComplexityRoot struct {
 		Member func(childComplexity int) int
 	}
 
+	SetVulnerabilitySuppressionsPayload struct {
+		Suppressions func(childComplexity int) int
+	}
+
 	SqlDatabase struct {
 		Charset         func(childComplexity int) int
 		Collation       func(childComplexity int) int
@@ -3099,7 +3019,6 @@ type ComplexityRoot struct {
 		Environments              func(childComplexity int) int
 		ExternalResources         func(childComplexity int) int
 		ID                        func(childComplexity int) int
-		ImageVulnerabilityHistory func(childComplexity int, from scalar.Date) int
 		InventoryCounts           func(childComplexity int) int
 		Issues                    func(childComplexity int, first *int, after *pagination.Cursor, last *int, before *pagination.Cursor, orderBy *issue.IssueOrder, filter *issue.IssueFilter) int
 		Jobs                      func(childComplexity int, first *int, after *pagination.Cursor, last *int, before *pagination.Cursor, orderBy *job.JobOrder, filter *job.TeamJobsFilter) int
@@ -3108,6 +3027,7 @@ type ComplexityRoot struct {
 		Member                    func(childComplexity int, email string) int
 		Members                   func(childComplexity int, first *int, after *pagination.Cursor, last *int, before *pagination.Cursor, orderBy *team.TeamMemberOrder) int
 		OpenSearches              func(childComplexity int, first *int, after *pagination.Cursor, last *int, before *pagination.Cursor, orderBy *opensearch.OpenSearchOrder, filter *opensearch.OpenSearchFilter) int
+		PostgresBackups           func(childComplexity int, first *int, after *pagination.Cursor, last *int, before *pagination.Cursor, filter *postgres.PostgresBackupFilter) int
 		Postgreses                func(childComplexity int, first *int, after *pagination.Cursor, last *int, before *pagination.Cursor, filter *postgres.TeamPostgresFilter) int
 		Purpose                   func(childComplexity int) int
 		Repositories              func(childComplexity int, first *int, after *pagination.Cursor, last *int, before *pagination.Cursor, orderBy *repository.RepositoryOrder, filter *repository.TeamRepositoryFilter) int
@@ -3121,9 +3041,9 @@ type ComplexityRoot struct {
 		Valkeys                   func(childComplexity int, first *int, after *pagination.Cursor, last *int, before *pagination.Cursor, orderBy *valkey.ValkeyOrder, filter *valkey.ValkeyFilter) int
 		ViewerIsMember            func(childComplexity int) int
 		ViewerIsOwner             func(childComplexity int) int
-		VulnerabilityFixHistory   func(childComplexity int, from scalar.Date) int
-		VulnerabilitySummaries    func(childComplexity int, filter *vulnerability.TeamVulnerabilitySummaryFilter, first *int, after *pagination.Cursor, last *int, before *pagination.Cursor, orderBy *vulnerability.VulnerabilitySummaryOrder) int
-		VulnerabilitySummary      func(childComplexity int, filter *vulnerability.TeamVulnerabilitySummaryFilter) int
+		VulnerabilityFindings     func(childComplexity int, filter *v0s.TeamVulnerabilityFindingsFilter, first *int, after *pagination.Cursor, last *int, before *pagination.Cursor, orderBy *v0s.VulnerabilityFindingOrder) int
+		VulnerabilitySuppressions func(childComplexity int, filter *v0s.TeamVulnerabilitySuppressionsFilter, first *int, after *pagination.Cursor, last *int, before *pagination.Cursor) int
+		Webhooks                  func(childComplexity int, first *int, after *pagination.Cursor, last *int, before *pagination.Cursor) int
 		WorkloadUtilization       func(childComplexity int, resourceType utilization.UtilizationResourceType) int
 		Workloads                 func(childComplexity int, first *int, after *pagination.Cursor, last *int, before *pagination.Cursor, orderBy *workload.WorkloadOrder, filter *workload.TeamWorkloadsFilter) int
 	}
@@ -3224,28 +3144,30 @@ type ComplexityRoot struct {
 	}
 
 	TeamEnvironment struct {
-		Alerts             func(childComplexity int, first *int, after *pagination.Cursor, last *int, before *pagination.Cursor, orderBy *alerts.AlertOrder, filter *alerts.TeamAlertsFilter) int
-		Application        func(childComplexity int, name string) int
-		BigQueryDataset    func(childComplexity int, name string) int
-		Bucket             func(childComplexity int, name string) int
-		Config             func(childComplexity int, name string) int
-		Cost               func(childComplexity int) int
-		Environment        func(childComplexity int) int
-		GCPProjectID       func(childComplexity int) int
-		ID                 func(childComplexity int) int
-		Job                func(childComplexity int, name string) int
-		KafkaTopic         func(childComplexity int, name string) int
-		Name               func(childComplexity int) int
-		OpenSearch         func(childComplexity int, name string) int
-		Postgres           func(childComplexity int, name string) int
-		PostgresAccess     func(childComplexity int, name string) int
-		SQLInstance        func(childComplexity int, name string) int
-		Secret             func(childComplexity int, name string) int
-		SlackAlertsChannel func(childComplexity int) int
-		Team               func(childComplexity int) int
-		Tunnel             func(childComplexity int, name string) int
-		Valkey             func(childComplexity int, name string) int
-		Workload           func(childComplexity int, name string) int
+		Alerts                    func(childComplexity int, first *int, after *pagination.Cursor, last *int, before *pagination.Cursor, orderBy *alerts.AlertOrder, filter *alerts.TeamAlertsFilter) int
+		Application               func(childComplexity int, name string) int
+		BigQueryDataset           func(childComplexity int, name string) int
+		Bucket                    func(childComplexity int, name string) int
+		Config                    func(childComplexity int, name string) int
+		Cost                      func(childComplexity int) int
+		Environment               func(childComplexity int) int
+		GCPProjectID              func(childComplexity int) int
+		ID                        func(childComplexity int) int
+		Job                       func(childComplexity int, name string) int
+		KafkaTopic                func(childComplexity int, name string) int
+		Name                      func(childComplexity int) int
+		OpenSearch                func(childComplexity int, name string) int
+		Postgres                  func(childComplexity int, name string) int
+		PostgresAccess            func(childComplexity int, name string) int
+		PostgresBackup            func(childComplexity int, name string) int
+		SQLInstance               func(childComplexity int, name string) int
+		Secret                    func(childComplexity int, name string) int
+		SlackAlertsChannel        func(childComplexity int) int
+		Team                      func(childComplexity int) int
+		Valkey                    func(childComplexity int, name string) int
+		VulnerabilityFindings     func(childComplexity int, filter *v0s.TeamEnvironmentVulnerabilityFindingsFilter, first *int, after *pagination.Cursor, last *int, before *pagination.Cursor, orderBy *v0s.VulnerabilityFindingOrder) int
+		VulnerabilitySuppressions func(childComplexity int, filter *v0s.TeamEnvironmentVulnerabilitySuppressionsFilter, first *int, after *pagination.Cursor, last *int, before *pagination.Cursor) int
+		Workload                  func(childComplexity int, name string) int
 	}
 
 	TeamEnvironmentCost struct {
@@ -3335,10 +3257,6 @@ type ComplexityRoot struct {
 		Total func(childComplexity int) int
 	}
 
-	TeamInventoryCountPostgresBranches struct {
-		Total func(childComplexity int) int
-	}
-
 	TeamInventoryCountSecrets struct {
 		Total func(childComplexity int) int
 	}
@@ -3359,7 +3277,6 @@ type ComplexityRoot struct {
 		Jobs             func(childComplexity int) int
 		KafkaTopics      func(childComplexity int) int
 		OpenSearches     func(childComplexity int) int
-		PostgresBranches func(childComplexity int) int
 		SQLInstances     func(childComplexity int) int
 		Secrets          func(childComplexity int) int
 		Valkeys          func(childComplexity int) int
@@ -3496,36 +3413,8 @@ type ComplexityRoot struct {
 		Used            func(childComplexity int) int
 	}
 
-	TeamVulnerabilitySummary struct {
-		CountsByPriority      func(childComplexity int) int
-		CountsBySeverity      func(childComplexity int) int
-		Coverage              func(childComplexity int) int
-		Critical              func(childComplexity int) int
-		ElevatedWorkloadCount func(childComplexity int) int
-		High                  func(childComplexity int) int
-		HighWorkloadCount     func(childComplexity int) int
-		LastUpdated           func(childComplexity int) int
-		Low                   func(childComplexity int) int
-		Medium                func(childComplexity int) int
-		MonitorWorkloadCount  func(childComplexity int) int
-		RiskScore             func(childComplexity int) int
-		RiskScoreTrend        func(childComplexity int) int
-		SBOMCount             func(childComplexity int) int
-		Unassigned            func(childComplexity int) int
-	}
-
-	TenantVulnerabilitySummary struct {
-		CountsByPriority func(childComplexity int) int
-		CountsBySeverity func(childComplexity int) int
-		Coverage         func(childComplexity int) int
-		Critical         func(childComplexity int) int
-		High             func(childComplexity int) int
-		LastUpdated      func(childComplexity int) int
-		Low              func(childComplexity int) int
-		Medium           func(childComplexity int) int
-		RiskScore        func(childComplexity int) int
-		SbomCount        func(childComplexity int) int
-		Unassigned       func(childComplexity int) int
+	TestWebhookPayload struct {
+		Delivery func(childComplexity int) int
 	}
 
 	TokenXAuthIntegration struct {
@@ -3535,57 +3424,6 @@ type ComplexityRoot struct {
 	TriggerJobPayload struct {
 		Job    func(childComplexity int) int
 		JobRun func(childComplexity int) int
-	}
-
-	Tunnel struct {
-		CreatedAt         func(childComplexity int) int
-		ForwarderEndpoint func(childComplexity int) int
-		GatewayPublicKey  func(childComplexity int) int
-		ID                func(childComplexity int) int
-		Message           func(childComplexity int) int
-		Name              func(childComplexity int) int
-		Phase             func(childComplexity int) int
-		Target            func(childComplexity int) int
-	}
-
-	TunnelCreatedActivityLogEntry struct {
-		Actor             func(childComplexity int) int
-		CreatedAt         func(childComplexity int) int
-		Data              func(childComplexity int) int
-		EnvironmentName   func(childComplexity int) int
-		GitHubActorClaims func(childComplexity int) int
-		ID                func(childComplexity int) int
-		Message           func(childComplexity int) int
-		ResourceName      func(childComplexity int) int
-		ResourceType      func(childComplexity int) int
-		TeamSlug          func(childComplexity int) int
-	}
-
-	TunnelCreatedActivityLogEntryData struct {
-		TargetHost func(childComplexity int) int
-		TunnelName func(childComplexity int) int
-	}
-
-	TunnelDeletedActivityLogEntry struct {
-		Actor             func(childComplexity int) int
-		CreatedAt         func(childComplexity int) int
-		Data              func(childComplexity int) int
-		EnvironmentName   func(childComplexity int) int
-		GitHubActorClaims func(childComplexity int) int
-		ID                func(childComplexity int) int
-		Message           func(childComplexity int) int
-		ResourceName      func(childComplexity int) int
-		ResourceType      func(childComplexity int) int
-		TeamSlug          func(childComplexity int) int
-	}
-
-	TunnelDeletedActivityLogEntryData struct {
-		TunnelName func(childComplexity int) int
-	}
-
-	TunnelTarget struct {
-		Host func(childComplexity int) int
-		Port func(childComplexity int) int
 	}
 
 	UnleashInstance struct {
@@ -3683,10 +3521,6 @@ type ComplexityRoot struct {
 		Config func(childComplexity int) int
 	}
 
-	UpdateImageVulnerabilityPayload struct {
-		Vulnerability func(childComplexity int) int
-	}
-
 	UpdateJobPayload struct {
 		Job func(childComplexity int) int
 	}
@@ -3737,17 +3571,23 @@ type ComplexityRoot struct {
 		Valkey func(childComplexity int) int
 	}
 
+	UpdateWebhookPayload struct {
+		Webhook func(childComplexity int) int
+	}
+
 	User struct {
 		Email      func(childComplexity int) int
 		ExternalID func(childComplexity int) int
 		ID         func(childComplexity int) int
 		IsAdmin    func(childComplexity int) int
 		Name       func(childComplexity int) int
+		Source     func(childComplexity int) int
 		Teams      func(childComplexity int, first *int, after *pagination.Cursor, last *int, before *pagination.Cursor, orderBy *team.UserTeamOrder) int
 	}
 
 	UserConnection struct {
 		Edges    func(childComplexity int) int
+		Facets   func(childComplexity int) int
 		Nodes    func(childComplexity int) int
 		PageInfo func(childComplexity int) int
 	}
@@ -3775,6 +3615,42 @@ type ComplexityRoot struct {
 		Node   func(childComplexity int) int
 	}
 
+	UserFacets struct {
+		IsAdmin func(childComplexity int) int
+		Sources func(childComplexity int) int
+	}
+
+	UserSourceFacetItem struct {
+		Count  func(childComplexity int) int
+		Source func(childComplexity int) int
+	}
+
+	UserSyncAdminGrantedActivityLogEntry struct {
+		ActivityType      func(childComplexity int) int
+		Actor             func(childComplexity int) int
+		CreatedAt         func(childComplexity int) int
+		EnvironmentName   func(childComplexity int) int
+		GitHubActorClaims func(childComplexity int) int
+		ID                func(childComplexity int) int
+		Message           func(childComplexity int) int
+		ResourceName      func(childComplexity int) int
+		ResourceType      func(childComplexity int) int
+		TeamSlug          func(childComplexity int) int
+	}
+
+	UserSyncAdminRevokedActivityLogEntry struct {
+		ActivityType      func(childComplexity int) int
+		Actor             func(childComplexity int) int
+		CreatedAt         func(childComplexity int) int
+		EnvironmentName   func(childComplexity int) int
+		GitHubActorClaims func(childComplexity int) int
+		ID                func(childComplexity int) int
+		Message           func(childComplexity int) int
+		ResourceName      func(childComplexity int) int
+		ResourceType      func(childComplexity int) int
+		TeamSlug          func(childComplexity int) int
+	}
+
 	UserSyncLogEntryConnection struct {
 		Edges    func(childComplexity int) int
 		Nodes    func(childComplexity int) int
@@ -3784,6 +3660,107 @@ type ComplexityRoot struct {
 	UserSyncLogEntryEdge struct {
 		Cursor func(childComplexity int) int
 		Node   func(childComplexity int) int
+	}
+
+	UserSyncRoleAssignedActivityLogEntry struct {
+		ActivityType      func(childComplexity int) int
+		Actor             func(childComplexity int) int
+		CreatedAt         func(childComplexity int) int
+		Data              func(childComplexity int) int
+		EnvironmentName   func(childComplexity int) int
+		GitHubActorClaims func(childComplexity int) int
+		ID                func(childComplexity int) int
+		Message           func(childComplexity int) int
+		ResourceName      func(childComplexity int) int
+		ResourceType      func(childComplexity int) int
+		TeamSlug          func(childComplexity int) int
+	}
+
+	UserSyncRoleAssignedActivityLogEntryData struct {
+		ExternalID func(childComplexity int) int
+		RoleName   func(childComplexity int) int
+		UserEmail  func(childComplexity int) int
+		UserID     func(childComplexity int) int
+		UserName   func(childComplexity int) int
+	}
+
+	UserSyncRoleRevokedActivityLogEntry struct {
+		ActivityType      func(childComplexity int) int
+		Actor             func(childComplexity int) int
+		CreatedAt         func(childComplexity int) int
+		Data              func(childComplexity int) int
+		EnvironmentName   func(childComplexity int) int
+		GitHubActorClaims func(childComplexity int) int
+		ID                func(childComplexity int) int
+		Message           func(childComplexity int) int
+		ResourceName      func(childComplexity int) int
+		ResourceType      func(childComplexity int) int
+		TeamSlug          func(childComplexity int) int
+	}
+
+	UserSyncRoleRevokedActivityLogEntryData struct {
+		ExternalID func(childComplexity int) int
+		RoleName   func(childComplexity int) int
+		UserEmail  func(childComplexity int) int
+		UserID     func(childComplexity int) int
+		UserName   func(childComplexity int) int
+	}
+
+	UserSyncUserCreatedActivityLogEntry struct {
+		ActivityType      func(childComplexity int) int
+		Actor             func(childComplexity int) int
+		CreatedAt         func(childComplexity int) int
+		Data              func(childComplexity int) int
+		EnvironmentName   func(childComplexity int) int
+		GitHubActorClaims func(childComplexity int) int
+		ID                func(childComplexity int) int
+		Message           func(childComplexity int) int
+		ResourceName      func(childComplexity int) int
+		ResourceType      func(childComplexity int) int
+		TeamSlug          func(childComplexity int) int
+	}
+
+	UserSyncUserCreatedActivityLogEntryData struct {
+		ExternalID func(childComplexity int) int
+		UserEmail  func(childComplexity int) int
+		UserID     func(childComplexity int) int
+		UserName   func(childComplexity int) int
+	}
+
+	UserSyncUserDeletedActivityLogEntry struct {
+		ActivityType      func(childComplexity int) int
+		Actor             func(childComplexity int) int
+		CreatedAt         func(childComplexity int) int
+		EnvironmentName   func(childComplexity int) int
+		GitHubActorClaims func(childComplexity int) int
+		ID                func(childComplexity int) int
+		Message           func(childComplexity int) int
+		ResourceName      func(childComplexity int) int
+		ResourceType      func(childComplexity int) int
+		TeamSlug          func(childComplexity int) int
+	}
+
+	UserSyncUserUpdatedActivityLogEntry struct {
+		ActivityType      func(childComplexity int) int
+		Actor             func(childComplexity int) int
+		CreatedAt         func(childComplexity int) int
+		Data              func(childComplexity int) int
+		EnvironmentName   func(childComplexity int) int
+		GitHubActorClaims func(childComplexity int) int
+		ID                func(childComplexity int) int
+		Message           func(childComplexity int) int
+		ResourceName      func(childComplexity int) int
+		ResourceType      func(childComplexity int) int
+		TeamSlug          func(childComplexity int) int
+	}
+
+	UserSyncUserUpdatedActivityLogEntryData struct {
+		ExternalID   func(childComplexity int) int
+		OldUserEmail func(childComplexity int) int
+		OldUserName  func(childComplexity int) int
+		UserEmail    func(childComplexity int) int
+		UserID       func(childComplexity int) int
+		UserName     func(childComplexity int) int
 	}
 
 	UserUpdatedUserSyncLogEntry struct {
@@ -3983,6 +3960,17 @@ type ComplexityRoot struct {
 		Values func(childComplexity int) int
 	}
 
+	Vulnerability struct {
+		Aliases        func(childComplexity int) int
+		Description    func(childComplexity int) int
+		Epss           func(childComplexity int) int
+		ID             func(childComplexity int) int
+		Identifier     func(childComplexity int) int
+		KnownExploited func(childComplexity int) int
+		References     func(childComplexity int) int
+		Title          func(childComplexity int) int
+	}
+
 	VulnerabilityActivityLogEntryData struct {
 		Identifier          func(childComplexity int) int
 		NewSuppression      func(childComplexity int) int
@@ -3991,32 +3979,175 @@ type ComplexityRoot struct {
 		Severity            func(childComplexity int) int
 	}
 
-	VulnerabilityFixHistory struct {
-		Samples func(childComplexity int) int
+	VulnerabilityAssessmentCounts struct {
+		Assessed   func(childComplexity int) int
+		Unassessed func(childComplexity int) int
 	}
 
-	VulnerabilityFixSample struct {
-		Date           func(childComplexity int) int
-		Days           func(childComplexity int) int
-		FirstFixedAt   func(childComplexity int) int
-		FixedCount     func(childComplexity int) int
-		LastFixedAt    func(childComplexity int) int
-		Severity       func(childComplexity int) int
-		TotalWorkloads func(childComplexity int) int
+	VulnerabilityCoverage struct {
+		Error       func(childComplexity int) int
+		ImageDigest func(childComplexity int) int
+		ImageName   func(childComplexity int) int
+		ScannedAt   func(childComplexity int) int
+		Status      func(childComplexity int) int
 	}
 
-	VulnerabilityRemediation struct {
-		FixVersion    func(childComplexity int) int
-		LatestVersion func(childComplexity int) int
+	VulnerabilityCoverageCounts struct {
+		Failed          func(childComplexity int) int
+		NoSbom          func(childComplexity int) int
+		Pending         func(childComplexity int) int
+		Scanned         func(childComplexity int) int
+		TotalWorkloads  func(childComplexity int) int
+		UnresolvedImage func(childComplexity int) int
 	}
 
-	VulnerabilityRiskAssessment struct {
-		CvssScore          func(childComplexity int) int
-		EpssPercentile     func(childComplexity int) int
-		EpssScore          func(childComplexity int) int
-		HasKevEntry        func(childComplexity int) int
-		KnownRansomwareUse func(childComplexity int) int
-		Priority           func(childComplexity int) int
+	VulnerabilityEpss struct {
+		Date  func(childComplexity int) int
+		Score func(childComplexity int) int
+	}
+
+	VulnerabilityFinding struct {
+		DataSource              func(childComplexity int) int
+		Epss                    func(childComplexity int) int
+		FixedVersion            func(childComplexity int) int
+		ID                      func(childComplexity int) int
+		Image                   func(childComplexity int) int
+		InstalledVersion        func(childComplexity int) int
+		KnownExploited          func(childComplexity int) int
+		PackageKey              func(childComplexity int) int
+		Purl                    func(childComplexity int) int
+		Severity                func(childComplexity int) int
+		SeveritySource          func(childComplexity int) int
+		Suppression             func(childComplexity int) int
+		Vulnerability           func(childComplexity int) int
+		VulnerabilityIdentifier func(childComplexity int) int
+		Workload                func(childComplexity int) int
+	}
+
+	VulnerabilityFindingConnection struct {
+		AffectedWorkloads func(childComplexity int, first *int, after *pagination.Cursor, last *int, before *pagination.Cursor) int
+		Edges             func(childComplexity int) int
+		Facets            func(childComplexity int) int
+		Nodes             func(childComplexity int) int
+		PageInfo          func(childComplexity int) int
+		Summary           func(childComplexity int) int
+		Vulnerabilities   func(childComplexity int, first *int, after *pagination.Cursor, last *int, before *pagination.Cursor, orderBy *v0s.VulnerabilityOverviewOrder) int
+	}
+
+	VulnerabilityFindingEdge struct {
+		Cursor func(childComplexity int) int
+		Node   func(childComplexity int) int
+	}
+
+	VulnerabilityFindingFacets struct {
+		AffectedWorkloadEnvironments func(childComplexity int) int
+		AssessmentStatus             func(childComplexity int) int
+		CountsBySeverity             func(childComplexity int) int
+		FixAvailability              func(childComplexity int) int
+		FixableFindings              func(childComplexity int) int
+		KnownExploitedFindings       func(childComplexity int) int
+		PackageTypes                 func(childComplexity int) int
+		SeverityOptions              func(childComplexity int) int
+	}
+
+	VulnerabilityFixAvailabilityCounts struct {
+		WithFix    func(childComplexity int) int
+		WithoutFix func(childComplexity int) int
+	}
+
+	VulnerabilityImage struct {
+		Digest func(childComplexity int) int
+		Name   func(childComplexity int) int
+	}
+
+	VulnerabilityOverview struct {
+		AffectedWorkloadCount   func(childComplexity int) int
+		FindingCount            func(childComplexity int) int
+		Severity                func(childComplexity int) int
+		Vulnerability           func(childComplexity int) int
+		VulnerabilityIdentifier func(childComplexity int) int
+	}
+
+	VulnerabilityOverviewConnection struct {
+		Edges    func(childComplexity int) int
+		Nodes    func(childComplexity int) int
+		PageInfo func(childComplexity int) int
+	}
+
+	VulnerabilityOverviewEdge struct {
+		Cursor func(childComplexity int) int
+		Node   func(childComplexity int) int
+	}
+
+	VulnerabilitySelectionSummary struct {
+		AffectedWorkloadCount            func(childComplexity int) int
+		CountsBySeverity                 func(childComplexity int) int
+		Coverage                         func(childComplexity int) int
+		FindingCount                     func(childComplexity int) int
+		KnownExploitedVulnerabilityCount func(childComplexity int) int
+		KnownExploitedWorkloadCount      func(childComplexity int) int
+		UniqueVulnerabilityCount         func(childComplexity int) int
+	}
+
+	VulnerabilitySeverityCounts struct {
+		Critical func(childComplexity int) int
+		High     func(childComplexity int) int
+		Low      func(childComplexity int) int
+		Medium   func(childComplexity int) int
+		Unknown  func(childComplexity int) int
+	}
+
+	VulnerabilitySuppression struct {
+		ID            func(childComplexity int) int
+		ImageName     func(childComplexity int) int
+		PackageKey    func(childComplexity int) int
+		Reason        func(childComplexity int) int
+		State         func(childComplexity int) int
+		UpdatedAt     func(childComplexity int) int
+		UpdatedBy     func(childComplexity int) int
+		Vulnerability func(childComplexity int) int
+		Workload      func(childComplexity int) int
+	}
+
+	VulnerabilitySuppressionActivityLogEntry struct {
+		Actor             func(childComplexity int) int
+		CreatedAt         func(childComplexity int) int
+		Data              func(childComplexity int) int
+		EnvironmentName   func(childComplexity int) int
+		GitHubActorClaims func(childComplexity int) int
+		ID                func(childComplexity int) int
+		Message           func(childComplexity int) int
+		ResourceName      func(childComplexity int) int
+		ResourceType      func(childComplexity int) int
+		TeamSlug          func(childComplexity int) int
+	}
+
+	VulnerabilitySuppressionActivityLogEntryData struct {
+		Assessment func(childComplexity int) int
+	}
+
+	VulnerabilitySuppressionConnection struct {
+		Edges    func(childComplexity int) int
+		Nodes    func(childComplexity int) int
+		PageInfo func(childComplexity int) int
+	}
+
+	VulnerabilitySuppressionEdge struct {
+		Cursor func(childComplexity int) int
+		Node   func(childComplexity int) int
+	}
+
+	VulnerabilitySuppressionSnapshot struct {
+		EnvironmentName         func(childComplexity int) int
+		ImageName               func(childComplexity int) int
+		PackageKey              func(childComplexity int) int
+		Reason                  func(childComplexity int) int
+		State                   func(childComplexity int) int
+		TeamSlug                func(childComplexity int) int
+		UpdatedAt               func(childComplexity int) int
+		UpdatedBy               func(childComplexity int) int
+		VulnerabilityIdentifier func(childComplexity int) int
+		WorkloadName            func(childComplexity int) int
 	}
 
 	VulnerabilityUpdatedActivityLogEntry struct {
@@ -4032,6 +4163,14 @@ type ComplexityRoot struct {
 		TeamSlug          func(childComplexity int) int
 	}
 
+	VulnerabilityWorkloadOverview struct {
+		CountsBySeverity                 func(childComplexity int) int
+		Coverage                         func(childComplexity int) int
+		FindingCount                     func(childComplexity int) int
+		KnownExploitedVulnerabilityCount func(childComplexity int) int
+		UniqueVulnerabilityCount         func(childComplexity int) int
+	}
+
 	VulnerableImageIssue struct {
 		Critical        func(childComplexity int) int
 		ID              func(childComplexity int) int
@@ -4042,8 +4181,152 @@ type ComplexityRoot struct {
 		Workload        func(childComplexity int) int
 	}
 
+	WebhookActivityLogEntryData struct {
+		Name func(childComplexity int) int
+	}
+
+	WebhookAutoDisabledActivityLogEntry struct {
+		Actor             func(childComplexity int) int
+		CreatedAt         func(childComplexity int) int
+		Data              func(childComplexity int) int
+		EnvironmentName   func(childComplexity int) int
+		GitHubActorClaims func(childComplexity int) int
+		ID                func(childComplexity int) int
+		Message           func(childComplexity int) int
+		ResourceName      func(childComplexity int) int
+		ResourceType      func(childComplexity int) int
+		TeamSlug          func(childComplexity int) int
+	}
+
+	WebhookCreatedActivityLogEntry struct {
+		Actor             func(childComplexity int) int
+		CreatedAt         func(childComplexity int) int
+		Data              func(childComplexity int) int
+		EnvironmentName   func(childComplexity int) int
+		GitHubActorClaims func(childComplexity int) int
+		ID                func(childComplexity int) int
+		Message           func(childComplexity int) int
+		ResourceName      func(childComplexity int) int
+		ResourceType      func(childComplexity int) int
+		TeamSlug          func(childComplexity int) int
+	}
+
+	WebhookDeletedActivityLogEntry struct {
+		Actor             func(childComplexity int) int
+		CreatedAt         func(childComplexity int) int
+		Data              func(childComplexity int) int
+		EnvironmentName   func(childComplexity int) int
+		GitHubActorClaims func(childComplexity int) int
+		ID                func(childComplexity int) int
+		Message           func(childComplexity int) int
+		ResourceName      func(childComplexity int) int
+		ResourceType      func(childComplexity int) int
+		TeamSlug          func(childComplexity int) int
+	}
+
+	WebhookDelivery struct {
+		CreatedAt             func(childComplexity int) int
+		DeliveryState         func(childComplexity int) int
+		DurationMs            func(childComplexity int) int
+		ErrorMessage          func(childComplexity int) int
+		EventType             func(childComplexity int) int
+		ID                    func(childComplexity int) int
+		IsTest                func(childComplexity int) int
+		RequestBody           func(childComplexity int) int
+		RequestHeaders        func(childComplexity int) int
+		ResponseBody          func(childComplexity int) int
+		ResponseBodyTruncated func(childComplexity int) int
+		ResponseHeaders       func(childComplexity int) int
+		ResponseStatus        func(childComplexity int) int
+		Success               func(childComplexity int) int
+	}
+
+	WebhookDeliveryConnection struct {
+		Edges    func(childComplexity int) int
+		Nodes    func(childComplexity int) int
+		PageInfo func(childComplexity int) int
+	}
+
+	WebhookDeliveryEdge struct {
+		Cursor func(childComplexity int) int
+		Node   func(childComplexity int) int
+	}
+
+	WebhookDeliveryState struct {
+		AttemptCount func(childComplexity int) int
+		NextRetryAt  func(childComplexity int) int
+		Status       func(childComplexity int) int
+	}
+
+	WebhookEventTypeInfo struct {
+		CloudEventType func(childComplexity int) int
+		Description    func(childComplexity int) int
+		Group          func(childComplexity int) int
+		TeamScoped     func(childComplexity int) int
+		Type           func(childComplexity int) int
+	}
+
+	WebhookHeader struct {
+		Name   func(childComplexity int) int
+		Values func(childComplexity int) int
+	}
+
+	WebhookSubscription struct {
+		ActivityLog         func(childComplexity int, first *int, after *pagination.Cursor, last *int, before *pagination.Cursor, filter *activitylog.ActivityLogFilter) int
+		AllEvents           func(childComplexity int) int
+		ConsecutiveFailures func(childComplexity int) int
+		CreatedAt           func(childComplexity int) int
+		Deliveries          func(childComplexity int, first *int, after *pagination.Cursor, last *int, before *pagination.Cursor) int
+		DisabledAt          func(childComplexity int) int
+		Enabled             func(childComplexity int) int
+		EventTypes          func(childComplexity int) int
+		HasSecret           func(childComplexity int) int
+		ID                  func(childComplexity int) int
+		Name                func(childComplexity int) int
+		SourceTeamSlugs     func(childComplexity int) int
+		TeamSlug            func(childComplexity int) int
+		URL                 func(childComplexity int) int
+		UpdatedAt           func(childComplexity int) int
+	}
+
+	WebhookSubscriptionConnection struct {
+		Edges    func(childComplexity int) int
+		Nodes    func(childComplexity int) int
+		PageInfo func(childComplexity int) int
+	}
+
+	WebhookSubscriptionEdge struct {
+		Cursor func(childComplexity int) int
+		Node   func(childComplexity int) int
+	}
+
+	WebhookUpdatedActivityLogEntry struct {
+		Actor             func(childComplexity int) int
+		CreatedAt         func(childComplexity int) int
+		Data              func(childComplexity int) int
+		EnvironmentName   func(childComplexity int) int
+		GitHubActorClaims func(childComplexity int) int
+		ID                func(childComplexity int) int
+		Message           func(childComplexity int) int
+		ResourceName      func(childComplexity int) int
+		ResourceType      func(childComplexity int) int
+		TeamSlug          func(childComplexity int) int
+	}
+
+	WebhookUpdatedActivityLogEntryData struct {
+		Name          func(childComplexity int) int
+		UpdatedFields func(childComplexity int) int
+	}
+
+	WebhookUpdatedActivityLogEntryDataUpdatedField struct {
+		Field    func(childComplexity int) int
+		NewValue func(childComplexity int) int
+		OldValue func(childComplexity int) int
+	}
+
 	WorkloadConnection struct {
 		Edges    func(childComplexity int) int
+		Facets   func(childComplexity int) int
 		Nodes    func(childComplexity int) int
 		PageInfo func(childComplexity int) int
 	}
@@ -4086,6 +4369,10 @@ type ComplexityRoot struct {
 		Node   func(childComplexity int) int
 	}
 
+	WorkloadFacets struct {
+		VulnerabilityCoverage func(childComplexity int) int
+	}
+
 	WorkloadKillingEvent struct {
 		Container   func(childComplexity int) int
 		ID          func(childComplexity int) int
@@ -4101,7 +4388,6 @@ type ComplexityRoot struct {
 	}
 
 	WorkloadPostgres struct {
-		Branch    func(childComplexity int) int
 		EnvPrefix func(childComplexity int) int
 		Postgres  func(childComplexity int) int
 		Role      func(childComplexity int) int
@@ -4164,40 +4450,14 @@ type ComplexityRoot struct {
 		MemoryRequestBytes func(childComplexity int) int
 	}
 
-	WorkloadVulnerabilitySummary struct {
-		HasSbom  func(childComplexity int) int
-		ID       func(childComplexity int) int
-		Summary  func(childComplexity int) int
-		Workload func(childComplexity int) int
-	}
-
-	WorkloadVulnerabilitySummaryConnection struct {
-		Edges    func(childComplexity int) int
-		Nodes    func(childComplexity int) int
-		PageInfo func(childComplexity int) int
-	}
-
-	WorkloadVulnerabilitySummaryEdge struct {
-		Cursor func(childComplexity int) int
-		Node   func(childComplexity int) int
-	}
-
-	WorkloadWithVulnerability struct {
-		ID            func(childComplexity int) int
-		Vulnerability func(childComplexity int) int
-		Workload      func(childComplexity int) int
-	}
-
-	WorkloadWithVulnerabilityConnection struct {
-		Edges    func(childComplexity int) int
-		Impact   func(childComplexity int) int
-		Nodes    func(childComplexity int) int
-		PageInfo func(childComplexity int) int
-	}
-
-	WorkloadWithVulnerabilityEdge struct {
-		Cursor func(childComplexity int) int
-		Node   func(childComplexity int) int
+	WorkloadWarningEvent struct {
+		Count       func(childComplexity int) int
+		FirstSeenAt func(childComplexity int) int
+		ID          func(childComplexity int) int
+		Instance    func(childComplexity int) int
+		Kind        func(childComplexity int) int
+		Message     func(childComplexity int) int
+		TriggeredAt func(childComplexity int) int
 	}
 }
 
@@ -4214,13 +4474,6 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 	ec := newExecutionContext(nil, e, nil)
 	_ = ec
 	switch typeName + "." + field {
-
-	case "ActivatePostgresBranchPayload.postgres":
-		if e.ComplexityRoot.ActivatePostgresBranchPayload.Postgres == nil {
-			break
-		}
-
-		return e.ComplexityRoot.ActivatePostgresBranchPayload.Postgres(childComplexity), true
 
 	case "ActivityLogActivityTypeFacetItem.activityType":
 		if e.ComplexityRoot.ActivityLogActivityTypeFacetItem.ActivityType == nil {
@@ -4546,18 +4799,6 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 
 		return e.ComplexityRoot.Application.Image(childComplexity), true
 
-	case "Application.imageVulnerabilityHistory":
-		if e.ComplexityRoot.Application.ImageVulnerabilityHistory == nil {
-			break
-		}
-
-		args, err := ec.field_Application_imageVulnerabilityHistory_args(ctx, rawArgs)
-		if err != nil {
-			return 0, false
-		}
-
-		return e.ComplexityRoot.Application.ImageVulnerabilityHistory(childComplexity, args["from"].(scalar.Date)), true
-
 	case "Application.ingresses":
 		if e.ComplexityRoot.Application.Ingresses == nil {
 			break
@@ -4740,17 +4981,36 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 
 		return e.ComplexityRoot.Application.Valkeys(childComplexity, args["orderBy"].(*valkey.ValkeyOrder)), true
 
-	case "Application.vulnerabilityFixHistory":
-		if e.ComplexityRoot.Application.VulnerabilityFixHistory == nil {
+	case "Application.vulnerabilityCoverage":
+		if e.ComplexityRoot.Application.VulnerabilityCoverage == nil {
 			break
 		}
 
-		args, err := ec.field_Application_vulnerabilityFixHistory_args(ctx, rawArgs)
+		return e.ComplexityRoot.Application.VulnerabilityCoverage(childComplexity), true
+
+	case "Application.vulnerabilityFindings":
+		if e.ComplexityRoot.Application.VulnerabilityFindings == nil {
+			break
+		}
+
+		args, err := ec.field_Application_vulnerabilityFindings_args(ctx, rawArgs)
 		if err != nil {
 			return 0, false
 		}
 
-		return e.ComplexityRoot.Application.VulnerabilityFixHistory(childComplexity, args["from"].(scalar.Date)), true
+		return e.ComplexityRoot.Application.VulnerabilityFindings(childComplexity, args["filter"].(*v0s.WorkloadVulnerabilityFindingsFilter), args["first"].(*int), args["after"].(*pagination.Cursor), args["last"].(*int), args["before"].(*pagination.Cursor), args["orderBy"].(*v0s.VulnerabilityFindingOrder)), true
+
+	case "Application.vulnerabilityOverview":
+		if e.ComplexityRoot.Application.VulnerabilityOverview == nil {
+			break
+		}
+
+		args, err := ec.field_Application_vulnerabilityOverview_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Application.VulnerabilityOverview(childComplexity, args["filter"].(*v0s.WorkloadVulnerabilityOverviewFilter)), true
 
 	case "ApplicationConnection.edges":
 		if e.ComplexityRoot.ApplicationConnection.Edges == nil {
@@ -5247,6 +5507,48 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 
 		return e.ComplexityRoot.ApplicationRestartedActivityLogEntry.TeamSlug(childComplexity), true
 
+	case "ApplicationRolloutStuckIssue.id":
+		if e.ComplexityRoot.ApplicationRolloutStuckIssue.ID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ApplicationRolloutStuckIssue.ID(childComplexity), true
+
+	case "ApplicationRolloutStuckIssue.message":
+		if e.ComplexityRoot.ApplicationRolloutStuckIssue.Message == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ApplicationRolloutStuckIssue.Message(childComplexity), true
+
+	case "ApplicationRolloutStuckIssue.reason":
+		if e.ComplexityRoot.ApplicationRolloutStuckIssue.Reason == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ApplicationRolloutStuckIssue.Reason(childComplexity), true
+
+	case "ApplicationRolloutStuckIssue.severity":
+		if e.ComplexityRoot.ApplicationRolloutStuckIssue.Severity == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ApplicationRolloutStuckIssue.Severity(childComplexity), true
+
+	case "ApplicationRolloutStuckIssue.teamEnvironment":
+		if e.ComplexityRoot.ApplicationRolloutStuckIssue.TeamEnvironment == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ApplicationRolloutStuckIssue.TeamEnvironment(childComplexity), true
+
+	case "ApplicationRolloutStuckIssue.workload":
+		if e.ComplexityRoot.ApplicationRolloutStuckIssue.Workload == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ApplicationRolloutStuckIssue.Workload(childComplexity), true
+
 	case "ApplicationScaledActivityLogEntry.actor":
 		if e.ComplexityRoot.ApplicationScaledActivityLogEntry.Actor == nil {
 			break
@@ -5345,12 +5647,47 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 
 		return e.ComplexityRoot.ApplicationScaling.MinInstances(childComplexity), true
 
+	case "ApplicationScaling.status":
+		if e.ComplexityRoot.ApplicationScaling.Status == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ApplicationScaling.Status(childComplexity), true
+
 	case "ApplicationScaling.strategies":
 		if e.ComplexityRoot.ApplicationScaling.Strategies == nil {
 			break
 		}
 
 		return e.ComplexityRoot.ApplicationScaling.Strategies(childComplexity), true
+
+	case "ApplicationScalingStatus.currentInstances":
+		if e.ComplexityRoot.ApplicationScalingStatus.CurrentInstances == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ApplicationScalingStatus.CurrentInstances(childComplexity), true
+
+	case "ApplicationScalingStatus.desiredInstances":
+		if e.ComplexityRoot.ApplicationScalingStatus.DesiredInstances == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ApplicationScalingStatus.DesiredInstances(childComplexity), true
+
+	case "ApplicationScalingStatus.message":
+		if e.ComplexityRoot.ApplicationScalingStatus.Message == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ApplicationScalingStatus.Message(childComplexity), true
+
+	case "ApplicationScalingStatus.state":
+		if e.ComplexityRoot.ApplicationScalingStatus.State == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ApplicationScalingStatus.State(childComplexity), true
 
 	case "ApplicationStateFacetItem.count":
 		if e.ComplexityRoot.ApplicationStateFacetItem.Count == nil {
@@ -5853,165 +6190,6 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.CPUScalingStrategy.Threshold(childComplexity), true
-
-	case "CVE.cvssScore":
-		if e.ComplexityRoot.CVE.CVSSScore == nil {
-			break
-		}
-
-		return e.ComplexityRoot.CVE.CVSSScore(childComplexity), true
-
-	case "CVE.description":
-		if e.ComplexityRoot.CVE.Description == nil {
-			break
-		}
-
-		return e.ComplexityRoot.CVE.Description(childComplexity), true
-
-	case "CVE.detailsLink":
-		if e.ComplexityRoot.CVE.DetailsLink == nil {
-			break
-		}
-
-		return e.ComplexityRoot.CVE.DetailsLink(childComplexity), true
-
-	case "CVE.epssPercentile":
-		if e.ComplexityRoot.CVE.EpssPercentile == nil {
-			break
-		}
-
-		return e.ComplexityRoot.CVE.EpssPercentile(childComplexity), true
-
-	case "CVE.epssScore":
-		if e.ComplexityRoot.CVE.EpssScore == nil {
-			break
-		}
-
-		return e.ComplexityRoot.CVE.EpssScore(childComplexity), true
-
-	case "CVE.hasKevEntry":
-		if e.ComplexityRoot.CVE.HasKevEntry == nil {
-			break
-		}
-
-		return e.ComplexityRoot.CVE.HasKevEntry(childComplexity), true
-
-	case "CVE.id":
-		if e.ComplexityRoot.CVE.ID == nil {
-			break
-		}
-
-		return e.ComplexityRoot.CVE.ID(childComplexity), true
-
-	case "CVE.identifier":
-		if e.ComplexityRoot.CVE.Identifier == nil {
-			break
-		}
-
-		return e.ComplexityRoot.CVE.Identifier(childComplexity), true
-
-	case "CVE.knownRansomwareUse":
-		if e.ComplexityRoot.CVE.KnownRansomwareUse == nil {
-			break
-		}
-
-		return e.ComplexityRoot.CVE.KnownRansomwareUse(childComplexity), true
-
-	case "CVE.priority":
-		if e.ComplexityRoot.CVE.Priority == nil {
-			break
-		}
-
-		return e.ComplexityRoot.CVE.Priority(childComplexity), true
-
-	case "CVE.riskAssessment":
-		if e.ComplexityRoot.CVE.RiskAssessment == nil {
-			break
-		}
-
-		return e.ComplexityRoot.CVE.RiskAssessment(childComplexity), true
-
-	case "CVE.severity":
-		if e.ComplexityRoot.CVE.Severity == nil {
-			break
-		}
-
-		return e.ComplexityRoot.CVE.Severity(childComplexity), true
-
-	case "CVE.title":
-		if e.ComplexityRoot.CVE.Title == nil {
-			break
-		}
-
-		return e.ComplexityRoot.CVE.Title(childComplexity), true
-
-	case "CVE.workloads":
-		if e.ComplexityRoot.CVE.Workloads == nil {
-			break
-		}
-
-		args, err := ec.field_CVE_workloads_args(ctx, rawArgs)
-		if err != nil {
-			return 0, false
-		}
-
-		return e.ComplexityRoot.CVE.Workloads(childComplexity, args["first"].(*int), args["after"].(*pagination.Cursor), args["last"].(*int), args["before"].(*pagination.Cursor), args["filter"].(*vulnerability.CVEWorkloadsFilter), args["orderBy"].(*vulnerability.CVEWorkloadOrder)), true
-
-	case "CVEConnection.edges":
-		if e.ComplexityRoot.CVEConnection.Edges == nil {
-			break
-		}
-
-		return e.ComplexityRoot.CVEConnection.Edges(childComplexity), true
-
-	case "CVEConnection.nodes":
-		if e.ComplexityRoot.CVEConnection.Nodes == nil {
-			break
-		}
-
-		return e.ComplexityRoot.CVEConnection.Nodes(childComplexity), true
-
-	case "CVEConnection.pageInfo":
-		if e.ComplexityRoot.CVEConnection.PageInfo == nil {
-			break
-		}
-
-		return e.ComplexityRoot.CVEConnection.PageInfo(childComplexity), true
-
-	case "CVEEdge.cursor":
-		if e.ComplexityRoot.CVEEdge.Cursor == nil {
-			break
-		}
-
-		return e.ComplexityRoot.CVEEdge.Cursor(childComplexity), true
-
-	case "CVEEdge.node":
-		if e.ComplexityRoot.CVEEdge.Node == nil {
-			break
-		}
-
-		return e.ComplexityRoot.CVEEdge.Node(childComplexity), true
-
-	case "CVEImpact.imageCount":
-		if e.ComplexityRoot.CVEImpact.ImageCount == nil {
-			break
-		}
-
-		return e.ComplexityRoot.CVEImpact.ImageCount(childComplexity), true
-
-	case "CVEImpact.packageCount":
-		if e.ComplexityRoot.CVEImpact.PackageCount == nil {
-			break
-		}
-
-		return e.ComplexityRoot.CVEImpact.PackageCount(childComplexity), true
-
-	case "CVEImpact.workloadCount":
-		if e.ComplexityRoot.CVEImpact.WorkloadCount == nil {
-			break
-		}
-
-		return e.ComplexityRoot.CVEImpact.WorkloadCount(childComplexity), true
 
 	case "ChangeDeploymentKeyPayload.deploymentKey":
 		if e.ComplexityRoot.ChangeDeploymentKeyPayload.DeploymentKey == nil {
@@ -6542,13 +6720,6 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 
 		return e.ComplexityRoot.ContainerImage.Digest(childComplexity), true
 
-	case "ContainerImage.hasSBOM":
-		if e.ComplexityRoot.ContainerImage.HasSbom == nil {
-			break
-		}
-
-		return e.ComplexityRoot.ContainerImage.HasSbom(childComplexity), true
-
 	case "ContainerImage.id":
 		if e.ComplexityRoot.ContainerImage.ID == nil {
 			break
@@ -6563,113 +6734,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 
 		return e.ComplexityRoot.ContainerImage.Name(childComplexity), true
 
-	case "ContainerImage.sbom":
-		if e.ComplexityRoot.ContainerImage.Sbom == nil {
-			break
-		}
-
-		return e.ComplexityRoot.ContainerImage.Sbom(childComplexity), true
-
 	case "ContainerImage.tag":
 		if e.ComplexityRoot.ContainerImage.Tag == nil {
 			break
 		}
 
 		return e.ComplexityRoot.ContainerImage.Tag(childComplexity), true
-
-	case "ContainerImage.vulnerabilities":
-		if e.ComplexityRoot.ContainerImage.Vulnerabilities == nil {
-			break
-		}
-
-		args, err := ec.field_ContainerImage_vulnerabilities_args(ctx, rawArgs)
-		if err != nil {
-			return 0, false
-		}
-
-		return e.ComplexityRoot.ContainerImage.Vulnerabilities(childComplexity, args["first"].(*int), args["after"].(*pagination.Cursor), args["last"].(*int), args["before"].(*pagination.Cursor), args["filter"].(*vulnerability.ImageVulnerabilityFilter), args["orderBy"].(*vulnerability.ImageVulnerabilityOrder)), true
-
-	case "ContainerImage.vulnerabilitySummary":
-		if e.ComplexityRoot.ContainerImage.VulnerabilitySummary == nil {
-			break
-		}
-
-		return e.ComplexityRoot.ContainerImage.VulnerabilitySummary(childComplexity), true
-
-	case "ContainerImage.workloadReferences":
-		if e.ComplexityRoot.ContainerImage.WorkloadReferences == nil {
-			break
-		}
-
-		args, err := ec.field_ContainerImage_workloadReferences_args(ctx, rawArgs)
-		if err != nil {
-			return 0, false
-		}
-
-		return e.ComplexityRoot.ContainerImage.WorkloadReferences(childComplexity, args["first"].(*int), args["after"].(*pagination.Cursor), args["last"].(*int), args["before"].(*pagination.Cursor)), true
-
-	case "ContainerImageSBOM.id":
-		if e.ComplexityRoot.ContainerImageSBOM.ID == nil {
-			break
-		}
-
-		return e.ComplexityRoot.ContainerImageSBOM.ID(childComplexity), true
-
-	case "ContainerImageSBOM.processingStartedAt":
-		if e.ComplexityRoot.ContainerImageSBOM.ProcessingStartedAt == nil {
-			break
-		}
-
-		return e.ComplexityRoot.ContainerImageSBOM.ProcessingStartedAt(childComplexity), true
-
-	case "ContainerImageSBOM.status":
-		if e.ComplexityRoot.ContainerImageSBOM.Status == nil {
-			break
-		}
-
-		return e.ComplexityRoot.ContainerImageSBOM.Status(childComplexity), true
-
-	case "ContainerImageWorkloadReference.workload":
-		if e.ComplexityRoot.ContainerImageWorkloadReference.Workload == nil {
-			break
-		}
-
-		return e.ComplexityRoot.ContainerImageWorkloadReference.Workload(childComplexity), true
-
-	case "ContainerImageWorkloadReferenceConnection.edges":
-		if e.ComplexityRoot.ContainerImageWorkloadReferenceConnection.Edges == nil {
-			break
-		}
-
-		return e.ComplexityRoot.ContainerImageWorkloadReferenceConnection.Edges(childComplexity), true
-
-	case "ContainerImageWorkloadReferenceConnection.nodes":
-		if e.ComplexityRoot.ContainerImageWorkloadReferenceConnection.Nodes == nil {
-			break
-		}
-
-		return e.ComplexityRoot.ContainerImageWorkloadReferenceConnection.Nodes(childComplexity), true
-
-	case "ContainerImageWorkloadReferenceConnection.pageInfo":
-		if e.ComplexityRoot.ContainerImageWorkloadReferenceConnection.PageInfo == nil {
-			break
-		}
-
-		return e.ComplexityRoot.ContainerImageWorkloadReferenceConnection.PageInfo(childComplexity), true
-
-	case "ContainerImageWorkloadReferenceEdge.cursor":
-		if e.ComplexityRoot.ContainerImageWorkloadReferenceEdge.Cursor == nil {
-			break
-		}
-
-		return e.ComplexityRoot.ContainerImageWorkloadReferenceEdge.Cursor(childComplexity), true
-
-	case "ContainerImageWorkloadReferenceEdge.node":
-		if e.ComplexityRoot.ContainerImageWorkloadReferenceEdge.Node == nil {
-			break
-		}
-
-		return e.ComplexityRoot.ContainerImageWorkloadReferenceEdge.Node(childComplexity), true
 
 	case "CostMonthlySummary.series":
 		if e.ComplexityRoot.CostMonthlySummary.Series == nil {
@@ -6691,6 +6761,13 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.CreateKafkaCredentialsPayload.Credentials(childComplexity), true
+
+	case "CreateKafkaCredentialsPayload.environmentName":
+		if e.ComplexityRoot.CreateKafkaCredentialsPayload.EnvironmentName == nil {
+			break
+		}
+
+		return e.ComplexityRoot.CreateKafkaCredentialsPayload.EnvironmentName(childComplexity), true
 
 	case "CreateOpenSearchCredentialsPayload.credentials":
 		if e.ComplexityRoot.CreateOpenSearchCredentialsPayload.Credentials == nil {
@@ -6720,12 +6797,33 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 
 		return e.ComplexityRoot.CreatePostgresAccessPayload.Name(childComplexity), true
 
-	case "CreatePostgresBranchPayload.postgresBranch":
-		if e.ComplexityRoot.CreatePostgresBranchPayload.PostgresBranch == nil {
+	case "CreatePostgresBackupDownloadPayload.backup":
+		if e.ComplexityRoot.CreatePostgresBackupDownloadPayload.Backup == nil {
 			break
 		}
 
-		return e.ComplexityRoot.CreatePostgresBranchPayload.PostgresBranch(childComplexity), true
+		return e.ComplexityRoot.CreatePostgresBackupDownloadPayload.Backup(childComplexity), true
+
+	case "CreatePostgresBackupDownloadPayload.expiresAt":
+		if e.ComplexityRoot.CreatePostgresBackupDownloadPayload.ExpiresAt == nil {
+			break
+		}
+
+		return e.ComplexityRoot.CreatePostgresBackupDownloadPayload.ExpiresAt(childComplexity), true
+
+	case "CreatePostgresBackupDownloadPayload.files":
+		if e.ComplexityRoot.CreatePostgresBackupDownloadPayload.Files == nil {
+			break
+		}
+
+		return e.ComplexityRoot.CreatePostgresBackupDownloadPayload.Files(childComplexity), true
+
+	case "CreatePostgresBackupPayload.backup":
+		if e.ComplexityRoot.CreatePostgresBackupPayload.Backup == nil {
+			break
+		}
+
+		return e.ComplexityRoot.CreatePostgresBackupPayload.Backup(childComplexity), true
 
 	case "CreatePostgresPayload.postgres":
 		if e.ComplexityRoot.CreatePostgresPayload.Postgres == nil {
@@ -6776,13 +6874,6 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 
 		return e.ComplexityRoot.CreateTeamPayload.Team(childComplexity), true
 
-	case "CreateTunnelPayload.tunnel":
-		if e.ComplexityRoot.CreateTunnelPayload.Tunnel == nil {
-			break
-		}
-
-		return e.ComplexityRoot.CreateTunnelPayload.Tunnel(childComplexity), true
-
 	case "CreateUnleashForTeamPayload.unleash":
 		if e.ComplexityRoot.CreateUnleashForTeamPayload.Unleash == nil {
 			break
@@ -6803,6 +6894,13 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.CreateValkeyPayload.Valkey(childComplexity), true
+
+	case "CreateWebhookPayload.webhook":
+		if e.ComplexityRoot.CreateWebhookPayload.Webhook == nil {
+			break
+		}
+
+		return e.ComplexityRoot.CreateWebhookPayload.Webhook(childComplexity), true
 
 	case "CurrentUnitPrices.cpu":
 		if e.ComplexityRoot.CurrentUnitPrices.CPU == nil {
@@ -6874,12 +6972,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 
 		return e.ComplexityRoot.DeleteOpenSearchPayload.OpenSearchDeleted(childComplexity), true
 
-	case "DeletePostgresBranchPayload.postgresBranchDeleted":
-		if e.ComplexityRoot.DeletePostgresBranchPayload.PostgresBranchDeleted == nil {
+	case "DeletePostgresBackupPayload.deletionRequested":
+		if e.ComplexityRoot.DeletePostgresBackupPayload.DeletionRequested == nil {
 			break
 		}
 
-		return e.ComplexityRoot.DeletePostgresBranchPayload.PostgresBranchDeleted(childComplexity), true
+		return e.ComplexityRoot.DeletePostgresBackupPayload.DeletionRequested(childComplexity), true
 
 	case "DeletePostgresPayload.deletionRequested":
 		if e.ComplexityRoot.DeletePostgresPayload.DeletionRequested == nil {
@@ -6916,13 +7014,6 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 
 		return e.ComplexityRoot.DeleteServiceAccountTokenPayload.ServiceAccountTokenDeleted(childComplexity), true
 
-	case "DeleteTunnelPayload.success":
-		if e.ComplexityRoot.DeleteTunnelPayload.Success == nil {
-			break
-		}
-
-		return e.ComplexityRoot.DeleteTunnelPayload.Success(childComplexity), true
-
 	case "DeleteUnleashInstancePayload.unleashDeleted":
 		if e.ComplexityRoot.DeleteUnleashInstancePayload.UnleashDeleted == nil {
 			break
@@ -6936,6 +7027,20 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.DeleteValkeyPayload.ValkeyDeleted(childComplexity), true
+
+	case "DeleteVulnerabilitySuppressionsPayload.deleted":
+		if e.ComplexityRoot.DeleteVulnerabilitySuppressionsPayload.Deleted == nil {
+			break
+		}
+
+		return e.ComplexityRoot.DeleteVulnerabilitySuppressionsPayload.Deleted(childComplexity), true
+
+	case "DeleteWebhookPayload.webhookID":
+		if e.ComplexityRoot.DeleteWebhookPayload.WebhookID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.DeleteWebhookPayload.WebhookID(childComplexity), true
 
 	case "Deployment.commitSha":
 		if e.ComplexityRoot.Deployment.CommitSha == nil {
@@ -7909,341 +8014,19 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 
 		return e.ComplexityRoot.GitHubActorClaims.WorkflowSha(childComplexity), true
 
+	case "GrantUserAdminPayload.user":
+		if e.ComplexityRoot.GrantUserAdminPayload.User == nil {
+			break
+		}
+
+		return e.ComplexityRoot.GrantUserAdminPayload.User(childComplexity), true
+
 	case "IDPortenAuthIntegration.name":
 		if e.ComplexityRoot.IDPortenAuthIntegration.Name == nil {
 			break
 		}
 
 		return e.ComplexityRoot.IDPortenAuthIntegration.Name(childComplexity), true
-
-	case "ImageVulnerability.cvssScore":
-		if e.ComplexityRoot.ImageVulnerability.CVSSScore == nil {
-			break
-		}
-
-		return e.ComplexityRoot.ImageVulnerability.CVSSScore(childComplexity), true
-
-	case "ImageVulnerability.description":
-		if e.ComplexityRoot.ImageVulnerability.Description == nil {
-			break
-		}
-
-		return e.ComplexityRoot.ImageVulnerability.Description(childComplexity), true
-
-	case "ImageVulnerability.epssPercentile":
-		if e.ComplexityRoot.ImageVulnerability.EpssPercentile == nil {
-			break
-		}
-
-		return e.ComplexityRoot.ImageVulnerability.EpssPercentile(childComplexity), true
-
-	case "ImageVulnerability.epssScore":
-		if e.ComplexityRoot.ImageVulnerability.EpssScore == nil {
-			break
-		}
-
-		return e.ComplexityRoot.ImageVulnerability.EpssScore(childComplexity), true
-
-	case "ImageVulnerability.fixVersion":
-		if e.ComplexityRoot.ImageVulnerability.FixVersion == nil {
-			break
-		}
-
-		return e.ComplexityRoot.ImageVulnerability.FixVersion(childComplexity), true
-
-	case "ImageVulnerability.hasKevEntry":
-		if e.ComplexityRoot.ImageVulnerability.HasKevEntry == nil {
-			break
-		}
-
-		return e.ComplexityRoot.ImageVulnerability.HasKevEntry(childComplexity), true
-
-	case "ImageVulnerability.id":
-		if e.ComplexityRoot.ImageVulnerability.ID == nil {
-			break
-		}
-
-		return e.ComplexityRoot.ImageVulnerability.ID(childComplexity), true
-
-	case "ImageVulnerability.identifier":
-		if e.ComplexityRoot.ImageVulnerability.Identifier == nil {
-			break
-		}
-
-		return e.ComplexityRoot.ImageVulnerability.Identifier(childComplexity), true
-
-	case "ImageVulnerability.knownRansomwareUse":
-		if e.ComplexityRoot.ImageVulnerability.KnownRansomwareUse == nil {
-			break
-		}
-
-		return e.ComplexityRoot.ImageVulnerability.KnownRansomwareUse(childComplexity), true
-
-	case "ImageVulnerability.latestVersion":
-		if e.ComplexityRoot.ImageVulnerability.LatestVersion == nil {
-			break
-		}
-
-		return e.ComplexityRoot.ImageVulnerability.LatestVersion(childComplexity), true
-
-	case "ImageVulnerability.package":
-		if e.ComplexityRoot.ImageVulnerability.Package == nil {
-			break
-		}
-
-		return e.ComplexityRoot.ImageVulnerability.Package(childComplexity), true
-
-	case "ImageVulnerability.priority":
-		if e.ComplexityRoot.ImageVulnerability.Priority == nil {
-			break
-		}
-
-		return e.ComplexityRoot.ImageVulnerability.Priority(childComplexity), true
-
-	case "ImageVulnerability.remediation":
-		if e.ComplexityRoot.ImageVulnerability.Remediation == nil {
-			break
-		}
-
-		return e.ComplexityRoot.ImageVulnerability.Remediation(childComplexity), true
-
-	case "ImageVulnerability.riskAssessment":
-		if e.ComplexityRoot.ImageVulnerability.RiskAssessment == nil {
-			break
-		}
-
-		return e.ComplexityRoot.ImageVulnerability.RiskAssessment(childComplexity), true
-
-	case "ImageVulnerability.severity":
-		if e.ComplexityRoot.ImageVulnerability.Severity == nil {
-			break
-		}
-
-		return e.ComplexityRoot.ImageVulnerability.Severity(childComplexity), true
-
-	case "ImageVulnerability.severitySince":
-		if e.ComplexityRoot.ImageVulnerability.SeveritySince == nil {
-			break
-		}
-
-		return e.ComplexityRoot.ImageVulnerability.SeveritySince(childComplexity), true
-
-	case "ImageVulnerability.suppression":
-		if e.ComplexityRoot.ImageVulnerability.Suppression == nil {
-			break
-		}
-
-		return e.ComplexityRoot.ImageVulnerability.Suppression(childComplexity), true
-
-	case "ImageVulnerability.vulnerabilityDetailsLink":
-		if e.ComplexityRoot.ImageVulnerability.VulnerabilityDetailsLink == nil {
-			break
-		}
-
-		return e.ComplexityRoot.ImageVulnerability.VulnerabilityDetailsLink(childComplexity), true
-
-	case "ImageVulnerabilityConnection.edges":
-		if e.ComplexityRoot.ImageVulnerabilityConnection.Edges == nil {
-			break
-		}
-
-		return e.ComplexityRoot.ImageVulnerabilityConnection.Edges(childComplexity), true
-
-	case "ImageVulnerabilityConnection.nodes":
-		if e.ComplexityRoot.ImageVulnerabilityConnection.Nodes == nil {
-			break
-		}
-
-		return e.ComplexityRoot.ImageVulnerabilityConnection.Nodes(childComplexity), true
-
-	case "ImageVulnerabilityConnection.pageInfo":
-		if e.ComplexityRoot.ImageVulnerabilityConnection.PageInfo == nil {
-			break
-		}
-
-		return e.ComplexityRoot.ImageVulnerabilityConnection.PageInfo(childComplexity), true
-
-	case "ImageVulnerabilityEdge.cursor":
-		if e.ComplexityRoot.ImageVulnerabilityEdge.Cursor == nil {
-			break
-		}
-
-		return e.ComplexityRoot.ImageVulnerabilityEdge.Cursor(childComplexity), true
-
-	case "ImageVulnerabilityEdge.node":
-		if e.ComplexityRoot.ImageVulnerabilityEdge.Node == nil {
-			break
-		}
-
-		return e.ComplexityRoot.ImageVulnerabilityEdge.Node(childComplexity), true
-
-	case "ImageVulnerabilityHistory.samples":
-		if e.ComplexityRoot.ImageVulnerabilityHistory.Samples == nil {
-			break
-		}
-
-		return e.ComplexityRoot.ImageVulnerabilityHistory.Samples(childComplexity), true
-
-	case "ImageVulnerabilitySample.date":
-		if e.ComplexityRoot.ImageVulnerabilitySample.Date == nil {
-			break
-		}
-
-		return e.ComplexityRoot.ImageVulnerabilitySample.Date(childComplexity), true
-
-	case "ImageVulnerabilitySample.summary":
-		if e.ComplexityRoot.ImageVulnerabilitySample.Summary == nil {
-			break
-		}
-
-		return e.ComplexityRoot.ImageVulnerabilitySample.Summary(childComplexity), true
-
-	case "ImageVulnerabilitySummary.countsByPriority":
-		if e.ComplexityRoot.ImageVulnerabilitySummary.CountsByPriority == nil {
-			break
-		}
-
-		return e.ComplexityRoot.ImageVulnerabilitySummary.CountsByPriority(childComplexity), true
-
-	case "ImageVulnerabilitySummary.countsBySeverity":
-		if e.ComplexityRoot.ImageVulnerabilitySummary.CountsBySeverity == nil {
-			break
-		}
-
-		return e.ComplexityRoot.ImageVulnerabilitySummary.CountsBySeverity(childComplexity), true
-
-	case "ImageVulnerabilitySummary.critical":
-		if e.ComplexityRoot.ImageVulnerabilitySummary.Critical == nil {
-			break
-		}
-
-		return e.ComplexityRoot.ImageVulnerabilitySummary.Critical(childComplexity), true
-
-	case "ImageVulnerabilitySummary.high":
-		if e.ComplexityRoot.ImageVulnerabilitySummary.High == nil {
-			break
-		}
-
-		return e.ComplexityRoot.ImageVulnerabilitySummary.High(childComplexity), true
-
-	case "ImageVulnerabilitySummary.lastUpdated":
-		if e.ComplexityRoot.ImageVulnerabilitySummary.LastUpdated == nil {
-			break
-		}
-
-		return e.ComplexityRoot.ImageVulnerabilitySummary.LastUpdated(childComplexity), true
-
-	case "ImageVulnerabilitySummary.low":
-		if e.ComplexityRoot.ImageVulnerabilitySummary.Low == nil {
-			break
-		}
-
-		return e.ComplexityRoot.ImageVulnerabilitySummary.Low(childComplexity), true
-
-	case "ImageVulnerabilitySummary.medium":
-		if e.ComplexityRoot.ImageVulnerabilitySummary.Medium == nil {
-			break
-		}
-
-		return e.ComplexityRoot.ImageVulnerabilitySummary.Medium(childComplexity), true
-
-	case "ImageVulnerabilitySummary.riskScore":
-		if e.ComplexityRoot.ImageVulnerabilitySummary.RiskScore == nil {
-			break
-		}
-
-		return e.ComplexityRoot.ImageVulnerabilitySummary.RiskScore(childComplexity), true
-
-	case "ImageVulnerabilitySummary.staleImageTag":
-		if e.ComplexityRoot.ImageVulnerabilitySummary.StaleImageTag == nil {
-			break
-		}
-
-		return e.ComplexityRoot.ImageVulnerabilitySummary.StaleImageTag(childComplexity), true
-
-	case "ImageVulnerabilitySummary.total":
-		if e.ComplexityRoot.ImageVulnerabilitySummary.Total == nil {
-			break
-		}
-
-		return e.ComplexityRoot.ImageVulnerabilitySummary.Total(childComplexity), true
-
-	case "ImageVulnerabilitySummary.unassigned":
-		if e.ComplexityRoot.ImageVulnerabilitySummary.Unassigned == nil {
-			break
-		}
-
-		return e.ComplexityRoot.ImageVulnerabilitySummary.Unassigned(childComplexity), true
-
-	case "ImageVulnerabilitySummaryCountsByPriority.elevatedRisk":
-		if e.ComplexityRoot.ImageVulnerabilitySummaryCountsByPriority.ElevatedRisk == nil {
-			break
-		}
-
-		return e.ComplexityRoot.ImageVulnerabilitySummaryCountsByPriority.ElevatedRisk(childComplexity), true
-
-	case "ImageVulnerabilitySummaryCountsByPriority.highRisk":
-		if e.ComplexityRoot.ImageVulnerabilitySummaryCountsByPriority.HighRisk == nil {
-			break
-		}
-
-		return e.ComplexityRoot.ImageVulnerabilitySummaryCountsByPriority.HighRisk(childComplexity), true
-
-	case "ImageVulnerabilitySummaryCountsByPriority.knownExploited":
-		if e.ComplexityRoot.ImageVulnerabilitySummaryCountsByPriority.KnownExploited == nil {
-			break
-		}
-
-		return e.ComplexityRoot.ImageVulnerabilitySummaryCountsByPriority.KnownExploited(childComplexity), true
-
-	case "ImageVulnerabilitySummaryCountsByPriority.monitor":
-		if e.ComplexityRoot.ImageVulnerabilitySummaryCountsByPriority.Monitor == nil {
-			break
-		}
-
-		return e.ComplexityRoot.ImageVulnerabilitySummaryCountsByPriority.Monitor(childComplexity), true
-
-	case "ImageVulnerabilitySummaryCountsByPriority.urgent":
-		if e.ComplexityRoot.ImageVulnerabilitySummaryCountsByPriority.Urgent == nil {
-			break
-		}
-
-		return e.ComplexityRoot.ImageVulnerabilitySummaryCountsByPriority.Urgent(childComplexity), true
-
-	case "ImageVulnerabilitySummaryCountsBySeverity.critical":
-		if e.ComplexityRoot.ImageVulnerabilitySummaryCountsBySeverity.Critical == nil {
-			break
-		}
-
-		return e.ComplexityRoot.ImageVulnerabilitySummaryCountsBySeverity.Critical(childComplexity), true
-
-	case "ImageVulnerabilitySummaryCountsBySeverity.high":
-		if e.ComplexityRoot.ImageVulnerabilitySummaryCountsBySeverity.High == nil {
-			break
-		}
-
-		return e.ComplexityRoot.ImageVulnerabilitySummaryCountsBySeverity.High(childComplexity), true
-
-	case "ImageVulnerabilitySummaryCountsBySeverity.low":
-		if e.ComplexityRoot.ImageVulnerabilitySummaryCountsBySeverity.Low == nil {
-			break
-		}
-
-		return e.ComplexityRoot.ImageVulnerabilitySummaryCountsBySeverity.Low(childComplexity), true
-
-	case "ImageVulnerabilitySummaryCountsBySeverity.medium":
-		if e.ComplexityRoot.ImageVulnerabilitySummaryCountsBySeverity.Medium == nil {
-			break
-		}
-
-		return e.ComplexityRoot.ImageVulnerabilitySummaryCountsBySeverity.Medium(childComplexity), true
-
-	case "ImageVulnerabilitySummaryCountsBySeverity.unassigned":
-		if e.ComplexityRoot.ImageVulnerabilitySummaryCountsBySeverity.Unassigned == nil {
-			break
-		}
-
-		return e.ComplexityRoot.ImageVulnerabilitySummaryCountsBySeverity.Unassigned(childComplexity), true
 
 	case "ImageVulnerabilitySuppression.reason":
 		if e.ComplexityRoot.ImageVulnerabilitySuppression.Reason == nil {
@@ -8525,6 +8308,13 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 
 		return e.ComplexityRoot.IssueFacets.Severities(childComplexity), true
 
+	case "IssueFacets.teams":
+		if e.ComplexityRoot.IssueFacets.Teams == nil {
+			break
+		}
+
+		return e.ComplexityRoot.IssueFacets.Teams(childComplexity), true
+
 	case "IssueResourceTypeFacetItem.count":
 		if e.ComplexityRoot.IssueResourceTypeFacetItem.Count == nil {
 			break
@@ -8552,6 +8342,20 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.IssueSeverityFacetItem.Severity(childComplexity), true
+
+	case "IssueTeamFacetItem.count":
+		if e.ComplexityRoot.IssueTeamFacetItem.Count == nil {
+			break
+		}
+
+		return e.ComplexityRoot.IssueTeamFacetItem.Count(childComplexity), true
+
+	case "IssueTeamFacetItem.team":
+		if e.ComplexityRoot.IssueTeamFacetItem.Team == nil {
+			break
+		}
+
+		return e.ComplexityRoot.IssueTeamFacetItem.Team(childComplexity), true
 
 	case "IssueTypeFacetItem.count":
 		if e.ComplexityRoot.IssueTypeFacetItem.Count == nil {
@@ -8673,18 +8477,6 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Job.Image(childComplexity), true
-
-	case "Job.imageVulnerabilityHistory":
-		if e.ComplexityRoot.Job.ImageVulnerabilityHistory == nil {
-			break
-		}
-
-		args, err := ec.field_Job_imageVulnerabilityHistory_args(ctx, rawArgs)
-		if err != nil {
-			return 0, false
-		}
-
-		return e.ComplexityRoot.Job.ImageVulnerabilityHistory(childComplexity, args["from"].(scalar.Date)), true
 
 	case "Job.issues":
 		if e.ComplexityRoot.Job.Issues == nil {
@@ -8854,17 +8646,36 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 
 		return e.ComplexityRoot.Job.Valkeys(childComplexity, args["orderBy"].(*valkey.ValkeyOrder)), true
 
-	case "Job.vulnerabilityFixHistory":
-		if e.ComplexityRoot.Job.VulnerabilityFixHistory == nil {
+	case "Job.vulnerabilityCoverage":
+		if e.ComplexityRoot.Job.VulnerabilityCoverage == nil {
 			break
 		}
 
-		args, err := ec.field_Job_vulnerabilityFixHistory_args(ctx, rawArgs)
+		return e.ComplexityRoot.Job.VulnerabilityCoverage(childComplexity), true
+
+	case "Job.vulnerabilityFindings":
+		if e.ComplexityRoot.Job.VulnerabilityFindings == nil {
+			break
+		}
+
+		args, err := ec.field_Job_vulnerabilityFindings_args(ctx, rawArgs)
 		if err != nil {
 			return 0, false
 		}
 
-		return e.ComplexityRoot.Job.VulnerabilityFixHistory(childComplexity, args["from"].(scalar.Date)), true
+		return e.ComplexityRoot.Job.VulnerabilityFindings(childComplexity, args["filter"].(*v0s.WorkloadVulnerabilityFindingsFilter), args["first"].(*int), args["after"].(*pagination.Cursor), args["last"].(*int), args["before"].(*pagination.Cursor), args["orderBy"].(*v0s.VulnerabilityFindingOrder)), true
+
+	case "Job.vulnerabilityOverview":
+		if e.ComplexityRoot.Job.VulnerabilityOverview == nil {
+			break
+		}
+
+		args, err := ec.field_Job_vulnerabilityOverview_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Job.VulnerabilityOverview(childComplexity, args["filter"].(*v0s.WorkloadVulnerabilityOverviewFilter)), true
 
 	case "JobConnection.edges":
 		if e.ComplexityRoot.JobConnection.Edges == nil {
@@ -9263,6 +9074,13 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 
 		return e.ComplexityRoot.JobRunEdge.Node(childComplexity), true
 
+	case "JobRunInstance.created":
+		if e.ComplexityRoot.JobRunInstance.Created == nil {
+			break
+		}
+
+		return e.ComplexityRoot.JobRunInstance.Created(childComplexity), true
+
 	case "JobRunInstance.id":
 		if e.ComplexityRoot.JobRunInstance.ID == nil {
 			break
@@ -9270,12 +9088,33 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 
 		return e.ComplexityRoot.JobRunInstance.ID(childComplexity), true
 
+	case "JobRunInstance.image":
+		if e.ComplexityRoot.JobRunInstance.Image == nil {
+			break
+		}
+
+		return e.ComplexityRoot.JobRunInstance.Image(childComplexity), true
+
 	case "JobRunInstance.name":
 		if e.ComplexityRoot.JobRunInstance.Name == nil {
 			break
 		}
 
 		return e.ComplexityRoot.JobRunInstance.Name(childComplexity), true
+
+	case "JobRunInstance.restarts":
+		if e.ComplexityRoot.JobRunInstance.Restarts == nil {
+			break
+		}
+
+		return e.ComplexityRoot.JobRunInstance.Restarts(childComplexity), true
+
+	case "JobRunInstance.status":
+		if e.ComplexityRoot.JobRunInstance.Status == nil {
+			break
+		}
+
+		return e.ComplexityRoot.JobRunInstance.Status(childComplexity), true
 
 	case "JobRunInstanceConnection.edges":
 		if e.ComplexityRoot.JobRunInstanceConnection.Edges == nil {
@@ -9311,6 +9150,41 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.JobRunInstanceEdge.Node(childComplexity), true
+
+	case "JobRunInstanceStatus.lastExitCode":
+		if e.ComplexityRoot.JobRunInstanceStatus.LastExitCode == nil {
+			break
+		}
+
+		return e.ComplexityRoot.JobRunInstanceStatus.LastExitCode(childComplexity), true
+
+	case "JobRunInstanceStatus.lastExitReason":
+		if e.ComplexityRoot.JobRunInstanceStatus.LastExitReason == nil {
+			break
+		}
+
+		return e.ComplexityRoot.JobRunInstanceStatus.LastExitReason(childComplexity), true
+
+	case "JobRunInstanceStatus.lastExitTimestamp":
+		if e.ComplexityRoot.JobRunInstanceStatus.LastExitTimestamp == nil {
+			break
+		}
+
+		return e.ComplexityRoot.JobRunInstanceStatus.LastExitTimestamp(childComplexity), true
+
+	case "JobRunInstanceStatus.message":
+		if e.ComplexityRoot.JobRunInstanceStatus.Message == nil {
+			break
+		}
+
+		return e.ComplexityRoot.JobRunInstanceStatus.Message(childComplexity), true
+
+	case "JobRunInstanceStatus.state":
+		if e.ComplexityRoot.JobRunInstanceStatus.State == nil {
+			break
+		}
+
+		return e.ComplexityRoot.JobRunInstanceStatus.State(childComplexity), true
 
 	case "JobRunStatus.message":
 		if e.ComplexityRoot.JobRunStatus.Message == nil {
@@ -10262,18 +10136,6 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 
 		return e.ComplexityRoot.MissingSbomIssue.Workload(childComplexity), true
 
-	case "Mutation.activatePostgresBranch":
-		if e.ComplexityRoot.Mutation.ActivatePostgresBranch == nil {
-			break
-		}
-
-		args, err := ec.field_Mutation_activatePostgresBranch_args(ctx, rawArgs)
-		if err != nil {
-			return 0, false
-		}
-
-		return e.ComplexityRoot.Mutation.ActivatePostgresBranch(childComplexity, args["input"].(postgres.ActivatePostgresBranchInput)), true
-
 	case "Mutation.addConfigValue":
 		if e.ComplexityRoot.Mutation.AddConfigValue == nil {
 			break
@@ -10466,17 +10328,29 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 
 		return e.ComplexityRoot.Mutation.CreatePostgresAccess(childComplexity, args["input"].(postgres.CreatePostgresAccessInput)), true
 
-	case "Mutation.createPostgresBranch":
-		if e.ComplexityRoot.Mutation.CreatePostgresBranch == nil {
+	case "Mutation.createPostgresBackup":
+		if e.ComplexityRoot.Mutation.CreatePostgresBackup == nil {
 			break
 		}
 
-		args, err := ec.field_Mutation_createPostgresBranch_args(ctx, rawArgs)
+		args, err := ec.field_Mutation_createPostgresBackup_args(ctx, rawArgs)
 		if err != nil {
 			return 0, false
 		}
 
-		return e.ComplexityRoot.Mutation.CreatePostgresBranch(childComplexity, args["input"].(postgres.CreatePostgresBranchInput)), true
+		return e.ComplexityRoot.Mutation.CreatePostgresBackup(childComplexity, args["input"].(postgres.CreatePostgresBackupInput)), true
+
+	case "Mutation.createPostgresBackupDownload":
+		if e.ComplexityRoot.Mutation.CreatePostgresBackupDownload == nil {
+			break
+		}
+
+		args, err := ec.field_Mutation_createPostgresBackupDownload_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Mutation.CreatePostgresBackupDownload(childComplexity, args["input"].(postgres.CreatePostgresBackupDownloadInput)), true
 
 	case "Mutation.createSecret":
 		if e.ComplexityRoot.Mutation.CreateSecret == nil {
@@ -10526,18 +10400,6 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 
 		return e.ComplexityRoot.Mutation.CreateTeam(childComplexity, args["input"].(team.CreateTeamInput)), true
 
-	case "Mutation.createTunnel":
-		if e.ComplexityRoot.Mutation.CreateTunnel == nil {
-			break
-		}
-
-		args, err := ec.field_Mutation_createTunnel_args(ctx, rawArgs)
-		if err != nil {
-			return 0, false
-		}
-
-		return e.ComplexityRoot.Mutation.CreateTunnel(childComplexity, args["input"].(tunnel.CreateTunnelInput)), true
-
 	case "Mutation.createUnleashForTeam":
 		if e.ComplexityRoot.Mutation.CreateUnleashForTeam == nil {
 			break
@@ -10573,6 +10435,18 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Mutation.CreateValkeyCredentials(childComplexity, args["input"].(valkey.CreateValkeyCredentialsInput)), true
+
+	case "Mutation.createWebhook":
+		if e.ComplexityRoot.Mutation.CreateWebhook == nil {
+			break
+		}
+
+		args, err := ec.field_Mutation_createWebhook_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Mutation.CreateWebhook(childComplexity, args["input"].(webhook.CreateWebhookInput)), true
 
 	case "Mutation.deleteApplication":
 		if e.ComplexityRoot.Mutation.DeleteApplication == nil {
@@ -10646,17 +10520,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 
 		return e.ComplexityRoot.Mutation.DeletePostgres(childComplexity, args["input"].(postgres.DeletePostgresInput)), true
 
-	case "Mutation.deletePostgresBranch":
-		if e.ComplexityRoot.Mutation.DeletePostgresBranch == nil {
+	case "Mutation.deletePostgresBackup":
+		if e.ComplexityRoot.Mutation.DeletePostgresBackup == nil {
 			break
 		}
 
-		args, err := ec.field_Mutation_deletePostgresBranch_args(ctx, rawArgs)
+		args, err := ec.field_Mutation_deletePostgresBackup_args(ctx, rawArgs)
 		if err != nil {
 			return 0, false
 		}
 
-		return e.ComplexityRoot.Mutation.DeletePostgresBranch(childComplexity, args["input"].(postgres.DeletePostgresBranchInput)), true
+		return e.ComplexityRoot.Mutation.DeletePostgresBackup(childComplexity, args["input"].(postgres.DeletePostgresBackupInput)), true
 
 	case "Mutation.deleteSecret":
 		if e.ComplexityRoot.Mutation.DeleteSecret == nil {
@@ -10694,18 +10568,6 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 
 		return e.ComplexityRoot.Mutation.DeleteServiceAccountToken(childComplexity, args["input"].(serviceaccount.DeleteServiceAccountTokenInput)), true
 
-	case "Mutation.deleteTunnel":
-		if e.ComplexityRoot.Mutation.DeleteTunnel == nil {
-			break
-		}
-
-		args, err := ec.field_Mutation_deleteTunnel_args(ctx, rawArgs)
-		if err != nil {
-			return 0, false
-		}
-
-		return e.ComplexityRoot.Mutation.DeleteTunnel(childComplexity, args["input"].(tunnel.DeleteTunnelInput)), true
-
 	case "Mutation.deleteUnleashInstance":
 		if e.ComplexityRoot.Mutation.DeleteUnleashInstance == nil {
 			break
@@ -10730,6 +10592,30 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 
 		return e.ComplexityRoot.Mutation.DeleteValkey(childComplexity, args["input"].(valkey.DeleteValkeyInput)), true
 
+	case "Mutation.deleteVulnerabilitySuppressions":
+		if e.ComplexityRoot.Mutation.DeleteVulnerabilitySuppressions == nil {
+			break
+		}
+
+		args, err := ec.field_Mutation_deleteVulnerabilitySuppressions_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Mutation.DeleteVulnerabilitySuppressions(childComplexity, args["input"].(v0s.DeleteVulnerabilitySuppressionsInput)), true
+
+	case "Mutation.deleteWebhook":
+		if e.ComplexityRoot.Mutation.DeleteWebhook == nil {
+			break
+		}
+
+		args, err := ec.field_Mutation_deleteWebhook_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Mutation.DeleteWebhook(childComplexity, args["input"].(webhook.DeleteWebhookInput)), true
+
 	case "Mutation.disableReconciler":
 		if e.ComplexityRoot.Mutation.DisableReconciler == nil {
 			break
@@ -10753,6 +10639,18 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Mutation.EnableReconciler(childComplexity, args["input"].(reconciler.EnableReconcilerInput)), true
+
+	case "Mutation.grantUserAdmin":
+		if e.ComplexityRoot.Mutation.GrantUserAdmin == nil {
+			break
+		}
+
+		args, err := ec.field_Mutation_grantUserAdmin_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Mutation.GrantUserAdmin(childComplexity, args["input"].(user.GrantUserAdminInput)), true
 
 	case "Mutation.removeConfigValue":
 		if e.ComplexityRoot.Mutation.RemoveConfigValue == nil {
@@ -10862,6 +10760,18 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 
 		return e.ComplexityRoot.Mutation.RevokeTeamAccessToUnleash(childComplexity, args["input"].(unleash.RevokeTeamAccessToUnleashInput)), true
 
+	case "Mutation.revokeUserAdmin":
+		if e.ComplexityRoot.Mutation.RevokeUserAdmin == nil {
+			break
+		}
+
+		args, err := ec.field_Mutation_revokeUserAdmin_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Mutation.RevokeUserAdmin(childComplexity, args["input"].(user.RevokeUserAdminInput)), true
+
 	case "Mutation.setTeamMemberRole":
 		if e.ComplexityRoot.Mutation.SetTeamMemberRole == nil {
 			break
@@ -10873,6 +10783,18 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Mutation.SetTeamMemberRole(childComplexity, args["input"].(team.SetTeamMemberRoleInput)), true
+
+	case "Mutation.setVulnerabilitySuppressions":
+		if e.ComplexityRoot.Mutation.SetVulnerabilitySuppressions == nil {
+			break
+		}
+
+		args, err := ec.field_Mutation_setVulnerabilitySuppressions_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Mutation.SetVulnerabilitySuppressions(childComplexity, args["input"].(v0s.SetVulnerabilitySuppressionsInput)), true
 
 	case "Mutation.startOpenSearchMaintenance":
 		if e.ComplexityRoot.Mutation.StartOpenSearchMaintenance == nil {
@@ -10897,6 +10819,18 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Mutation.StartValkeyMaintenance(childComplexity, args["input"].(servicemaintenance.StartValkeyMaintenanceInput)), true
+
+	case "Mutation.testWebhook":
+		if e.ComplexityRoot.Mutation.TestWebhook == nil {
+			break
+		}
+
+		args, err := ec.field_Mutation_testWebhook_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Mutation.TestWebhook(childComplexity, args["input"].(webhook.TestWebhookInput)), true
 
 	case "Mutation.triggerJob":
 		if e.ComplexityRoot.Mutation.TriggerJob == nil {
@@ -10945,18 +10879,6 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Mutation.UpdateConfigValue(childComplexity, args["input"].(config.UpdateConfigValueInput)), true
-
-	case "Mutation.updateImageVulnerability":
-		if e.ComplexityRoot.Mutation.UpdateImageVulnerability == nil {
-			break
-		}
-
-		args, err := ec.field_Mutation_updateImageVulnerability_args(ctx, rawArgs)
-		if err != nil {
-			return 0, false
-		}
-
-		return e.ComplexityRoot.Mutation.UpdateImageVulnerability(childComplexity, args["input"].(vulnerability.UpdateImageVulnerabilityInput)), true
 
 	case "Mutation.updateJob":
 		if e.ComplexityRoot.Mutation.UpdateJob == nil {
@@ -11101,6 +11023,18 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Mutation.UpdateValkey(childComplexity, args["input"].(valkey.UpdateValkeyInput)), true
+
+	case "Mutation.updateWebhook":
+		if e.ComplexityRoot.Mutation.UpdateWebhook == nil {
+			break
+		}
+
+		args, err := ec.field_Mutation_updateWebhook_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Mutation.UpdateWebhook(childComplexity, args["input"].(webhook.UpdateWebhookInput)), true
 
 	case "Mutation.viewSecretValues":
 		if e.ComplexityRoot.Mutation.ViewSecretValues == nil {
@@ -11988,6 +11922,13 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 
 		return e.ComplexityRoot.OutboundNetworkPolicy.Rules(childComplexity), true
 
+	case "PageInfo.totalCount":
+		if e.ComplexityRoot.PageInfo.Count == nil {
+			break
+		}
+
+		return e.ComplexityRoot.PageInfo.Count(childComplexity), true
+
 	case "PageInfo.endCursor":
 		if e.ComplexityRoot.PageInfo.EndCursor == nil {
 			break
@@ -12030,20 +11971,6 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 
 		return e.ComplexityRoot.PageInfo.StartCursor(childComplexity), true
 
-	case "PageInfo.totalCount":
-		if e.ComplexityRoot.PageInfo.TotalCount == nil {
-			break
-		}
-
-		return e.ComplexityRoot.PageInfo.TotalCount(childComplexity), true
-
-	case "Postgres.activeBranch":
-		if e.ComplexityRoot.Postgres.ActiveBranch == nil {
-			break
-		}
-
-		return e.ComplexityRoot.Postgres.ActiveBranch(childComplexity), true
-
 	case "Postgres.activityLog":
 		if e.ComplexityRoot.Postgres.ActivityLog == nil {
 			break
@@ -12056,36 +11983,47 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 
 		return e.ComplexityRoot.Postgres.ActivityLog(childComplexity, args["first"].(*int), args["after"].(*pagination.Cursor), args["last"].(*int), args["before"].(*pagination.Cursor), args["filter"].(*activitylog.ActivityLogFilter)), true
 
-	case "Postgres.branch":
-		if e.ComplexityRoot.Postgres.Branch == nil {
+	case "Postgres.autoExplain":
+		if e.ComplexityRoot.Postgres.AutoExplain == nil {
 			break
 		}
 
-		args, err := ec.field_Postgres_branch_args(ctx, rawArgs)
-		if err != nil {
-			return 0, false
-		}
+		return e.ComplexityRoot.Postgres.AutoExplain(childComplexity), true
 
-		return e.ComplexityRoot.Postgres.Branch(childComplexity, args["name"].(string)), true
-
-	case "Postgres.branches":
-		if e.ComplexityRoot.Postgres.Branches == nil {
+	case "Postgres.backupRetentionDays":
+		if e.ComplexityRoot.Postgres.BackupRetentionDays == nil {
 			break
 		}
 
-		args, err := ec.field_Postgres_branches_args(ctx, rawArgs)
-		if err != nil {
-			return 0, false
-		}
+		return e.ComplexityRoot.Postgres.BackupRetentionDays(childComplexity), true
 
-		return e.ComplexityRoot.Postgres.Branches(childComplexity, args["first"].(*int), args["after"].(*pagination.Cursor), args["last"].(*int), args["before"].(*pagination.Cursor), args["orderBy"].(*postgres.PostgresBranchOrder)), true
-
-	case "Postgres.desiredActiveBranch":
-		if e.ComplexityRoot.Postgres.DesiredActiveBranch == nil {
+	case "Postgres.configuration":
+		if e.ComplexityRoot.Postgres.Configuration == nil {
 			break
 		}
 
-		return e.ComplexityRoot.Postgres.DesiredActiveBranch(childComplexity), true
+		return e.ComplexityRoot.Postgres.Configuration(childComplexity), true
+
+	case "Postgres.cost":
+		if e.ComplexityRoot.Postgres.Cost == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Postgres.Cost(childComplexity), true
+
+	case "Postgres.createdAt":
+		if e.ComplexityRoot.Postgres.CreatedAt == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Postgres.CreatedAt(childComplexity), true
+
+	case "Postgres.earliestRestoreTime":
+		if e.ComplexityRoot.Postgres.EarliestRestoreTime == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Postgres.EarliestRestoreTime(childComplexity), true
 
 	case "Postgres.extensions":
 		if e.ComplexityRoot.Postgres.Extensions == nil {
@@ -12108,6 +12046,18 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 
 		return e.ComplexityRoot.Postgres.ID(childComplexity), true
 
+	case "Postgres.issues":
+		if e.ComplexityRoot.Postgres.Issues == nil {
+			break
+		}
+
+		args, err := ec.field_Postgres_issues_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Postgres.Issues(childComplexity, args["first"].(*int), args["after"].(*pagination.Cursor), args["last"].(*int), args["before"].(*pagination.Cursor), args["orderBy"].(*issue.IssueOrder), args["filter"].(*issue.ResourceIssueFilter)), true
+
 	case "Postgres.labels":
 		if e.ComplexityRoot.Postgres.Labels == nil {
 			break
@@ -12129,12 +12079,26 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 
 		return e.ComplexityRoot.Postgres.Name(childComplexity), true
 
+	case "Postgres.recovery":
+		if e.ComplexityRoot.Postgres.Recovery == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Postgres.Recovery(childComplexity), true
+
 	case "Postgres.resources":
 		if e.ComplexityRoot.Postgres.Resources == nil {
 			break
 		}
 
 		return e.ComplexityRoot.Postgres.Resources(childComplexity), true
+
+	case "Postgres.state":
+		if e.ComplexityRoot.Postgres.State == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Postgres.State(childComplexity), true
 
 	case "Postgres.team":
 		if e.ComplexityRoot.Postgres.Team == nil {
@@ -12204,12 +12168,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 
 		return e.ComplexityRoot.PostgresAccess.Name(childComplexity), true
 
-	case "PostgresAccess.postgresBranch":
-		if e.ComplexityRoot.PostgresAccess.PostgresBranch == nil {
+	case "PostgresAccess.postgres":
+		if e.ComplexityRoot.PostgresAccess.Postgres == nil {
 			break
 		}
 
-		return e.ComplexityRoot.PostgresAccess.PostgresBranch(childComplexity), true
+		return e.ComplexityRoot.PostgresAccess.Postgres(childComplexity), true
 
 	case "PostgresAccess.relayAccess":
 		if e.ComplexityRoot.PostgresAccess.RelayAccess == nil {
@@ -12288,442 +12252,243 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 
 		return e.ComplexityRoot.PostgresAccessConnectionDetails.Username(childComplexity), true
 
-	case "PostgresBranch.configuration":
-		if e.ComplexityRoot.PostgresBranch.Configuration == nil {
+	case "PostgresBackup.completedAt":
+		if e.ComplexityRoot.PostgresBackup.CompletedAt == nil {
 			break
 		}
 
-		return e.ComplexityRoot.PostgresBranch.Configuration(childComplexity), true
+		return e.ComplexityRoot.PostgresBackup.CompletedAt(childComplexity), true
 
-	case "PostgresBranch.createdAt":
-		if e.ComplexityRoot.PostgresBranch.CreatedAt == nil {
+	case "PostgresBackup.createdAt":
+		if e.ComplexityRoot.PostgresBackup.CreatedAt == nil {
 			break
 		}
 
-		return e.ComplexityRoot.PostgresBranch.CreatedAt(childComplexity), true
+		return e.ComplexityRoot.PostgresBackup.CreatedAt(childComplexity), true
 
-	case "PostgresBranch.earliestRestoreTime":
-		if e.ComplexityRoot.PostgresBranch.EarliestRestoreTime == nil {
+	case "PostgresBackup.diskSize":
+		if e.ComplexityRoot.PostgresBackup.DiskSize == nil {
 			break
 		}
 
-		return e.ComplexityRoot.PostgresBranch.EarliestRestoreTime(childComplexity), true
+		return e.ComplexityRoot.PostgresBackup.DiskSize(childComplexity), true
 
-	case "PostgresBranch.id":
-		if e.ComplexityRoot.PostgresBranch.ID == nil {
+	case "PostgresBackup.errorMessage":
+		if e.ComplexityRoot.PostgresBackup.ErrorMessage == nil {
 			break
 		}
 
-		return e.ComplexityRoot.PostgresBranch.ID(childComplexity), true
+		return e.ComplexityRoot.PostgresBackup.ErrorMessage(childComplexity), true
 
-	case "PostgresBranch.issues":
-		if e.ComplexityRoot.PostgresBranch.Issues == nil {
+	case "PostgresBackup.expiresAt":
+		if e.ComplexityRoot.PostgresBackup.ExpiresAt == nil {
 			break
 		}
 
-		args, err := ec.field_PostgresBranch_issues_args(ctx, rawArgs)
-		if err != nil {
-			return 0, false
-		}
+		return e.ComplexityRoot.PostgresBackup.ExpiresAt(childComplexity), true
 
-		return e.ComplexityRoot.PostgresBranch.Issues(childComplexity, args["first"].(*int), args["after"].(*pagination.Cursor), args["last"].(*int), args["before"].(*pagination.Cursor), args["orderBy"].(*issue.IssueOrder), args["filter"].(*issue.ResourceIssueFilter)), true
-
-	case "PostgresBranch.labels":
-		if e.ComplexityRoot.PostgresBranch.Labels == nil {
+	case "PostgresBackup.extensions":
+		if e.ComplexityRoot.PostgresBackup.Extensions == nil {
 			break
 		}
 
-		return e.ComplexityRoot.PostgresBranch.Labels(childComplexity), true
+		return e.ComplexityRoot.PostgresBackup.Extensions(childComplexity), true
 
-	case "PostgresBranch.name":
-		if e.ComplexityRoot.PostgresBranch.Name == nil {
+	case "PostgresBackup.id":
+		if e.ComplexityRoot.PostgresBackup.ID == nil {
 			break
 		}
 
-		return e.ComplexityRoot.PostgresBranch.Name(childComplexity), true
+		return e.ComplexityRoot.PostgresBackup.ID(childComplexity), true
 
-	case "PostgresBranch.postgres":
-		if e.ComplexityRoot.PostgresBranch.Postgres == nil {
+	case "PostgresBackup.majorVersion":
+		if e.ComplexityRoot.PostgresBackup.MajorVersion == nil {
 			break
 		}
 
-		return e.ComplexityRoot.PostgresBranch.Postgres(childComplexity), true
+		return e.ComplexityRoot.PostgresBackup.MajorVersion(childComplexity), true
 
-	case "PostgresBranch.state":
-		if e.ComplexityRoot.PostgresBranch.State == nil {
+	case "PostgresBackup.name":
+		if e.ComplexityRoot.PostgresBackup.Name == nil {
 			break
 		}
 
-		return e.ComplexityRoot.PostgresBranch.State(childComplexity), true
+		return e.ComplexityRoot.PostgresBackup.Name(childComplexity), true
 
-	case "PostgresBranch.team":
-		if e.ComplexityRoot.PostgresBranch.Team == nil {
+	case "PostgresBackup.phase":
+		if e.ComplexityRoot.PostgresBackup.Phase == nil {
 			break
 		}
 
-		return e.ComplexityRoot.PostgresBranch.Team(childComplexity), true
+		return e.ComplexityRoot.PostgresBackup.Phase(childComplexity), true
 
-	case "PostgresBranch.teamEnvironment":
-		if e.ComplexityRoot.PostgresBranch.TeamEnvironment == nil {
+	case "PostgresBackup.retentionDays":
+		if e.ComplexityRoot.PostgresBackup.RetentionDays == nil {
 			break
 		}
 
-		return e.ComplexityRoot.PostgresBranch.TeamEnvironment(childComplexity), true
+		return e.ComplexityRoot.PostgresBackup.RetentionDays(childComplexity), true
 
-	case "PostgresBranch.workloads":
-		if e.ComplexityRoot.PostgresBranch.Workloads == nil {
+	case "PostgresBackup.sizeBytes":
+		if e.ComplexityRoot.PostgresBackup.SizeBytes == nil {
 			break
 		}
 
-		args, err := ec.field_PostgresBranch_workloads_args(ctx, rawArgs)
-		if err != nil {
-			return 0, false
-		}
+		return e.ComplexityRoot.PostgresBackup.SizeBytes(childComplexity), true
 
-		return e.ComplexityRoot.PostgresBranch.Workloads(childComplexity, args["first"].(*int), args["after"].(*pagination.Cursor), args["last"].(*int), args["before"].(*pagination.Cursor)), true
-
-	case "PostgresBranchActivatedActivityLogEntry.actor":
-		if e.ComplexityRoot.PostgresBranchActivatedActivityLogEntry.Actor == nil {
+	case "PostgresBackup.sourcePostgres":
+		if e.ComplexityRoot.PostgresBackup.SourcePostgres == nil {
 			break
 		}
 
-		return e.ComplexityRoot.PostgresBranchActivatedActivityLogEntry.Actor(childComplexity), true
+		return e.ComplexityRoot.PostgresBackup.SourcePostgres(childComplexity), true
 
-	case "PostgresBranchActivatedActivityLogEntry.createdAt":
-		if e.ComplexityRoot.PostgresBranchActivatedActivityLogEntry.CreatedAt == nil {
+	case "PostgresBackup.startedAt":
+		if e.ComplexityRoot.PostgresBackup.StartedAt == nil {
 			break
 		}
 
-		return e.ComplexityRoot.PostgresBranchActivatedActivityLogEntry.CreatedAt(childComplexity), true
+		return e.ComplexityRoot.PostgresBackup.StartedAt(childComplexity), true
 
-	case "PostgresBranchActivatedActivityLogEntry.data":
-		if e.ComplexityRoot.PostgresBranchActivatedActivityLogEntry.Data == nil {
+	case "PostgresBackup.team":
+		if e.ComplexityRoot.PostgresBackup.Team == nil {
 			break
 		}
 
-		return e.ComplexityRoot.PostgresBranchActivatedActivityLogEntry.Data(childComplexity), true
+		return e.ComplexityRoot.PostgresBackup.Team(childComplexity), true
 
-	case "PostgresBranchActivatedActivityLogEntry.environmentName":
-		if e.ComplexityRoot.PostgresBranchActivatedActivityLogEntry.EnvironmentName == nil {
+	case "PostgresBackup.teamEnvironment":
+		if e.ComplexityRoot.PostgresBackup.TeamEnvironment == nil {
 			break
 		}
 
-		return e.ComplexityRoot.PostgresBranchActivatedActivityLogEntry.EnvironmentName(childComplexity), true
+		return e.ComplexityRoot.PostgresBackup.TeamEnvironment(childComplexity), true
 
-	case "PostgresBranchActivatedActivityLogEntry.gitHubActorClaims":
-		if e.ComplexityRoot.PostgresBranchActivatedActivityLogEntry.GitHubActorClaims == nil {
+	case "PostgresBackupActivityLogEntry.actor":
+		if e.ComplexityRoot.PostgresBackupActivityLogEntry.Actor == nil {
 			break
 		}
 
-		return e.ComplexityRoot.PostgresBranchActivatedActivityLogEntry.GitHubActorClaims(childComplexity), true
+		return e.ComplexityRoot.PostgresBackupActivityLogEntry.Actor(childComplexity), true
 
-	case "PostgresBranchActivatedActivityLogEntry.id":
-		if e.ComplexityRoot.PostgresBranchActivatedActivityLogEntry.ID == nil {
+	case "PostgresBackupActivityLogEntry.createdAt":
+		if e.ComplexityRoot.PostgresBackupActivityLogEntry.CreatedAt == nil {
 			break
 		}
 
-		return e.ComplexityRoot.PostgresBranchActivatedActivityLogEntry.ID(childComplexity), true
+		return e.ComplexityRoot.PostgresBackupActivityLogEntry.CreatedAt(childComplexity), true
 
-	case "PostgresBranchActivatedActivityLogEntry.message":
-		if e.ComplexityRoot.PostgresBranchActivatedActivityLogEntry.Message == nil {
+	case "PostgresBackupActivityLogEntry.environmentName":
+		if e.ComplexityRoot.PostgresBackupActivityLogEntry.EnvironmentName == nil {
 			break
 		}
 
-		return e.ComplexityRoot.PostgresBranchActivatedActivityLogEntry.Message(childComplexity), true
+		return e.ComplexityRoot.PostgresBackupActivityLogEntry.EnvironmentName(childComplexity), true
 
-	case "PostgresBranchActivatedActivityLogEntry.resourceName":
-		if e.ComplexityRoot.PostgresBranchActivatedActivityLogEntry.ResourceName == nil {
+	case "PostgresBackupActivityLogEntry.gitHubActorClaims":
+		if e.ComplexityRoot.PostgresBackupActivityLogEntry.GitHubActorClaims == nil {
 			break
 		}
 
-		return e.ComplexityRoot.PostgresBranchActivatedActivityLogEntry.ResourceName(childComplexity), true
+		return e.ComplexityRoot.PostgresBackupActivityLogEntry.GitHubActorClaims(childComplexity), true
 
-	case "PostgresBranchActivatedActivityLogEntry.resourceType":
-		if e.ComplexityRoot.PostgresBranchActivatedActivityLogEntry.ResourceType == nil {
+	case "PostgresBackupActivityLogEntry.id":
+		if e.ComplexityRoot.PostgresBackupActivityLogEntry.ID == nil {
 			break
 		}
 
-		return e.ComplexityRoot.PostgresBranchActivatedActivityLogEntry.ResourceType(childComplexity), true
+		return e.ComplexityRoot.PostgresBackupActivityLogEntry.ID(childComplexity), true
 
-	case "PostgresBranchActivatedActivityLogEntry.teamSlug":
-		if e.ComplexityRoot.PostgresBranchActivatedActivityLogEntry.TeamSlug == nil {
+	case "PostgresBackupActivityLogEntry.message":
+		if e.ComplexityRoot.PostgresBackupActivityLogEntry.Message == nil {
 			break
 		}
 
-		return e.ComplexityRoot.PostgresBranchActivatedActivityLogEntry.TeamSlug(childComplexity), true
+		return e.ComplexityRoot.PostgresBackupActivityLogEntry.Message(childComplexity), true
 
-	case "PostgresBranchActivityLogEntryData.branch":
-		if e.ComplexityRoot.PostgresBranchActivityLogEntryData.Branch == nil {
+	case "PostgresBackupActivityLogEntry.resourceName":
+		if e.ComplexityRoot.PostgresBackupActivityLogEntry.ResourceName == nil {
 			break
 		}
 
-		return e.ComplexityRoot.PostgresBranchActivityLogEntryData.Branch(childComplexity), true
+		return e.ComplexityRoot.PostgresBackupActivityLogEntry.ResourceName(childComplexity), true
 
-	case "PostgresBranchActivityLogEntryData.sourceBranch":
-		if e.ComplexityRoot.PostgresBranchActivityLogEntryData.SourceBranch == nil {
+	case "PostgresBackupActivityLogEntry.resourceType":
+		if e.ComplexityRoot.PostgresBackupActivityLogEntry.ResourceType == nil {
 			break
 		}
 
-		return e.ComplexityRoot.PostgresBranchActivityLogEntryData.SourceBranch(childComplexity), true
+		return e.ComplexityRoot.PostgresBackupActivityLogEntry.ResourceType(childComplexity), true
 
-	case "PostgresBranchActivityLogEntryData.targetTime":
-		if e.ComplexityRoot.PostgresBranchActivityLogEntryData.TargetTime == nil {
+	case "PostgresBackupActivityLogEntry.teamSlug":
+		if e.ComplexityRoot.PostgresBackupActivityLogEntry.TeamSlug == nil {
 			break
 		}
 
-		return e.ComplexityRoot.PostgresBranchActivityLogEntryData.TargetTime(childComplexity), true
+		return e.ComplexityRoot.PostgresBackupActivityLogEntry.TeamSlug(childComplexity), true
 
-	case "PostgresBranchConnection.edges":
-		if e.ComplexityRoot.PostgresBranchConnection.Edges == nil {
+	case "PostgresBackupConnection.edges":
+		if e.ComplexityRoot.PostgresBackupConnection.Edges == nil {
 			break
 		}
 
-		return e.ComplexityRoot.PostgresBranchConnection.Edges(childComplexity), true
+		return e.ComplexityRoot.PostgresBackupConnection.Edges(childComplexity), true
 
-	case "PostgresBranchConnection.facets":
-		if e.ComplexityRoot.PostgresBranchConnection.Facets == nil {
+	case "PostgresBackupConnection.nodes":
+		if e.ComplexityRoot.PostgresBackupConnection.Nodes == nil {
 			break
 		}
 
-		return e.ComplexityRoot.PostgresBranchConnection.Facets(childComplexity), true
+		return e.ComplexityRoot.PostgresBackupConnection.Nodes(childComplexity), true
 
-	case "PostgresBranchConnection.nodes":
-		if e.ComplexityRoot.PostgresBranchConnection.Nodes == nil {
+	case "PostgresBackupConnection.pageInfo":
+		if e.ComplexityRoot.PostgresBackupConnection.PageInfo == nil {
 			break
 		}
 
-		return e.ComplexityRoot.PostgresBranchConnection.Nodes(childComplexity), true
+		return e.ComplexityRoot.PostgresBackupConnection.PageInfo(childComplexity), true
 
-	case "PostgresBranchConnection.pageInfo":
-		if e.ComplexityRoot.PostgresBranchConnection.PageInfo == nil {
+	case "PostgresBackupDownloadFile.key":
+		if e.ComplexityRoot.PostgresBackupDownloadFile.Key == nil {
 			break
 		}
 
-		return e.ComplexityRoot.PostgresBranchConnection.PageInfo(childComplexity), true
+		return e.ComplexityRoot.PostgresBackupDownloadFile.Key(childComplexity), true
 
-	case "PostgresBranchCreatedActivityLogEntry.actor":
-		if e.ComplexityRoot.PostgresBranchCreatedActivityLogEntry.Actor == nil {
+	case "PostgresBackupDownloadFile.sha256":
+		if e.ComplexityRoot.PostgresBackupDownloadFile.SHA256 == nil {
 			break
 		}
 
-		return e.ComplexityRoot.PostgresBranchCreatedActivityLogEntry.Actor(childComplexity), true
+		return e.ComplexityRoot.PostgresBackupDownloadFile.SHA256(childComplexity), true
 
-	case "PostgresBranchCreatedActivityLogEntry.createdAt":
-		if e.ComplexityRoot.PostgresBranchCreatedActivityLogEntry.CreatedAt == nil {
+	case "PostgresBackupDownloadFile.sizeBytes":
+		if e.ComplexityRoot.PostgresBackupDownloadFile.SizeBytes == nil {
 			break
 		}
 
-		return e.ComplexityRoot.PostgresBranchCreatedActivityLogEntry.CreatedAt(childComplexity), true
+		return e.ComplexityRoot.PostgresBackupDownloadFile.SizeBytes(childComplexity), true
 
-	case "PostgresBranchCreatedActivityLogEntry.data":
-		if e.ComplexityRoot.PostgresBranchCreatedActivityLogEntry.Data == nil {
+	case "PostgresBackupDownloadFile.url":
+		if e.ComplexityRoot.PostgresBackupDownloadFile.URL == nil {
 			break
 		}
 
-		return e.ComplexityRoot.PostgresBranchCreatedActivityLogEntry.Data(childComplexity), true
+		return e.ComplexityRoot.PostgresBackupDownloadFile.URL(childComplexity), true
 
-	case "PostgresBranchCreatedActivityLogEntry.environmentName":
-		if e.ComplexityRoot.PostgresBranchCreatedActivityLogEntry.EnvironmentName == nil {
+	case "PostgresBackupEdge.cursor":
+		if e.ComplexityRoot.PostgresBackupEdge.Cursor == nil {
 			break
 		}
 
-		return e.ComplexityRoot.PostgresBranchCreatedActivityLogEntry.EnvironmentName(childComplexity), true
+		return e.ComplexityRoot.PostgresBackupEdge.Cursor(childComplexity), true
 
-	case "PostgresBranchCreatedActivityLogEntry.gitHubActorClaims":
-		if e.ComplexityRoot.PostgresBranchCreatedActivityLogEntry.GitHubActorClaims == nil {
+	case "PostgresBackupEdge.node":
+		if e.ComplexityRoot.PostgresBackupEdge.Node == nil {
 			break
 		}
 
-		return e.ComplexityRoot.PostgresBranchCreatedActivityLogEntry.GitHubActorClaims(childComplexity), true
-
-	case "PostgresBranchCreatedActivityLogEntry.id":
-		if e.ComplexityRoot.PostgresBranchCreatedActivityLogEntry.ID == nil {
-			break
-		}
-
-		return e.ComplexityRoot.PostgresBranchCreatedActivityLogEntry.ID(childComplexity), true
-
-	case "PostgresBranchCreatedActivityLogEntry.message":
-		if e.ComplexityRoot.PostgresBranchCreatedActivityLogEntry.Message == nil {
-			break
-		}
-
-		return e.ComplexityRoot.PostgresBranchCreatedActivityLogEntry.Message(childComplexity), true
-
-	case "PostgresBranchCreatedActivityLogEntry.resourceName":
-		if e.ComplexityRoot.PostgresBranchCreatedActivityLogEntry.ResourceName == nil {
-			break
-		}
-
-		return e.ComplexityRoot.PostgresBranchCreatedActivityLogEntry.ResourceName(childComplexity), true
-
-	case "PostgresBranchCreatedActivityLogEntry.resourceType":
-		if e.ComplexityRoot.PostgresBranchCreatedActivityLogEntry.ResourceType == nil {
-			break
-		}
-
-		return e.ComplexityRoot.PostgresBranchCreatedActivityLogEntry.ResourceType(childComplexity), true
-
-	case "PostgresBranchCreatedActivityLogEntry.teamSlug":
-		if e.ComplexityRoot.PostgresBranchCreatedActivityLogEntry.TeamSlug == nil {
-			break
-		}
-
-		return e.ComplexityRoot.PostgresBranchCreatedActivityLogEntry.TeamSlug(childComplexity), true
-
-	case "PostgresBranchDeletedActivityLogEntry.actor":
-		if e.ComplexityRoot.PostgresBranchDeletedActivityLogEntry.Actor == nil {
-			break
-		}
-
-		return e.ComplexityRoot.PostgresBranchDeletedActivityLogEntry.Actor(childComplexity), true
-
-	case "PostgresBranchDeletedActivityLogEntry.createdAt":
-		if e.ComplexityRoot.PostgresBranchDeletedActivityLogEntry.CreatedAt == nil {
-			break
-		}
-
-		return e.ComplexityRoot.PostgresBranchDeletedActivityLogEntry.CreatedAt(childComplexity), true
-
-	case "PostgresBranchDeletedActivityLogEntry.data":
-		if e.ComplexityRoot.PostgresBranchDeletedActivityLogEntry.Data == nil {
-			break
-		}
-
-		return e.ComplexityRoot.PostgresBranchDeletedActivityLogEntry.Data(childComplexity), true
-
-	case "PostgresBranchDeletedActivityLogEntry.environmentName":
-		if e.ComplexityRoot.PostgresBranchDeletedActivityLogEntry.EnvironmentName == nil {
-			break
-		}
-
-		return e.ComplexityRoot.PostgresBranchDeletedActivityLogEntry.EnvironmentName(childComplexity), true
-
-	case "PostgresBranchDeletedActivityLogEntry.gitHubActorClaims":
-		if e.ComplexityRoot.PostgresBranchDeletedActivityLogEntry.GitHubActorClaims == nil {
-			break
-		}
-
-		return e.ComplexityRoot.PostgresBranchDeletedActivityLogEntry.GitHubActorClaims(childComplexity), true
-
-	case "PostgresBranchDeletedActivityLogEntry.id":
-		if e.ComplexityRoot.PostgresBranchDeletedActivityLogEntry.ID == nil {
-			break
-		}
-
-		return e.ComplexityRoot.PostgresBranchDeletedActivityLogEntry.ID(childComplexity), true
-
-	case "PostgresBranchDeletedActivityLogEntry.message":
-		if e.ComplexityRoot.PostgresBranchDeletedActivityLogEntry.Message == nil {
-			break
-		}
-
-		return e.ComplexityRoot.PostgresBranchDeletedActivityLogEntry.Message(childComplexity), true
-
-	case "PostgresBranchDeletedActivityLogEntry.resourceName":
-		if e.ComplexityRoot.PostgresBranchDeletedActivityLogEntry.ResourceName == nil {
-			break
-		}
-
-		return e.ComplexityRoot.PostgresBranchDeletedActivityLogEntry.ResourceName(childComplexity), true
-
-	case "PostgresBranchDeletedActivityLogEntry.resourceType":
-		if e.ComplexityRoot.PostgresBranchDeletedActivityLogEntry.ResourceType == nil {
-			break
-		}
-
-		return e.ComplexityRoot.PostgresBranchDeletedActivityLogEntry.ResourceType(childComplexity), true
-
-	case "PostgresBranchDeletedActivityLogEntry.teamSlug":
-		if e.ComplexityRoot.PostgresBranchDeletedActivityLogEntry.TeamSlug == nil {
-			break
-		}
-
-		return e.ComplexityRoot.PostgresBranchDeletedActivityLogEntry.TeamSlug(childComplexity), true
-
-	case "PostgresBranchEdge.cursor":
-		if e.ComplexityRoot.PostgresBranchEdge.Cursor == nil {
-			break
-		}
-
-		return e.ComplexityRoot.PostgresBranchEdge.Cursor(childComplexity), true
-
-	case "PostgresBranchEdge.node":
-		if e.ComplexityRoot.PostgresBranchEdge.Node == nil {
-			break
-		}
-
-		return e.ComplexityRoot.PostgresBranchEdge.Node(childComplexity), true
-
-	case "PostgresBranchFacets.environments":
-		if e.ComplexityRoot.PostgresBranchFacets.Environments == nil {
-			break
-		}
-
-		return e.ComplexityRoot.PostgresBranchFacets.Environments(childComplexity), true
-
-	case "PostgresBranchFacets.labels":
-		if e.ComplexityRoot.PostgresBranchFacets.Labels == nil {
-			break
-		}
-
-		return e.ComplexityRoot.PostgresBranchFacets.Labels(childComplexity), true
-
-	case "PostgresBranchFacets.states":
-		if e.ComplexityRoot.PostgresBranchFacets.States == nil {
-			break
-		}
-
-		return e.ComplexityRoot.PostgresBranchFacets.States(childComplexity), true
-
-	case "PostgresBranchIssue.branch":
-		if e.ComplexityRoot.PostgresBranchIssue.Branch == nil {
-			break
-		}
-
-		return e.ComplexityRoot.PostgresBranchIssue.Branch(childComplexity), true
-
-	case "PostgresBranchIssue.id":
-		if e.ComplexityRoot.PostgresBranchIssue.ID == nil {
-			break
-		}
-
-		return e.ComplexityRoot.PostgresBranchIssue.ID(childComplexity), true
-
-	case "PostgresBranchIssue.message":
-		if e.ComplexityRoot.PostgresBranchIssue.Message == nil {
-			break
-		}
-
-		return e.ComplexityRoot.PostgresBranchIssue.Message(childComplexity), true
-
-	case "PostgresBranchIssue.severity":
-		if e.ComplexityRoot.PostgresBranchIssue.Severity == nil {
-			break
-		}
-
-		return e.ComplexityRoot.PostgresBranchIssue.Severity(childComplexity), true
-
-	case "PostgresBranchIssue.teamEnvironment":
-		if e.ComplexityRoot.PostgresBranchIssue.TeamEnvironment == nil {
-			break
-		}
-
-		return e.ComplexityRoot.PostgresBranchIssue.TeamEnvironment(childComplexity), true
-
-	case "PostgresBranchStateFacetItem.count":
-		if e.ComplexityRoot.PostgresBranchStateFacetItem.Count == nil {
-			break
-		}
-
-		return e.ComplexityRoot.PostgresBranchStateFacetItem.Count(childComplexity), true
-
-	case "PostgresBranchStateFacetItem.state":
-		if e.ComplexityRoot.PostgresBranchStateFacetItem.State == nil {
-			break
-		}
-
-		return e.ComplexityRoot.PostgresBranchStateFacetItem.State(childComplexity), true
+		return e.ComplexityRoot.PostgresBackupEdge.Node(childComplexity), true
 
 	case "PostgresConfiguration.parameters":
 		if e.ComplexityRoot.PostgresConfiguration.Parameters == nil {
@@ -12759,6 +12524,39 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.PostgresConnection.PageInfo(childComplexity), true
+
+	case "PostgresCost.daily":
+		if e.ComplexityRoot.PostgresCost.Daily == nil {
+			break
+		}
+
+		args, err := ec.field_PostgresCost_daily_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.PostgresCost.Daily(childComplexity, args["from"].(scalar.Date), args["to"].(scalar.Date)), true
+
+	case "PostgresCost.monthly":
+		if e.ComplexityRoot.PostgresCost.Monthly == nil {
+			break
+		}
+
+		return e.ComplexityRoot.PostgresCost.Monthly(childComplexity), true
+
+	case "PostgresCostPeriod.series":
+		if e.ComplexityRoot.PostgresCostPeriod.Series == nil {
+			break
+		}
+
+		return e.ComplexityRoot.PostgresCostPeriod.Series(childComplexity), true
+
+	case "PostgresCostPeriod.sum":
+		if e.ComplexityRoot.PostgresCostPeriod.Sum == nil {
+			break
+		}
+
+		return e.ComplexityRoot.PostgresCostPeriod.Sum(childComplexity), true
 
 	case "PostgresCreatedActivityLogEntry.actor":
 		if e.ComplexityRoot.PostgresCreatedActivityLogEntry.Actor == nil {
@@ -12991,6 +12789,41 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 
 		return e.ComplexityRoot.PostgresGrantAccessActivityLogEntryData.Until(childComplexity), true
 
+	case "PostgresIssue.id":
+		if e.ComplexityRoot.PostgresIssue.ID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.PostgresIssue.ID(childComplexity), true
+
+	case "PostgresIssue.message":
+		if e.ComplexityRoot.PostgresIssue.Message == nil {
+			break
+		}
+
+		return e.ComplexityRoot.PostgresIssue.Message(childComplexity), true
+
+	case "PostgresIssue.postgres":
+		if e.ComplexityRoot.PostgresIssue.Postgres == nil {
+			break
+		}
+
+		return e.ComplexityRoot.PostgresIssue.Postgres(childComplexity), true
+
+	case "PostgresIssue.severity":
+		if e.ComplexityRoot.PostgresIssue.Severity == nil {
+			break
+		}
+
+		return e.ComplexityRoot.PostgresIssue.Severity(childComplexity), true
+
+	case "PostgresIssue.teamEnvironment":
+		if e.ComplexityRoot.PostgresIssue.TeamEnvironment == nil {
+			break
+		}
+
+		return e.ComplexityRoot.PostgresIssue.TeamEnvironment(childComplexity), true
+
 	case "PostgresParameter.name":
 		if e.ComplexityRoot.PostgresParameter.Name == nil {
 			break
@@ -13166,6 +12999,41 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 
 		return e.ComplexityRoot.PostgresPersonalAccessCreatedActivityLogEntryData.Username(childComplexity), true
 
+	case "PostgresRecovery.backupName":
+		if e.ComplexityRoot.PostgresRecovery.BackupName == nil {
+			break
+		}
+
+		return e.ComplexityRoot.PostgresRecovery.BackupName(childComplexity), true
+
+	case "PostgresRecovery.completed":
+		if e.ComplexityRoot.PostgresRecovery.Completed == nil {
+			break
+		}
+
+		return e.ComplexityRoot.PostgresRecovery.Completed(childComplexity), true
+
+	case "PostgresRecovery.failureMessage":
+		if e.ComplexityRoot.PostgresRecovery.FailureMessage == nil {
+			break
+		}
+
+		return e.ComplexityRoot.PostgresRecovery.FailureMessage(childComplexity), true
+
+	case "PostgresRecovery.sourcePostgres":
+		if e.ComplexityRoot.PostgresRecovery.SourcePostgres == nil {
+			break
+		}
+
+		return e.ComplexityRoot.PostgresRecovery.SourcePostgres(childComplexity), true
+
+	case "PostgresRecovery.targetTime":
+		if e.ComplexityRoot.PostgresRecovery.TargetTime == nil {
+			break
+		}
+
+		return e.ComplexityRoot.PostgresRecovery.TargetTime(childComplexity), true
+
 	case "PostgresResources.cpu":
 		if e.ComplexityRoot.PostgresResources.CPU == nil {
 			break
@@ -13285,12 +13153,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 
 		return e.ComplexityRoot.PostgresUpdatedActivityLogEntryDataUpdatedField.OldValue(childComplexity), true
 
-	case "PostgresWorkload.branch":
-		if e.ComplexityRoot.PostgresWorkload.Branch == nil {
+	case "PostgresWorkload.postgres":
+		if e.ComplexityRoot.PostgresWorkload.Postgres == nil {
 			break
 		}
 
-		return e.ComplexityRoot.PostgresWorkload.Branch(childComplexity), true
+		return e.ComplexityRoot.PostgresWorkload.Postgres(childComplexity), true
 
 	case "PostgresWorkload.workload":
 		if e.ComplexityRoot.PostgresWorkload.Workload == nil {
@@ -13456,19 +13324,7 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 			return 0, false
 		}
 
-		return e.ComplexityRoot.Query.ActivityLog(childComplexity, args["first"].(*int), args["after"].(*pagination.Cursor), args["last"].(*int), args["before"].(*pagination.Cursor), args["filter"].(*activitylog.ActivityLogFilter)), true
-
-	case "Query.cve":
-		if e.ComplexityRoot.Query.CVE == nil {
-			break
-		}
-
-		args, err := ec.field_Query_cve_args(ctx, rawArgs)
-		if err != nil {
-			return 0, false
-		}
-
-		return e.ComplexityRoot.Query.CVE(childComplexity, args["identifier"].(string)), true
+		return e.ComplexityRoot.Query.ActivityLog(childComplexity, args["first"].(*int), args["after"].(*pagination.Cursor), args["last"].(*int), args["before"].(*pagination.Cursor), args["filter"].(*activitylog.TenantActivityLogFilter)), true
 
 	case "Query.costMonthlySummary":
 		if e.ComplexityRoot.Query.CostMonthlySummary == nil {
@@ -13488,18 +13344,6 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Query.CurrentUnitPrices(childComplexity), true
-
-	case "Query.cves":
-		if e.ComplexityRoot.Query.Cves == nil {
-			break
-		}
-
-		args, err := ec.field_Query_cves_args(ctx, rawArgs)
-		if err != nil {
-			return 0, false
-		}
-
-		return e.ComplexityRoot.Query.Cves(childComplexity, args["first"].(*int), args["after"].(*pagination.Cursor), args["last"].(*int), args["before"].(*pagination.Cursor), args["orderBy"].(*vulnerability.CVEOrder), args["filter"].(*vulnerability.CVEFilter)), true
 
 	case "Query.deployments":
 		if e.ComplexityRoot.Query.Deployments == nil {
@@ -13544,17 +13388,29 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 
 		return e.ComplexityRoot.Query.Features(childComplexity), true
 
-	case "Query.imageVulnerabilityHistory":
-		if e.ComplexityRoot.Query.ImageVulnerabilityHistory == nil {
+	case "Query.globalWebhooks":
+		if e.ComplexityRoot.Query.GlobalWebhooks == nil {
 			break
 		}
 
-		args, err := ec.field_Query_imageVulnerabilityHistory_args(ctx, rawArgs)
+		args, err := ec.field_Query_globalWebhooks_args(ctx, rawArgs)
 		if err != nil {
 			return 0, false
 		}
 
-		return e.ComplexityRoot.Query.ImageVulnerabilityHistory(childComplexity, args["from"].(scalar.Date)), true
+		return e.ComplexityRoot.Query.GlobalWebhooks(childComplexity, args["first"].(*int), args["after"].(*pagination.Cursor), args["last"].(*int), args["before"].(*pagination.Cursor)), true
+
+	case "Query.issues":
+		if e.ComplexityRoot.Query.Issues == nil {
+			break
+		}
+
+		args, err := ec.field_Query_issues_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Query.Issues(childComplexity, args["first"].(*int), args["after"].(*pagination.Cursor), args["last"].(*int), args["before"].(*pagination.Cursor), args["orderBy"].(*issue.IssueOrder), args["filter"].(*issue.TenantIssueFilter)), true
 
 	case "Query.me":
 		if e.ComplexityRoot.Query.Me == nil {
@@ -13712,38 +13568,50 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 			return 0, false
 		}
 
-		return e.ComplexityRoot.Query.Users(childComplexity, args["first"].(*int), args["after"].(*pagination.Cursor), args["last"].(*int), args["before"].(*pagination.Cursor), args["orderBy"].(*user.UserOrder)), true
+		return e.ComplexityRoot.Query.Users(childComplexity, args["first"].(*int), args["after"].(*pagination.Cursor), args["last"].(*int), args["before"].(*pagination.Cursor), args["orderBy"].(*user.UserOrder), args["filter"].(*user.UserFilter)), true
 
-	case "Query.vulnerabilityFixHistory":
-		if e.ComplexityRoot.Query.VulnerabilityFixHistory == nil {
+	case "Query.vulnerability":
+		if e.ComplexityRoot.Query.Vulnerability == nil {
 			break
 		}
 
-		args, err := ec.field_Query_vulnerabilityFixHistory_args(ctx, rawArgs)
+		args, err := ec.field_Query_vulnerability_args(ctx, rawArgs)
 		if err != nil {
 			return 0, false
 		}
 
-		return e.ComplexityRoot.Query.VulnerabilityFixHistory(childComplexity, args["from"].(scalar.Date)), true
+		return e.ComplexityRoot.Query.Vulnerability(childComplexity, args["identifier"].(string)), true
 
-	case "Query.vulnerabilitySummaries":
-		if e.ComplexityRoot.Query.VulnerabilitySummaries == nil {
+	case "Query.vulnerabilityFindings":
+		if e.ComplexityRoot.Query.VulnerabilityFindings == nil {
 			break
 		}
 
-		args, err := ec.field_Query_vulnerabilitySummaries_args(ctx, rawArgs)
+		args, err := ec.field_Query_vulnerabilityFindings_args(ctx, rawArgs)
 		if err != nil {
 			return 0, false
 		}
 
-		return e.ComplexityRoot.Query.VulnerabilitySummaries(childComplexity, args["first"].(*int), args["after"].(*pagination.Cursor), args["last"].(*int), args["before"].(*pagination.Cursor), args["filter"].(*vulnerability.TenantVulnerabilitySummaryFilter), args["orderBy"].(*vulnerability.VulnerabilitySummaryOrder)), true
+		return e.ComplexityRoot.Query.VulnerabilityFindings(childComplexity, args["filter"].(*v0s.VulnerabilityFindingsFilter), args["first"].(*int), args["after"].(*pagination.Cursor), args["last"].(*int), args["before"].(*pagination.Cursor), args["orderBy"].(*v0s.VulnerabilityFindingOrder)), true
 
-	case "Query.vulnerabilitySummary":
-		if e.ComplexityRoot.Query.VulnerabilitySummary == nil {
+	case "Query.vulnerabilitySuppressions":
+		if e.ComplexityRoot.Query.VulnerabilitySuppressions == nil {
 			break
 		}
 
-		return e.ComplexityRoot.Query.VulnerabilitySummary(childComplexity), true
+		args, err := ec.field_Query_vulnerabilitySuppressions_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Query.VulnerabilitySuppressions(childComplexity, args["filter"].(*v0s.VulnerabilitySuppressionFilter), args["first"].(*int), args["after"].(*pagination.Cursor), args["last"].(*int), args["before"].(*pagination.Cursor)), true
+
+	case "Query.webhookEventTypes":
+		if e.ComplexityRoot.Query.WebhookEventTypes == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Query.WebhookEventTypes(childComplexity), true
 
 	case "Reconciler.activityLog":
 		if e.ComplexityRoot.Reconciler.ActivityLog == nil {
@@ -14461,6 +14329,13 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.RevokeTeamAccessToUnleashPayload.Unleash(childComplexity), true
+
+	case "RevokeUserAdminPayload.user":
+		if e.ComplexityRoot.RevokeUserAdminPayload.User == nil {
+			break
+		}
+
+		return e.ComplexityRoot.RevokeUserAdminPayload.User(childComplexity), true
 
 	case "Role.description":
 		if e.ComplexityRoot.Role.Description == nil {
@@ -16609,6 +16484,13 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 
 		return e.ComplexityRoot.SetTeamMemberRolePayload.Member(childComplexity), true
 
+	case "SetVulnerabilitySuppressionsPayload.suppressions":
+		if e.ComplexityRoot.SetVulnerabilitySuppressionsPayload.Suppressions == nil {
+			break
+		}
+
+		return e.ComplexityRoot.SetVulnerabilitySuppressionsPayload.Suppressions(childComplexity), true
+
 	case "SqlDatabase.charset":
 		if e.ComplexityRoot.SqlDatabase.Charset == nil {
 			break
@@ -17421,18 +17303,6 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 
 		return e.ComplexityRoot.Team.ID(childComplexity), true
 
-	case "Team.imageVulnerabilityHistory":
-		if e.ComplexityRoot.Team.ImageVulnerabilityHistory == nil {
-			break
-		}
-
-		args, err := ec.field_Team_imageVulnerabilityHistory_args(ctx, rawArgs)
-		if err != nil {
-			return 0, false
-		}
-
-		return e.ComplexityRoot.Team.ImageVulnerabilityHistory(childComplexity, args["from"].(scalar.Date)), true
-
 	case "Team.inventoryCounts":
 		if e.ComplexityRoot.Team.InventoryCounts == nil {
 			break
@@ -17518,6 +17388,18 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Team.OpenSearches(childComplexity, args["first"].(*int), args["after"].(*pagination.Cursor), args["last"].(*int), args["before"].(*pagination.Cursor), args["orderBy"].(*opensearch.OpenSearchOrder), args["filter"].(*opensearch.OpenSearchFilter)), true
+
+	case "Team.postgresBackups":
+		if e.ComplexityRoot.Team.PostgresBackups == nil {
+			break
+		}
+
+		args, err := ec.field_Team_postgresBackups_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Team.PostgresBackups(childComplexity, args["first"].(*int), args["after"].(*pagination.Cursor), args["last"].(*int), args["before"].(*pagination.Cursor), args["filter"].(*postgres.PostgresBackupFilter)), true
 
 	case "Team.postgreses":
 		if e.ComplexityRoot.Team.Postgreses == nil {
@@ -17640,41 +17522,41 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 
 		return e.ComplexityRoot.Team.ViewerIsOwner(childComplexity), true
 
-	case "Team.vulnerabilityFixHistory":
-		if e.ComplexityRoot.Team.VulnerabilityFixHistory == nil {
+	case "Team.vulnerabilityFindings":
+		if e.ComplexityRoot.Team.VulnerabilityFindings == nil {
 			break
 		}
 
-		args, err := ec.field_Team_vulnerabilityFixHistory_args(ctx, rawArgs)
+		args, err := ec.field_Team_vulnerabilityFindings_args(ctx, rawArgs)
 		if err != nil {
 			return 0, false
 		}
 
-		return e.ComplexityRoot.Team.VulnerabilityFixHistory(childComplexity, args["from"].(scalar.Date)), true
+		return e.ComplexityRoot.Team.VulnerabilityFindings(childComplexity, args["filter"].(*v0s.TeamVulnerabilityFindingsFilter), args["first"].(*int), args["after"].(*pagination.Cursor), args["last"].(*int), args["before"].(*pagination.Cursor), args["orderBy"].(*v0s.VulnerabilityFindingOrder)), true
 
-	case "Team.vulnerabilitySummaries":
-		if e.ComplexityRoot.Team.VulnerabilitySummaries == nil {
+	case "Team.vulnerabilitySuppressions":
+		if e.ComplexityRoot.Team.VulnerabilitySuppressions == nil {
 			break
 		}
 
-		args, err := ec.field_Team_vulnerabilitySummaries_args(ctx, rawArgs)
+		args, err := ec.field_Team_vulnerabilitySuppressions_args(ctx, rawArgs)
 		if err != nil {
 			return 0, false
 		}
 
-		return e.ComplexityRoot.Team.VulnerabilitySummaries(childComplexity, args["filter"].(*vulnerability.TeamVulnerabilitySummaryFilter), args["first"].(*int), args["after"].(*pagination.Cursor), args["last"].(*int), args["before"].(*pagination.Cursor), args["orderBy"].(*vulnerability.VulnerabilitySummaryOrder)), true
+		return e.ComplexityRoot.Team.VulnerabilitySuppressions(childComplexity, args["filter"].(*v0s.TeamVulnerabilitySuppressionsFilter), args["first"].(*int), args["after"].(*pagination.Cursor), args["last"].(*int), args["before"].(*pagination.Cursor)), true
 
-	case "Team.vulnerabilitySummary":
-		if e.ComplexityRoot.Team.VulnerabilitySummary == nil {
+	case "Team.webhooks":
+		if e.ComplexityRoot.Team.Webhooks == nil {
 			break
 		}
 
-		args, err := ec.field_Team_vulnerabilitySummary_args(ctx, rawArgs)
+		args, err := ec.field_Team_webhooks_args(ctx, rawArgs)
 		if err != nil {
 			return 0, false
 		}
 
-		return e.ComplexityRoot.Team.VulnerabilitySummary(childComplexity, args["filter"].(*vulnerability.TeamVulnerabilitySummaryFilter)), true
+		return e.ComplexityRoot.Team.Webhooks(childComplexity, args["first"].(*int), args["after"].(*pagination.Cursor), args["last"].(*int), args["before"].(*pagination.Cursor)), true
 
 	case "Team.workloadUtilization":
 		if e.ComplexityRoot.Team.WorkloadUtilization == nil {
@@ -18252,6 +18134,18 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 
 		return e.ComplexityRoot.TeamEnvironment.PostgresAccess(childComplexity, args["name"].(string)), true
 
+	case "TeamEnvironment.postgresBackup":
+		if e.ComplexityRoot.TeamEnvironment.PostgresBackup == nil {
+			break
+		}
+
+		args, err := ec.field_TeamEnvironment_postgresBackup_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.TeamEnvironment.PostgresBackup(childComplexity, args["name"].(string)), true
+
 	case "TeamEnvironment.sqlInstance":
 		if e.ComplexityRoot.TeamEnvironment.SQLInstance == nil {
 			break
@@ -18290,18 +18184,6 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 
 		return e.ComplexityRoot.TeamEnvironment.Team(childComplexity), true
 
-	case "TeamEnvironment.tunnel":
-		if e.ComplexityRoot.TeamEnvironment.Tunnel == nil {
-			break
-		}
-
-		args, err := ec.field_TeamEnvironment_tunnel_args(ctx, rawArgs)
-		if err != nil {
-			return 0, false
-		}
-
-		return e.ComplexityRoot.TeamEnvironment.Tunnel(childComplexity, args["name"].(string)), true
-
 	case "TeamEnvironment.valkey":
 		if e.ComplexityRoot.TeamEnvironment.Valkey == nil {
 			break
@@ -18313,6 +18195,30 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.TeamEnvironment.Valkey(childComplexity, args["name"].(string)), true
+
+	case "TeamEnvironment.vulnerabilityFindings":
+		if e.ComplexityRoot.TeamEnvironment.VulnerabilityFindings == nil {
+			break
+		}
+
+		args, err := ec.field_TeamEnvironment_vulnerabilityFindings_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.TeamEnvironment.VulnerabilityFindings(childComplexity, args["filter"].(*v0s.TeamEnvironmentVulnerabilityFindingsFilter), args["first"].(*int), args["after"].(*pagination.Cursor), args["last"].(*int), args["before"].(*pagination.Cursor), args["orderBy"].(*v0s.VulnerabilityFindingOrder)), true
+
+	case "TeamEnvironment.vulnerabilitySuppressions":
+		if e.ComplexityRoot.TeamEnvironment.VulnerabilitySuppressions == nil {
+			break
+		}
+
+		args, err := ec.field_TeamEnvironment_vulnerabilitySuppressions_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.TeamEnvironment.VulnerabilitySuppressions(childComplexity, args["filter"].(*v0s.TeamEnvironmentVulnerabilitySuppressionsFilter), args["first"].(*int), args["after"].(*pagination.Cursor), args["last"].(*int), args["before"].(*pagination.Cursor)), true
 
 	case "TeamEnvironment.workload":
 		if e.ComplexityRoot.TeamEnvironment.Workload == nil {
@@ -18604,13 +18510,6 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 
 		return e.ComplexityRoot.TeamInventoryCountOpenSearches.Total(childComplexity), true
 
-	case "TeamInventoryCountPostgresBranches.total":
-		if e.ComplexityRoot.TeamInventoryCountPostgresBranches.Total == nil {
-			break
-		}
-
-		return e.ComplexityRoot.TeamInventoryCountPostgresBranches.Total(childComplexity), true
-
 	case "TeamInventoryCountSecrets.total":
 		if e.ComplexityRoot.TeamInventoryCountSecrets.Total == nil {
 			break
@@ -18680,13 +18579,6 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.TeamInventoryCounts.OpenSearches(childComplexity), true
-
-	case "TeamInventoryCounts.postgresBranches":
-		if e.ComplexityRoot.TeamInventoryCounts.PostgresBranches == nil {
-			break
-		}
-
-		return e.ComplexityRoot.TeamInventoryCounts.PostgresBranches(childComplexity), true
 
 	case "TeamInventoryCounts.sqlInstances":
 		if e.ComplexityRoot.TeamInventoryCounts.SQLInstances == nil {
@@ -19248,187 +19140,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 
 		return e.ComplexityRoot.TeamUtilizationData.Used(childComplexity), true
 
-	case "TeamVulnerabilitySummary.countsByPriority":
-		if e.ComplexityRoot.TeamVulnerabilitySummary.CountsByPriority == nil {
+	case "TestWebhookPayload.delivery":
+		if e.ComplexityRoot.TestWebhookPayload.Delivery == nil {
 			break
 		}
 
-		return e.ComplexityRoot.TeamVulnerabilitySummary.CountsByPriority(childComplexity), true
-
-	case "TeamVulnerabilitySummary.countsBySeverity":
-		if e.ComplexityRoot.TeamVulnerabilitySummary.CountsBySeverity == nil {
-			break
-		}
-
-		return e.ComplexityRoot.TeamVulnerabilitySummary.CountsBySeverity(childComplexity), true
-
-	case "TeamVulnerabilitySummary.coverage":
-		if e.ComplexityRoot.TeamVulnerabilitySummary.Coverage == nil {
-			break
-		}
-
-		return e.ComplexityRoot.TeamVulnerabilitySummary.Coverage(childComplexity), true
-
-	case "TeamVulnerabilitySummary.critical":
-		if e.ComplexityRoot.TeamVulnerabilitySummary.Critical == nil {
-			break
-		}
-
-		return e.ComplexityRoot.TeamVulnerabilitySummary.Critical(childComplexity), true
-
-	case "TeamVulnerabilitySummary.elevatedWorkloadCount":
-		if e.ComplexityRoot.TeamVulnerabilitySummary.ElevatedWorkloadCount == nil {
-			break
-		}
-
-		return e.ComplexityRoot.TeamVulnerabilitySummary.ElevatedWorkloadCount(childComplexity), true
-
-	case "TeamVulnerabilitySummary.high":
-		if e.ComplexityRoot.TeamVulnerabilitySummary.High == nil {
-			break
-		}
-
-		return e.ComplexityRoot.TeamVulnerabilitySummary.High(childComplexity), true
-
-	case "TeamVulnerabilitySummary.highWorkloadCount":
-		if e.ComplexityRoot.TeamVulnerabilitySummary.HighWorkloadCount == nil {
-			break
-		}
-
-		return e.ComplexityRoot.TeamVulnerabilitySummary.HighWorkloadCount(childComplexity), true
-
-	case "TeamVulnerabilitySummary.lastUpdated":
-		if e.ComplexityRoot.TeamVulnerabilitySummary.LastUpdated == nil {
-			break
-		}
-
-		return e.ComplexityRoot.TeamVulnerabilitySummary.LastUpdated(childComplexity), true
-
-	case "TeamVulnerabilitySummary.low":
-		if e.ComplexityRoot.TeamVulnerabilitySummary.Low == nil {
-			break
-		}
-
-		return e.ComplexityRoot.TeamVulnerabilitySummary.Low(childComplexity), true
-
-	case "TeamVulnerabilitySummary.medium":
-		if e.ComplexityRoot.TeamVulnerabilitySummary.Medium == nil {
-			break
-		}
-
-		return e.ComplexityRoot.TeamVulnerabilitySummary.Medium(childComplexity), true
-
-	case "TeamVulnerabilitySummary.monitorWorkloadCount":
-		if e.ComplexityRoot.TeamVulnerabilitySummary.MonitorWorkloadCount == nil {
-			break
-		}
-
-		return e.ComplexityRoot.TeamVulnerabilitySummary.MonitorWorkloadCount(childComplexity), true
-
-	case "TeamVulnerabilitySummary.riskScore":
-		if e.ComplexityRoot.TeamVulnerabilitySummary.RiskScore == nil {
-			break
-		}
-
-		return e.ComplexityRoot.TeamVulnerabilitySummary.RiskScore(childComplexity), true
-
-	case "TeamVulnerabilitySummary.riskScoreTrend":
-		if e.ComplexityRoot.TeamVulnerabilitySummary.RiskScoreTrend == nil {
-			break
-		}
-
-		return e.ComplexityRoot.TeamVulnerabilitySummary.RiskScoreTrend(childComplexity), true
-
-	case "TeamVulnerabilitySummary.sbomCount":
-		if e.ComplexityRoot.TeamVulnerabilitySummary.SBOMCount == nil {
-			break
-		}
-
-		return e.ComplexityRoot.TeamVulnerabilitySummary.SBOMCount(childComplexity), true
-
-	case "TeamVulnerabilitySummary.unassigned":
-		if e.ComplexityRoot.TeamVulnerabilitySummary.Unassigned == nil {
-			break
-		}
-
-		return e.ComplexityRoot.TeamVulnerabilitySummary.Unassigned(childComplexity), true
-
-	case "TenantVulnerabilitySummary.countsByPriority":
-		if e.ComplexityRoot.TenantVulnerabilitySummary.CountsByPriority == nil {
-			break
-		}
-
-		return e.ComplexityRoot.TenantVulnerabilitySummary.CountsByPriority(childComplexity), true
-
-	case "TenantVulnerabilitySummary.countsBySeverity":
-		if e.ComplexityRoot.TenantVulnerabilitySummary.CountsBySeverity == nil {
-			break
-		}
-
-		return e.ComplexityRoot.TenantVulnerabilitySummary.CountsBySeverity(childComplexity), true
-
-	case "TenantVulnerabilitySummary.coverage":
-		if e.ComplexityRoot.TenantVulnerabilitySummary.Coverage == nil {
-			break
-		}
-
-		return e.ComplexityRoot.TenantVulnerabilitySummary.Coverage(childComplexity), true
-
-	case "TenantVulnerabilitySummary.critical":
-		if e.ComplexityRoot.TenantVulnerabilitySummary.Critical == nil {
-			break
-		}
-
-		return e.ComplexityRoot.TenantVulnerabilitySummary.Critical(childComplexity), true
-
-	case "TenantVulnerabilitySummary.high":
-		if e.ComplexityRoot.TenantVulnerabilitySummary.High == nil {
-			break
-		}
-
-		return e.ComplexityRoot.TenantVulnerabilitySummary.High(childComplexity), true
-
-	case "TenantVulnerabilitySummary.lastUpdated":
-		if e.ComplexityRoot.TenantVulnerabilitySummary.LastUpdated == nil {
-			break
-		}
-
-		return e.ComplexityRoot.TenantVulnerabilitySummary.LastUpdated(childComplexity), true
-
-	case "TenantVulnerabilitySummary.low":
-		if e.ComplexityRoot.TenantVulnerabilitySummary.Low == nil {
-			break
-		}
-
-		return e.ComplexityRoot.TenantVulnerabilitySummary.Low(childComplexity), true
-
-	case "TenantVulnerabilitySummary.medium":
-		if e.ComplexityRoot.TenantVulnerabilitySummary.Medium == nil {
-			break
-		}
-
-		return e.ComplexityRoot.TenantVulnerabilitySummary.Medium(childComplexity), true
-
-	case "TenantVulnerabilitySummary.riskScore":
-		if e.ComplexityRoot.TenantVulnerabilitySummary.RiskScore == nil {
-			break
-		}
-
-		return e.ComplexityRoot.TenantVulnerabilitySummary.RiskScore(childComplexity), true
-
-	case "TenantVulnerabilitySummary.sbomCount":
-		if e.ComplexityRoot.TenantVulnerabilitySummary.SbomCount == nil {
-			break
-		}
-
-		return e.ComplexityRoot.TenantVulnerabilitySummary.SbomCount(childComplexity), true
-
-	case "TenantVulnerabilitySummary.unassigned":
-		if e.ComplexityRoot.TenantVulnerabilitySummary.Unassigned == nil {
-			break
-		}
-
-		return e.ComplexityRoot.TenantVulnerabilitySummary.Unassigned(childComplexity), true
+		return e.ComplexityRoot.TestWebhookPayload.Delivery(childComplexity), true
 
 	case "TokenXAuthIntegration.name":
 		if e.ComplexityRoot.TokenXAuthIntegration.Name == nil {
@@ -19450,237 +19167,6 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.TriggerJobPayload.JobRun(childComplexity), true
-
-	case "Tunnel.createdAt":
-		if e.ComplexityRoot.Tunnel.CreatedAt == nil {
-			break
-		}
-
-		return e.ComplexityRoot.Tunnel.CreatedAt(childComplexity), true
-
-	case "Tunnel.forwarderEndpoint":
-		if e.ComplexityRoot.Tunnel.ForwarderEndpoint == nil {
-			break
-		}
-
-		return e.ComplexityRoot.Tunnel.ForwarderEndpoint(childComplexity), true
-
-	case "Tunnel.gatewayPublicKey":
-		if e.ComplexityRoot.Tunnel.GatewayPublicKey == nil {
-			break
-		}
-
-		return e.ComplexityRoot.Tunnel.GatewayPublicKey(childComplexity), true
-
-	case "Tunnel.id":
-		if e.ComplexityRoot.Tunnel.ID == nil {
-			break
-		}
-
-		return e.ComplexityRoot.Tunnel.ID(childComplexity), true
-
-	case "Tunnel.message":
-		if e.ComplexityRoot.Tunnel.Message == nil {
-			break
-		}
-
-		return e.ComplexityRoot.Tunnel.Message(childComplexity), true
-
-	case "Tunnel.name":
-		if e.ComplexityRoot.Tunnel.Name == nil {
-			break
-		}
-
-		return e.ComplexityRoot.Tunnel.Name(childComplexity), true
-
-	case "Tunnel.phase":
-		if e.ComplexityRoot.Tunnel.Phase == nil {
-			break
-		}
-
-		return e.ComplexityRoot.Tunnel.Phase(childComplexity), true
-
-	case "Tunnel.target":
-		if e.ComplexityRoot.Tunnel.Target == nil {
-			break
-		}
-
-		return e.ComplexityRoot.Tunnel.Target(childComplexity), true
-
-	case "TunnelCreatedActivityLogEntry.actor":
-		if e.ComplexityRoot.TunnelCreatedActivityLogEntry.Actor == nil {
-			break
-		}
-
-		return e.ComplexityRoot.TunnelCreatedActivityLogEntry.Actor(childComplexity), true
-
-	case "TunnelCreatedActivityLogEntry.createdAt":
-		if e.ComplexityRoot.TunnelCreatedActivityLogEntry.CreatedAt == nil {
-			break
-		}
-
-		return e.ComplexityRoot.TunnelCreatedActivityLogEntry.CreatedAt(childComplexity), true
-
-	case "TunnelCreatedActivityLogEntry.data":
-		if e.ComplexityRoot.TunnelCreatedActivityLogEntry.Data == nil {
-			break
-		}
-
-		return e.ComplexityRoot.TunnelCreatedActivityLogEntry.Data(childComplexity), true
-
-	case "TunnelCreatedActivityLogEntry.environmentName":
-		if e.ComplexityRoot.TunnelCreatedActivityLogEntry.EnvironmentName == nil {
-			break
-		}
-
-		return e.ComplexityRoot.TunnelCreatedActivityLogEntry.EnvironmentName(childComplexity), true
-
-	case "TunnelCreatedActivityLogEntry.gitHubActorClaims":
-		if e.ComplexityRoot.TunnelCreatedActivityLogEntry.GitHubActorClaims == nil {
-			break
-		}
-
-		return e.ComplexityRoot.TunnelCreatedActivityLogEntry.GitHubActorClaims(childComplexity), true
-
-	case "TunnelCreatedActivityLogEntry.id":
-		if e.ComplexityRoot.TunnelCreatedActivityLogEntry.ID == nil {
-			break
-		}
-
-		return e.ComplexityRoot.TunnelCreatedActivityLogEntry.ID(childComplexity), true
-
-	case "TunnelCreatedActivityLogEntry.message":
-		if e.ComplexityRoot.TunnelCreatedActivityLogEntry.Message == nil {
-			break
-		}
-
-		return e.ComplexityRoot.TunnelCreatedActivityLogEntry.Message(childComplexity), true
-
-	case "TunnelCreatedActivityLogEntry.resourceName":
-		if e.ComplexityRoot.TunnelCreatedActivityLogEntry.ResourceName == nil {
-			break
-		}
-
-		return e.ComplexityRoot.TunnelCreatedActivityLogEntry.ResourceName(childComplexity), true
-
-	case "TunnelCreatedActivityLogEntry.resourceType":
-		if e.ComplexityRoot.TunnelCreatedActivityLogEntry.ResourceType == nil {
-			break
-		}
-
-		return e.ComplexityRoot.TunnelCreatedActivityLogEntry.ResourceType(childComplexity), true
-
-	case "TunnelCreatedActivityLogEntry.teamSlug":
-		if e.ComplexityRoot.TunnelCreatedActivityLogEntry.TeamSlug == nil {
-			break
-		}
-
-		return e.ComplexityRoot.TunnelCreatedActivityLogEntry.TeamSlug(childComplexity), true
-
-	case "TunnelCreatedActivityLogEntryData.targetHost":
-		if e.ComplexityRoot.TunnelCreatedActivityLogEntryData.TargetHost == nil {
-			break
-		}
-
-		return e.ComplexityRoot.TunnelCreatedActivityLogEntryData.TargetHost(childComplexity), true
-
-	case "TunnelCreatedActivityLogEntryData.tunnelName":
-		if e.ComplexityRoot.TunnelCreatedActivityLogEntryData.TunnelName == nil {
-			break
-		}
-
-		return e.ComplexityRoot.TunnelCreatedActivityLogEntryData.TunnelName(childComplexity), true
-
-	case "TunnelDeletedActivityLogEntry.actor":
-		if e.ComplexityRoot.TunnelDeletedActivityLogEntry.Actor == nil {
-			break
-		}
-
-		return e.ComplexityRoot.TunnelDeletedActivityLogEntry.Actor(childComplexity), true
-
-	case "TunnelDeletedActivityLogEntry.createdAt":
-		if e.ComplexityRoot.TunnelDeletedActivityLogEntry.CreatedAt == nil {
-			break
-		}
-
-		return e.ComplexityRoot.TunnelDeletedActivityLogEntry.CreatedAt(childComplexity), true
-
-	case "TunnelDeletedActivityLogEntry.data":
-		if e.ComplexityRoot.TunnelDeletedActivityLogEntry.Data == nil {
-			break
-		}
-
-		return e.ComplexityRoot.TunnelDeletedActivityLogEntry.Data(childComplexity), true
-
-	case "TunnelDeletedActivityLogEntry.environmentName":
-		if e.ComplexityRoot.TunnelDeletedActivityLogEntry.EnvironmentName == nil {
-			break
-		}
-
-		return e.ComplexityRoot.TunnelDeletedActivityLogEntry.EnvironmentName(childComplexity), true
-
-	case "TunnelDeletedActivityLogEntry.gitHubActorClaims":
-		if e.ComplexityRoot.TunnelDeletedActivityLogEntry.GitHubActorClaims == nil {
-			break
-		}
-
-		return e.ComplexityRoot.TunnelDeletedActivityLogEntry.GitHubActorClaims(childComplexity), true
-
-	case "TunnelDeletedActivityLogEntry.id":
-		if e.ComplexityRoot.TunnelDeletedActivityLogEntry.ID == nil {
-			break
-		}
-
-		return e.ComplexityRoot.TunnelDeletedActivityLogEntry.ID(childComplexity), true
-
-	case "TunnelDeletedActivityLogEntry.message":
-		if e.ComplexityRoot.TunnelDeletedActivityLogEntry.Message == nil {
-			break
-		}
-
-		return e.ComplexityRoot.TunnelDeletedActivityLogEntry.Message(childComplexity), true
-
-	case "TunnelDeletedActivityLogEntry.resourceName":
-		if e.ComplexityRoot.TunnelDeletedActivityLogEntry.ResourceName == nil {
-			break
-		}
-
-		return e.ComplexityRoot.TunnelDeletedActivityLogEntry.ResourceName(childComplexity), true
-
-	case "TunnelDeletedActivityLogEntry.resourceType":
-		if e.ComplexityRoot.TunnelDeletedActivityLogEntry.ResourceType == nil {
-			break
-		}
-
-		return e.ComplexityRoot.TunnelDeletedActivityLogEntry.ResourceType(childComplexity), true
-
-	case "TunnelDeletedActivityLogEntry.teamSlug":
-		if e.ComplexityRoot.TunnelDeletedActivityLogEntry.TeamSlug == nil {
-			break
-		}
-
-		return e.ComplexityRoot.TunnelDeletedActivityLogEntry.TeamSlug(childComplexity), true
-
-	case "TunnelDeletedActivityLogEntryData.tunnelName":
-		if e.ComplexityRoot.TunnelDeletedActivityLogEntryData.TunnelName == nil {
-			break
-		}
-
-		return e.ComplexityRoot.TunnelDeletedActivityLogEntryData.TunnelName(childComplexity), true
-
-	case "TunnelTarget.host":
-		if e.ComplexityRoot.TunnelTarget.Host == nil {
-			break
-		}
-
-		return e.ComplexityRoot.TunnelTarget.Host(childComplexity), true
-
-	case "TunnelTarget.port":
-		if e.ComplexityRoot.TunnelTarget.Port == nil {
-			break
-		}
-
-		return e.ComplexityRoot.TunnelTarget.Port(childComplexity), true
 
 	case "UnleashInstance.apiIngress":
 		if e.ComplexityRoot.UnleashInstance.APIIngress == nil {
@@ -20121,13 +19607,6 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 
 		return e.ComplexityRoot.UpdateConfigValuePayload.Config(childComplexity), true
 
-	case "UpdateImageVulnerabilityPayload.vulnerability":
-		if e.ComplexityRoot.UpdateImageVulnerabilityPayload.Vulnerability == nil {
-			break
-		}
-
-		return e.ComplexityRoot.UpdateImageVulnerabilityPayload.Vulnerability(childComplexity), true
-
 	case "UpdateJobPayload.job":
 		if e.ComplexityRoot.UpdateJobPayload.Job == nil {
 			break
@@ -20226,6 +19705,13 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 
 		return e.ComplexityRoot.UpdateValkeyPayload.Valkey(childComplexity), true
 
+	case "UpdateWebhookPayload.webhook":
+		if e.ComplexityRoot.UpdateWebhookPayload.Webhook == nil {
+			break
+		}
+
+		return e.ComplexityRoot.UpdateWebhookPayload.Webhook(childComplexity), true
+
 	case "User.email":
 		if e.ComplexityRoot.User.Email == nil {
 			break
@@ -20261,6 +19747,13 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 
 		return e.ComplexityRoot.User.Name(childComplexity), true
 
+	case "User.source":
+		if e.ComplexityRoot.User.Source == nil {
+			break
+		}
+
+		return e.ComplexityRoot.User.Source(childComplexity), true
+
 	case "User.teams":
 		if e.ComplexityRoot.User.Teams == nil {
 			break
@@ -20279,6 +19772,13 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.UserConnection.Edges(childComplexity), true
+
+	case "UserConnection.facets":
+		if e.ComplexityRoot.UserConnection.Facets == nil {
+			break
+		}
+
+		return e.ComplexityRoot.UserConnection.Facets(childComplexity), true
 
 	case "UserConnection.nodes":
 		if e.ComplexityRoot.UserConnection.Nodes == nil {
@@ -20392,6 +19892,174 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 
 		return e.ComplexityRoot.UserEdge.Node(childComplexity), true
 
+	case "UserFacets.isAdmin":
+		if e.ComplexityRoot.UserFacets.IsAdmin == nil {
+			break
+		}
+
+		return e.ComplexityRoot.UserFacets.IsAdmin(childComplexity), true
+
+	case "UserFacets.sources":
+		if e.ComplexityRoot.UserFacets.Sources == nil {
+			break
+		}
+
+		return e.ComplexityRoot.UserFacets.Sources(childComplexity), true
+
+	case "UserSourceFacetItem.count":
+		if e.ComplexityRoot.UserSourceFacetItem.Count == nil {
+			break
+		}
+
+		return e.ComplexityRoot.UserSourceFacetItem.Count(childComplexity), true
+
+	case "UserSourceFacetItem.source":
+		if e.ComplexityRoot.UserSourceFacetItem.Source == nil {
+			break
+		}
+
+		return e.ComplexityRoot.UserSourceFacetItem.Source(childComplexity), true
+
+	case "UserSyncAdminGrantedActivityLogEntry.activityType":
+		if e.ComplexityRoot.UserSyncAdminGrantedActivityLogEntry.ActivityType == nil {
+			break
+		}
+
+		return e.ComplexityRoot.UserSyncAdminGrantedActivityLogEntry.ActivityType(childComplexity), true
+
+	case "UserSyncAdminGrantedActivityLogEntry.actor":
+		if e.ComplexityRoot.UserSyncAdminGrantedActivityLogEntry.Actor == nil {
+			break
+		}
+
+		return e.ComplexityRoot.UserSyncAdminGrantedActivityLogEntry.Actor(childComplexity), true
+
+	case "UserSyncAdminGrantedActivityLogEntry.createdAt":
+		if e.ComplexityRoot.UserSyncAdminGrantedActivityLogEntry.CreatedAt == nil {
+			break
+		}
+
+		return e.ComplexityRoot.UserSyncAdminGrantedActivityLogEntry.CreatedAt(childComplexity), true
+
+	case "UserSyncAdminGrantedActivityLogEntry.environmentName":
+		if e.ComplexityRoot.UserSyncAdminGrantedActivityLogEntry.EnvironmentName == nil {
+			break
+		}
+
+		return e.ComplexityRoot.UserSyncAdminGrantedActivityLogEntry.EnvironmentName(childComplexity), true
+
+	case "UserSyncAdminGrantedActivityLogEntry.gitHubActorClaims":
+		if e.ComplexityRoot.UserSyncAdminGrantedActivityLogEntry.GitHubActorClaims == nil {
+			break
+		}
+
+		return e.ComplexityRoot.UserSyncAdminGrantedActivityLogEntry.GitHubActorClaims(childComplexity), true
+
+	case "UserSyncAdminGrantedActivityLogEntry.id":
+		if e.ComplexityRoot.UserSyncAdminGrantedActivityLogEntry.ID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.UserSyncAdminGrantedActivityLogEntry.ID(childComplexity), true
+
+	case "UserSyncAdminGrantedActivityLogEntry.message":
+		if e.ComplexityRoot.UserSyncAdminGrantedActivityLogEntry.Message == nil {
+			break
+		}
+
+		return e.ComplexityRoot.UserSyncAdminGrantedActivityLogEntry.Message(childComplexity), true
+
+	case "UserSyncAdminGrantedActivityLogEntry.resourceName":
+		if e.ComplexityRoot.UserSyncAdminGrantedActivityLogEntry.ResourceName == nil {
+			break
+		}
+
+		return e.ComplexityRoot.UserSyncAdminGrantedActivityLogEntry.ResourceName(childComplexity), true
+
+	case "UserSyncAdminGrantedActivityLogEntry.resourceType":
+		if e.ComplexityRoot.UserSyncAdminGrantedActivityLogEntry.ResourceType == nil {
+			break
+		}
+
+		return e.ComplexityRoot.UserSyncAdminGrantedActivityLogEntry.ResourceType(childComplexity), true
+
+	case "UserSyncAdminGrantedActivityLogEntry.teamSlug":
+		if e.ComplexityRoot.UserSyncAdminGrantedActivityLogEntry.TeamSlug == nil {
+			break
+		}
+
+		return e.ComplexityRoot.UserSyncAdminGrantedActivityLogEntry.TeamSlug(childComplexity), true
+
+	case "UserSyncAdminRevokedActivityLogEntry.activityType":
+		if e.ComplexityRoot.UserSyncAdminRevokedActivityLogEntry.ActivityType == nil {
+			break
+		}
+
+		return e.ComplexityRoot.UserSyncAdminRevokedActivityLogEntry.ActivityType(childComplexity), true
+
+	case "UserSyncAdminRevokedActivityLogEntry.actor":
+		if e.ComplexityRoot.UserSyncAdminRevokedActivityLogEntry.Actor == nil {
+			break
+		}
+
+		return e.ComplexityRoot.UserSyncAdminRevokedActivityLogEntry.Actor(childComplexity), true
+
+	case "UserSyncAdminRevokedActivityLogEntry.createdAt":
+		if e.ComplexityRoot.UserSyncAdminRevokedActivityLogEntry.CreatedAt == nil {
+			break
+		}
+
+		return e.ComplexityRoot.UserSyncAdminRevokedActivityLogEntry.CreatedAt(childComplexity), true
+
+	case "UserSyncAdminRevokedActivityLogEntry.environmentName":
+		if e.ComplexityRoot.UserSyncAdminRevokedActivityLogEntry.EnvironmentName == nil {
+			break
+		}
+
+		return e.ComplexityRoot.UserSyncAdminRevokedActivityLogEntry.EnvironmentName(childComplexity), true
+
+	case "UserSyncAdminRevokedActivityLogEntry.gitHubActorClaims":
+		if e.ComplexityRoot.UserSyncAdminRevokedActivityLogEntry.GitHubActorClaims == nil {
+			break
+		}
+
+		return e.ComplexityRoot.UserSyncAdminRevokedActivityLogEntry.GitHubActorClaims(childComplexity), true
+
+	case "UserSyncAdminRevokedActivityLogEntry.id":
+		if e.ComplexityRoot.UserSyncAdminRevokedActivityLogEntry.ID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.UserSyncAdminRevokedActivityLogEntry.ID(childComplexity), true
+
+	case "UserSyncAdminRevokedActivityLogEntry.message":
+		if e.ComplexityRoot.UserSyncAdminRevokedActivityLogEntry.Message == nil {
+			break
+		}
+
+		return e.ComplexityRoot.UserSyncAdminRevokedActivityLogEntry.Message(childComplexity), true
+
+	case "UserSyncAdminRevokedActivityLogEntry.resourceName":
+		if e.ComplexityRoot.UserSyncAdminRevokedActivityLogEntry.ResourceName == nil {
+			break
+		}
+
+		return e.ComplexityRoot.UserSyncAdminRevokedActivityLogEntry.ResourceName(childComplexity), true
+
+	case "UserSyncAdminRevokedActivityLogEntry.resourceType":
+		if e.ComplexityRoot.UserSyncAdminRevokedActivityLogEntry.ResourceType == nil {
+			break
+		}
+
+		return e.ComplexityRoot.UserSyncAdminRevokedActivityLogEntry.ResourceType(childComplexity), true
+
+	case "UserSyncAdminRevokedActivityLogEntry.teamSlug":
+		if e.ComplexityRoot.UserSyncAdminRevokedActivityLogEntry.TeamSlug == nil {
+			break
+		}
+
+		return e.ComplexityRoot.UserSyncAdminRevokedActivityLogEntry.TeamSlug(childComplexity), true
+
 	case "UserSyncLogEntryConnection.edges":
 		if e.ComplexityRoot.UserSyncLogEntryConnection.Edges == nil {
 			break
@@ -20426,6 +20094,524 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.UserSyncLogEntryEdge.Node(childComplexity), true
+
+	case "UserSyncRoleAssignedActivityLogEntry.activityType":
+		if e.ComplexityRoot.UserSyncRoleAssignedActivityLogEntry.ActivityType == nil {
+			break
+		}
+
+		return e.ComplexityRoot.UserSyncRoleAssignedActivityLogEntry.ActivityType(childComplexity), true
+
+	case "UserSyncRoleAssignedActivityLogEntry.actor":
+		if e.ComplexityRoot.UserSyncRoleAssignedActivityLogEntry.Actor == nil {
+			break
+		}
+
+		return e.ComplexityRoot.UserSyncRoleAssignedActivityLogEntry.Actor(childComplexity), true
+
+	case "UserSyncRoleAssignedActivityLogEntry.createdAt":
+		if e.ComplexityRoot.UserSyncRoleAssignedActivityLogEntry.CreatedAt == nil {
+			break
+		}
+
+		return e.ComplexityRoot.UserSyncRoleAssignedActivityLogEntry.CreatedAt(childComplexity), true
+
+	case "UserSyncRoleAssignedActivityLogEntry.data":
+		if e.ComplexityRoot.UserSyncRoleAssignedActivityLogEntry.Data == nil {
+			break
+		}
+
+		return e.ComplexityRoot.UserSyncRoleAssignedActivityLogEntry.Data(childComplexity), true
+
+	case "UserSyncRoleAssignedActivityLogEntry.environmentName":
+		if e.ComplexityRoot.UserSyncRoleAssignedActivityLogEntry.EnvironmentName == nil {
+			break
+		}
+
+		return e.ComplexityRoot.UserSyncRoleAssignedActivityLogEntry.EnvironmentName(childComplexity), true
+
+	case "UserSyncRoleAssignedActivityLogEntry.gitHubActorClaims":
+		if e.ComplexityRoot.UserSyncRoleAssignedActivityLogEntry.GitHubActorClaims == nil {
+			break
+		}
+
+		return e.ComplexityRoot.UserSyncRoleAssignedActivityLogEntry.GitHubActorClaims(childComplexity), true
+
+	case "UserSyncRoleAssignedActivityLogEntry.id":
+		if e.ComplexityRoot.UserSyncRoleAssignedActivityLogEntry.ID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.UserSyncRoleAssignedActivityLogEntry.ID(childComplexity), true
+
+	case "UserSyncRoleAssignedActivityLogEntry.message":
+		if e.ComplexityRoot.UserSyncRoleAssignedActivityLogEntry.Message == nil {
+			break
+		}
+
+		return e.ComplexityRoot.UserSyncRoleAssignedActivityLogEntry.Message(childComplexity), true
+
+	case "UserSyncRoleAssignedActivityLogEntry.resourceName":
+		if e.ComplexityRoot.UserSyncRoleAssignedActivityLogEntry.ResourceName == nil {
+			break
+		}
+
+		return e.ComplexityRoot.UserSyncRoleAssignedActivityLogEntry.ResourceName(childComplexity), true
+
+	case "UserSyncRoleAssignedActivityLogEntry.resourceType":
+		if e.ComplexityRoot.UserSyncRoleAssignedActivityLogEntry.ResourceType == nil {
+			break
+		}
+
+		return e.ComplexityRoot.UserSyncRoleAssignedActivityLogEntry.ResourceType(childComplexity), true
+
+	case "UserSyncRoleAssignedActivityLogEntry.teamSlug":
+		if e.ComplexityRoot.UserSyncRoleAssignedActivityLogEntry.TeamSlug == nil {
+			break
+		}
+
+		return e.ComplexityRoot.UserSyncRoleAssignedActivityLogEntry.TeamSlug(childComplexity), true
+
+	case "UserSyncRoleAssignedActivityLogEntryData.externalID":
+		if e.ComplexityRoot.UserSyncRoleAssignedActivityLogEntryData.ExternalID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.UserSyncRoleAssignedActivityLogEntryData.ExternalID(childComplexity), true
+
+	case "UserSyncRoleAssignedActivityLogEntryData.roleName":
+		if e.ComplexityRoot.UserSyncRoleAssignedActivityLogEntryData.RoleName == nil {
+			break
+		}
+
+		return e.ComplexityRoot.UserSyncRoleAssignedActivityLogEntryData.RoleName(childComplexity), true
+
+	case "UserSyncRoleAssignedActivityLogEntryData.userEmail":
+		if e.ComplexityRoot.UserSyncRoleAssignedActivityLogEntryData.UserEmail == nil {
+			break
+		}
+
+		return e.ComplexityRoot.UserSyncRoleAssignedActivityLogEntryData.UserEmail(childComplexity), true
+
+	case "UserSyncRoleAssignedActivityLogEntryData.userID":
+		if e.ComplexityRoot.UserSyncRoleAssignedActivityLogEntryData.UserID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.UserSyncRoleAssignedActivityLogEntryData.UserID(childComplexity), true
+
+	case "UserSyncRoleAssignedActivityLogEntryData.userName":
+		if e.ComplexityRoot.UserSyncRoleAssignedActivityLogEntryData.UserName == nil {
+			break
+		}
+
+		return e.ComplexityRoot.UserSyncRoleAssignedActivityLogEntryData.UserName(childComplexity), true
+
+	case "UserSyncRoleRevokedActivityLogEntry.activityType":
+		if e.ComplexityRoot.UserSyncRoleRevokedActivityLogEntry.ActivityType == nil {
+			break
+		}
+
+		return e.ComplexityRoot.UserSyncRoleRevokedActivityLogEntry.ActivityType(childComplexity), true
+
+	case "UserSyncRoleRevokedActivityLogEntry.actor":
+		if e.ComplexityRoot.UserSyncRoleRevokedActivityLogEntry.Actor == nil {
+			break
+		}
+
+		return e.ComplexityRoot.UserSyncRoleRevokedActivityLogEntry.Actor(childComplexity), true
+
+	case "UserSyncRoleRevokedActivityLogEntry.createdAt":
+		if e.ComplexityRoot.UserSyncRoleRevokedActivityLogEntry.CreatedAt == nil {
+			break
+		}
+
+		return e.ComplexityRoot.UserSyncRoleRevokedActivityLogEntry.CreatedAt(childComplexity), true
+
+	case "UserSyncRoleRevokedActivityLogEntry.data":
+		if e.ComplexityRoot.UserSyncRoleRevokedActivityLogEntry.Data == nil {
+			break
+		}
+
+		return e.ComplexityRoot.UserSyncRoleRevokedActivityLogEntry.Data(childComplexity), true
+
+	case "UserSyncRoleRevokedActivityLogEntry.environmentName":
+		if e.ComplexityRoot.UserSyncRoleRevokedActivityLogEntry.EnvironmentName == nil {
+			break
+		}
+
+		return e.ComplexityRoot.UserSyncRoleRevokedActivityLogEntry.EnvironmentName(childComplexity), true
+
+	case "UserSyncRoleRevokedActivityLogEntry.gitHubActorClaims":
+		if e.ComplexityRoot.UserSyncRoleRevokedActivityLogEntry.GitHubActorClaims == nil {
+			break
+		}
+
+		return e.ComplexityRoot.UserSyncRoleRevokedActivityLogEntry.GitHubActorClaims(childComplexity), true
+
+	case "UserSyncRoleRevokedActivityLogEntry.id":
+		if e.ComplexityRoot.UserSyncRoleRevokedActivityLogEntry.ID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.UserSyncRoleRevokedActivityLogEntry.ID(childComplexity), true
+
+	case "UserSyncRoleRevokedActivityLogEntry.message":
+		if e.ComplexityRoot.UserSyncRoleRevokedActivityLogEntry.Message == nil {
+			break
+		}
+
+		return e.ComplexityRoot.UserSyncRoleRevokedActivityLogEntry.Message(childComplexity), true
+
+	case "UserSyncRoleRevokedActivityLogEntry.resourceName":
+		if e.ComplexityRoot.UserSyncRoleRevokedActivityLogEntry.ResourceName == nil {
+			break
+		}
+
+		return e.ComplexityRoot.UserSyncRoleRevokedActivityLogEntry.ResourceName(childComplexity), true
+
+	case "UserSyncRoleRevokedActivityLogEntry.resourceType":
+		if e.ComplexityRoot.UserSyncRoleRevokedActivityLogEntry.ResourceType == nil {
+			break
+		}
+
+		return e.ComplexityRoot.UserSyncRoleRevokedActivityLogEntry.ResourceType(childComplexity), true
+
+	case "UserSyncRoleRevokedActivityLogEntry.teamSlug":
+		if e.ComplexityRoot.UserSyncRoleRevokedActivityLogEntry.TeamSlug == nil {
+			break
+		}
+
+		return e.ComplexityRoot.UserSyncRoleRevokedActivityLogEntry.TeamSlug(childComplexity), true
+
+	case "UserSyncRoleRevokedActivityLogEntryData.externalID":
+		if e.ComplexityRoot.UserSyncRoleRevokedActivityLogEntryData.ExternalID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.UserSyncRoleRevokedActivityLogEntryData.ExternalID(childComplexity), true
+
+	case "UserSyncRoleRevokedActivityLogEntryData.roleName":
+		if e.ComplexityRoot.UserSyncRoleRevokedActivityLogEntryData.RoleName == nil {
+			break
+		}
+
+		return e.ComplexityRoot.UserSyncRoleRevokedActivityLogEntryData.RoleName(childComplexity), true
+
+	case "UserSyncRoleRevokedActivityLogEntryData.userEmail":
+		if e.ComplexityRoot.UserSyncRoleRevokedActivityLogEntryData.UserEmail == nil {
+			break
+		}
+
+		return e.ComplexityRoot.UserSyncRoleRevokedActivityLogEntryData.UserEmail(childComplexity), true
+
+	case "UserSyncRoleRevokedActivityLogEntryData.userID":
+		if e.ComplexityRoot.UserSyncRoleRevokedActivityLogEntryData.UserID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.UserSyncRoleRevokedActivityLogEntryData.UserID(childComplexity), true
+
+	case "UserSyncRoleRevokedActivityLogEntryData.userName":
+		if e.ComplexityRoot.UserSyncRoleRevokedActivityLogEntryData.UserName == nil {
+			break
+		}
+
+		return e.ComplexityRoot.UserSyncRoleRevokedActivityLogEntryData.UserName(childComplexity), true
+
+	case "UserSyncUserCreatedActivityLogEntry.activityType":
+		if e.ComplexityRoot.UserSyncUserCreatedActivityLogEntry.ActivityType == nil {
+			break
+		}
+
+		return e.ComplexityRoot.UserSyncUserCreatedActivityLogEntry.ActivityType(childComplexity), true
+
+	case "UserSyncUserCreatedActivityLogEntry.actor":
+		if e.ComplexityRoot.UserSyncUserCreatedActivityLogEntry.Actor == nil {
+			break
+		}
+
+		return e.ComplexityRoot.UserSyncUserCreatedActivityLogEntry.Actor(childComplexity), true
+
+	case "UserSyncUserCreatedActivityLogEntry.createdAt":
+		if e.ComplexityRoot.UserSyncUserCreatedActivityLogEntry.CreatedAt == nil {
+			break
+		}
+
+		return e.ComplexityRoot.UserSyncUserCreatedActivityLogEntry.CreatedAt(childComplexity), true
+
+	case "UserSyncUserCreatedActivityLogEntry.data":
+		if e.ComplexityRoot.UserSyncUserCreatedActivityLogEntry.Data == nil {
+			break
+		}
+
+		return e.ComplexityRoot.UserSyncUserCreatedActivityLogEntry.Data(childComplexity), true
+
+	case "UserSyncUserCreatedActivityLogEntry.environmentName":
+		if e.ComplexityRoot.UserSyncUserCreatedActivityLogEntry.EnvironmentName == nil {
+			break
+		}
+
+		return e.ComplexityRoot.UserSyncUserCreatedActivityLogEntry.EnvironmentName(childComplexity), true
+
+	case "UserSyncUserCreatedActivityLogEntry.gitHubActorClaims":
+		if e.ComplexityRoot.UserSyncUserCreatedActivityLogEntry.GitHubActorClaims == nil {
+			break
+		}
+
+		return e.ComplexityRoot.UserSyncUserCreatedActivityLogEntry.GitHubActorClaims(childComplexity), true
+
+	case "UserSyncUserCreatedActivityLogEntry.id":
+		if e.ComplexityRoot.UserSyncUserCreatedActivityLogEntry.ID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.UserSyncUserCreatedActivityLogEntry.ID(childComplexity), true
+
+	case "UserSyncUserCreatedActivityLogEntry.message":
+		if e.ComplexityRoot.UserSyncUserCreatedActivityLogEntry.Message == nil {
+			break
+		}
+
+		return e.ComplexityRoot.UserSyncUserCreatedActivityLogEntry.Message(childComplexity), true
+
+	case "UserSyncUserCreatedActivityLogEntry.resourceName":
+		if e.ComplexityRoot.UserSyncUserCreatedActivityLogEntry.ResourceName == nil {
+			break
+		}
+
+		return e.ComplexityRoot.UserSyncUserCreatedActivityLogEntry.ResourceName(childComplexity), true
+
+	case "UserSyncUserCreatedActivityLogEntry.resourceType":
+		if e.ComplexityRoot.UserSyncUserCreatedActivityLogEntry.ResourceType == nil {
+			break
+		}
+
+		return e.ComplexityRoot.UserSyncUserCreatedActivityLogEntry.ResourceType(childComplexity), true
+
+	case "UserSyncUserCreatedActivityLogEntry.teamSlug":
+		if e.ComplexityRoot.UserSyncUserCreatedActivityLogEntry.TeamSlug == nil {
+			break
+		}
+
+		return e.ComplexityRoot.UserSyncUserCreatedActivityLogEntry.TeamSlug(childComplexity), true
+
+	case "UserSyncUserCreatedActivityLogEntryData.externalID":
+		if e.ComplexityRoot.UserSyncUserCreatedActivityLogEntryData.ExternalID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.UserSyncUserCreatedActivityLogEntryData.ExternalID(childComplexity), true
+
+	case "UserSyncUserCreatedActivityLogEntryData.userEmail":
+		if e.ComplexityRoot.UserSyncUserCreatedActivityLogEntryData.UserEmail == nil {
+			break
+		}
+
+		return e.ComplexityRoot.UserSyncUserCreatedActivityLogEntryData.UserEmail(childComplexity), true
+
+	case "UserSyncUserCreatedActivityLogEntryData.userID":
+		if e.ComplexityRoot.UserSyncUserCreatedActivityLogEntryData.UserID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.UserSyncUserCreatedActivityLogEntryData.UserID(childComplexity), true
+
+	case "UserSyncUserCreatedActivityLogEntryData.userName":
+		if e.ComplexityRoot.UserSyncUserCreatedActivityLogEntryData.UserName == nil {
+			break
+		}
+
+		return e.ComplexityRoot.UserSyncUserCreatedActivityLogEntryData.UserName(childComplexity), true
+
+	case "UserSyncUserDeletedActivityLogEntry.activityType":
+		if e.ComplexityRoot.UserSyncUserDeletedActivityLogEntry.ActivityType == nil {
+			break
+		}
+
+		return e.ComplexityRoot.UserSyncUserDeletedActivityLogEntry.ActivityType(childComplexity), true
+
+	case "UserSyncUserDeletedActivityLogEntry.actor":
+		if e.ComplexityRoot.UserSyncUserDeletedActivityLogEntry.Actor == nil {
+			break
+		}
+
+		return e.ComplexityRoot.UserSyncUserDeletedActivityLogEntry.Actor(childComplexity), true
+
+	case "UserSyncUserDeletedActivityLogEntry.createdAt":
+		if e.ComplexityRoot.UserSyncUserDeletedActivityLogEntry.CreatedAt == nil {
+			break
+		}
+
+		return e.ComplexityRoot.UserSyncUserDeletedActivityLogEntry.CreatedAt(childComplexity), true
+
+	case "UserSyncUserDeletedActivityLogEntry.environmentName":
+		if e.ComplexityRoot.UserSyncUserDeletedActivityLogEntry.EnvironmentName == nil {
+			break
+		}
+
+		return e.ComplexityRoot.UserSyncUserDeletedActivityLogEntry.EnvironmentName(childComplexity), true
+
+	case "UserSyncUserDeletedActivityLogEntry.gitHubActorClaims":
+		if e.ComplexityRoot.UserSyncUserDeletedActivityLogEntry.GitHubActorClaims == nil {
+			break
+		}
+
+		return e.ComplexityRoot.UserSyncUserDeletedActivityLogEntry.GitHubActorClaims(childComplexity), true
+
+	case "UserSyncUserDeletedActivityLogEntry.id":
+		if e.ComplexityRoot.UserSyncUserDeletedActivityLogEntry.ID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.UserSyncUserDeletedActivityLogEntry.ID(childComplexity), true
+
+	case "UserSyncUserDeletedActivityLogEntry.message":
+		if e.ComplexityRoot.UserSyncUserDeletedActivityLogEntry.Message == nil {
+			break
+		}
+
+		return e.ComplexityRoot.UserSyncUserDeletedActivityLogEntry.Message(childComplexity), true
+
+	case "UserSyncUserDeletedActivityLogEntry.resourceName":
+		if e.ComplexityRoot.UserSyncUserDeletedActivityLogEntry.ResourceName == nil {
+			break
+		}
+
+		return e.ComplexityRoot.UserSyncUserDeletedActivityLogEntry.ResourceName(childComplexity), true
+
+	case "UserSyncUserDeletedActivityLogEntry.resourceType":
+		if e.ComplexityRoot.UserSyncUserDeletedActivityLogEntry.ResourceType == nil {
+			break
+		}
+
+		return e.ComplexityRoot.UserSyncUserDeletedActivityLogEntry.ResourceType(childComplexity), true
+
+	case "UserSyncUserDeletedActivityLogEntry.teamSlug":
+		if e.ComplexityRoot.UserSyncUserDeletedActivityLogEntry.TeamSlug == nil {
+			break
+		}
+
+		return e.ComplexityRoot.UserSyncUserDeletedActivityLogEntry.TeamSlug(childComplexity), true
+
+	case "UserSyncUserUpdatedActivityLogEntry.activityType":
+		if e.ComplexityRoot.UserSyncUserUpdatedActivityLogEntry.ActivityType == nil {
+			break
+		}
+
+		return e.ComplexityRoot.UserSyncUserUpdatedActivityLogEntry.ActivityType(childComplexity), true
+
+	case "UserSyncUserUpdatedActivityLogEntry.actor":
+		if e.ComplexityRoot.UserSyncUserUpdatedActivityLogEntry.Actor == nil {
+			break
+		}
+
+		return e.ComplexityRoot.UserSyncUserUpdatedActivityLogEntry.Actor(childComplexity), true
+
+	case "UserSyncUserUpdatedActivityLogEntry.createdAt":
+		if e.ComplexityRoot.UserSyncUserUpdatedActivityLogEntry.CreatedAt == nil {
+			break
+		}
+
+		return e.ComplexityRoot.UserSyncUserUpdatedActivityLogEntry.CreatedAt(childComplexity), true
+
+	case "UserSyncUserUpdatedActivityLogEntry.data":
+		if e.ComplexityRoot.UserSyncUserUpdatedActivityLogEntry.Data == nil {
+			break
+		}
+
+		return e.ComplexityRoot.UserSyncUserUpdatedActivityLogEntry.Data(childComplexity), true
+
+	case "UserSyncUserUpdatedActivityLogEntry.environmentName":
+		if e.ComplexityRoot.UserSyncUserUpdatedActivityLogEntry.EnvironmentName == nil {
+			break
+		}
+
+		return e.ComplexityRoot.UserSyncUserUpdatedActivityLogEntry.EnvironmentName(childComplexity), true
+
+	case "UserSyncUserUpdatedActivityLogEntry.gitHubActorClaims":
+		if e.ComplexityRoot.UserSyncUserUpdatedActivityLogEntry.GitHubActorClaims == nil {
+			break
+		}
+
+		return e.ComplexityRoot.UserSyncUserUpdatedActivityLogEntry.GitHubActorClaims(childComplexity), true
+
+	case "UserSyncUserUpdatedActivityLogEntry.id":
+		if e.ComplexityRoot.UserSyncUserUpdatedActivityLogEntry.ID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.UserSyncUserUpdatedActivityLogEntry.ID(childComplexity), true
+
+	case "UserSyncUserUpdatedActivityLogEntry.message":
+		if e.ComplexityRoot.UserSyncUserUpdatedActivityLogEntry.Message == nil {
+			break
+		}
+
+		return e.ComplexityRoot.UserSyncUserUpdatedActivityLogEntry.Message(childComplexity), true
+
+	case "UserSyncUserUpdatedActivityLogEntry.resourceName":
+		if e.ComplexityRoot.UserSyncUserUpdatedActivityLogEntry.ResourceName == nil {
+			break
+		}
+
+		return e.ComplexityRoot.UserSyncUserUpdatedActivityLogEntry.ResourceName(childComplexity), true
+
+	case "UserSyncUserUpdatedActivityLogEntry.resourceType":
+		if e.ComplexityRoot.UserSyncUserUpdatedActivityLogEntry.ResourceType == nil {
+			break
+		}
+
+		return e.ComplexityRoot.UserSyncUserUpdatedActivityLogEntry.ResourceType(childComplexity), true
+
+	case "UserSyncUserUpdatedActivityLogEntry.teamSlug":
+		if e.ComplexityRoot.UserSyncUserUpdatedActivityLogEntry.TeamSlug == nil {
+			break
+		}
+
+		return e.ComplexityRoot.UserSyncUserUpdatedActivityLogEntry.TeamSlug(childComplexity), true
+
+	case "UserSyncUserUpdatedActivityLogEntryData.externalID":
+		if e.ComplexityRoot.UserSyncUserUpdatedActivityLogEntryData.ExternalID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.UserSyncUserUpdatedActivityLogEntryData.ExternalID(childComplexity), true
+
+	case "UserSyncUserUpdatedActivityLogEntryData.oldUserEmail":
+		if e.ComplexityRoot.UserSyncUserUpdatedActivityLogEntryData.OldUserEmail == nil {
+			break
+		}
+
+		return e.ComplexityRoot.UserSyncUserUpdatedActivityLogEntryData.OldUserEmail(childComplexity), true
+
+	case "UserSyncUserUpdatedActivityLogEntryData.oldUserName":
+		if e.ComplexityRoot.UserSyncUserUpdatedActivityLogEntryData.OldUserName == nil {
+			break
+		}
+
+		return e.ComplexityRoot.UserSyncUserUpdatedActivityLogEntryData.OldUserName(childComplexity), true
+
+	case "UserSyncUserUpdatedActivityLogEntryData.userEmail":
+		if e.ComplexityRoot.UserSyncUserUpdatedActivityLogEntryData.UserEmail == nil {
+			break
+		}
+
+		return e.ComplexityRoot.UserSyncUserUpdatedActivityLogEntryData.UserEmail(childComplexity), true
+
+	case "UserSyncUserUpdatedActivityLogEntryData.userID":
+		if e.ComplexityRoot.UserSyncUserUpdatedActivityLogEntryData.UserID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.UserSyncUserUpdatedActivityLogEntryData.UserID(childComplexity), true
+
+	case "UserSyncUserUpdatedActivityLogEntryData.userName":
+		if e.ComplexityRoot.UserSyncUserUpdatedActivityLogEntryData.UserName == nil {
+			break
+		}
+
+		return e.ComplexityRoot.UserSyncUserUpdatedActivityLogEntryData.UserName(childComplexity), true
 
 	case "UserUpdatedUserSyncLogEntry.createdAt":
 		if e.ComplexityRoot.UserUpdatedUserSyncLogEntry.CreatedAt == nil {
@@ -21280,6 +21466,62 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 
 		return e.ComplexityRoot.ViewSecretValuesPayload.Values(childComplexity), true
 
+	case "Vulnerability.aliases":
+		if e.ComplexityRoot.Vulnerability.Aliases == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Vulnerability.Aliases(childComplexity), true
+
+	case "Vulnerability.description":
+		if e.ComplexityRoot.Vulnerability.Description == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Vulnerability.Description(childComplexity), true
+
+	case "Vulnerability.epss":
+		if e.ComplexityRoot.Vulnerability.Epss == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Vulnerability.Epss(childComplexity), true
+
+	case "Vulnerability.id":
+		if e.ComplexityRoot.Vulnerability.ID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Vulnerability.ID(childComplexity), true
+
+	case "Vulnerability.identifier":
+		if e.ComplexityRoot.Vulnerability.Identifier == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Vulnerability.Identifier(childComplexity), true
+
+	case "Vulnerability.knownExploited":
+		if e.ComplexityRoot.Vulnerability.KnownExploited == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Vulnerability.KnownExploited(childComplexity), true
+
+	case "Vulnerability.references":
+		if e.ComplexityRoot.Vulnerability.References == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Vulnerability.References(childComplexity), true
+
+	case "Vulnerability.title":
+		if e.ComplexityRoot.Vulnerability.Title == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Vulnerability.Title(childComplexity), true
+
 	case "VulnerabilityActivityLogEntryData.identifier":
 		if e.ComplexityRoot.VulnerabilityActivityLogEntryData.Identifier == nil {
 			break
@@ -21315,117 +21557,771 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 
 		return e.ComplexityRoot.VulnerabilityActivityLogEntryData.Severity(childComplexity), true
 
-	case "VulnerabilityFixHistory.samples":
-		if e.ComplexityRoot.VulnerabilityFixHistory.Samples == nil {
+	case "VulnerabilityAssessmentCounts.assessed":
+		if e.ComplexityRoot.VulnerabilityAssessmentCounts.Assessed == nil {
 			break
 		}
 
-		return e.ComplexityRoot.VulnerabilityFixHistory.Samples(childComplexity), true
+		return e.ComplexityRoot.VulnerabilityAssessmentCounts.Assessed(childComplexity), true
 
-	case "VulnerabilityFixSample.date":
-		if e.ComplexityRoot.VulnerabilityFixSample.Date == nil {
+	case "VulnerabilityAssessmentCounts.unassessed":
+		if e.ComplexityRoot.VulnerabilityAssessmentCounts.Unassessed == nil {
 			break
 		}
 
-		return e.ComplexityRoot.VulnerabilityFixSample.Date(childComplexity), true
+		return e.ComplexityRoot.VulnerabilityAssessmentCounts.Unassessed(childComplexity), true
 
-	case "VulnerabilityFixSample.days":
-		if e.ComplexityRoot.VulnerabilityFixSample.Days == nil {
+	case "VulnerabilityCoverage.error":
+		if e.ComplexityRoot.VulnerabilityCoverage.Error == nil {
 			break
 		}
 
-		return e.ComplexityRoot.VulnerabilityFixSample.Days(childComplexity), true
+		return e.ComplexityRoot.VulnerabilityCoverage.Error(childComplexity), true
 
-	case "VulnerabilityFixSample.firstFixedAt":
-		if e.ComplexityRoot.VulnerabilityFixSample.FirstFixedAt == nil {
+	case "VulnerabilityCoverage.imageDigest":
+		if e.ComplexityRoot.VulnerabilityCoverage.ImageDigest == nil {
 			break
 		}
 
-		return e.ComplexityRoot.VulnerabilityFixSample.FirstFixedAt(childComplexity), true
+		return e.ComplexityRoot.VulnerabilityCoverage.ImageDigest(childComplexity), true
 
-	case "VulnerabilityFixSample.fixedCount":
-		if e.ComplexityRoot.VulnerabilityFixSample.FixedCount == nil {
+	case "VulnerabilityCoverage.imageName":
+		if e.ComplexityRoot.VulnerabilityCoverage.ImageName == nil {
 			break
 		}
 
-		return e.ComplexityRoot.VulnerabilityFixSample.FixedCount(childComplexity), true
+		return e.ComplexityRoot.VulnerabilityCoverage.ImageName(childComplexity), true
 
-	case "VulnerabilityFixSample.lastFixedAt":
-		if e.ComplexityRoot.VulnerabilityFixSample.LastFixedAt == nil {
+	case "VulnerabilityCoverage.scannedAt":
+		if e.ComplexityRoot.VulnerabilityCoverage.ScannedAt == nil {
 			break
 		}
 
-		return e.ComplexityRoot.VulnerabilityFixSample.LastFixedAt(childComplexity), true
+		return e.ComplexityRoot.VulnerabilityCoverage.ScannedAt(childComplexity), true
 
-	case "VulnerabilityFixSample.severity":
-		if e.ComplexityRoot.VulnerabilityFixSample.Severity == nil {
+	case "VulnerabilityCoverage.status":
+		if e.ComplexityRoot.VulnerabilityCoverage.Status == nil {
 			break
 		}
 
-		return e.ComplexityRoot.VulnerabilityFixSample.Severity(childComplexity), true
+		return e.ComplexityRoot.VulnerabilityCoverage.Status(childComplexity), true
 
-	case "VulnerabilityFixSample.totalWorkloads":
-		if e.ComplexityRoot.VulnerabilityFixSample.TotalWorkloads == nil {
+	case "VulnerabilityCoverageCounts.failed":
+		if e.ComplexityRoot.VulnerabilityCoverageCounts.Failed == nil {
 			break
 		}
 
-		return e.ComplexityRoot.VulnerabilityFixSample.TotalWorkloads(childComplexity), true
+		return e.ComplexityRoot.VulnerabilityCoverageCounts.Failed(childComplexity), true
 
-	case "VulnerabilityRemediation.fixVersion":
-		if e.ComplexityRoot.VulnerabilityRemediation.FixVersion == nil {
+	case "VulnerabilityCoverageCounts.noSbom":
+		if e.ComplexityRoot.VulnerabilityCoverageCounts.NoSbom == nil {
 			break
 		}
 
-		return e.ComplexityRoot.VulnerabilityRemediation.FixVersion(childComplexity), true
+		return e.ComplexityRoot.VulnerabilityCoverageCounts.NoSbom(childComplexity), true
 
-	case "VulnerabilityRemediation.latestVersion":
-		if e.ComplexityRoot.VulnerabilityRemediation.LatestVersion == nil {
+	case "VulnerabilityCoverageCounts.pending":
+		if e.ComplexityRoot.VulnerabilityCoverageCounts.Pending == nil {
 			break
 		}
 
-		return e.ComplexityRoot.VulnerabilityRemediation.LatestVersion(childComplexity), true
+		return e.ComplexityRoot.VulnerabilityCoverageCounts.Pending(childComplexity), true
 
-	case "VulnerabilityRiskAssessment.cvssScore":
-		if e.ComplexityRoot.VulnerabilityRiskAssessment.CvssScore == nil {
+	case "VulnerabilityCoverageCounts.scanned":
+		if e.ComplexityRoot.VulnerabilityCoverageCounts.Scanned == nil {
 			break
 		}
 
-		return e.ComplexityRoot.VulnerabilityRiskAssessment.CvssScore(childComplexity), true
+		return e.ComplexityRoot.VulnerabilityCoverageCounts.Scanned(childComplexity), true
 
-	case "VulnerabilityRiskAssessment.epssPercentile":
-		if e.ComplexityRoot.VulnerabilityRiskAssessment.EpssPercentile == nil {
+	case "VulnerabilityCoverageCounts.totalWorkloads":
+		if e.ComplexityRoot.VulnerabilityCoverageCounts.TotalWorkloads == nil {
 			break
 		}
 
-		return e.ComplexityRoot.VulnerabilityRiskAssessment.EpssPercentile(childComplexity), true
+		return e.ComplexityRoot.VulnerabilityCoverageCounts.TotalWorkloads(childComplexity), true
 
-	case "VulnerabilityRiskAssessment.epssScore":
-		if e.ComplexityRoot.VulnerabilityRiskAssessment.EpssScore == nil {
+	case "VulnerabilityCoverageCounts.unresolvedImage":
+		if e.ComplexityRoot.VulnerabilityCoverageCounts.UnresolvedImage == nil {
 			break
 		}
 
-		return e.ComplexityRoot.VulnerabilityRiskAssessment.EpssScore(childComplexity), true
+		return e.ComplexityRoot.VulnerabilityCoverageCounts.UnresolvedImage(childComplexity), true
 
-	case "VulnerabilityRiskAssessment.hasKevEntry":
-		if e.ComplexityRoot.VulnerabilityRiskAssessment.HasKevEntry == nil {
+	case "VulnerabilityEpss.date":
+		if e.ComplexityRoot.VulnerabilityEpss.Date == nil {
 			break
 		}
 
-		return e.ComplexityRoot.VulnerabilityRiskAssessment.HasKevEntry(childComplexity), true
+		return e.ComplexityRoot.VulnerabilityEpss.Date(childComplexity), true
 
-	case "VulnerabilityRiskAssessment.knownRansomwareUse":
-		if e.ComplexityRoot.VulnerabilityRiskAssessment.KnownRansomwareUse == nil {
+	case "VulnerabilityEpss.score":
+		if e.ComplexityRoot.VulnerabilityEpss.Score == nil {
 			break
 		}
 
-		return e.ComplexityRoot.VulnerabilityRiskAssessment.KnownRansomwareUse(childComplexity), true
+		return e.ComplexityRoot.VulnerabilityEpss.Score(childComplexity), true
 
-	case "VulnerabilityRiskAssessment.priority":
-		if e.ComplexityRoot.VulnerabilityRiskAssessment.Priority == nil {
+	case "VulnerabilityFinding.dataSource":
+		if e.ComplexityRoot.VulnerabilityFinding.DataSource == nil {
 			break
 		}
 
-		return e.ComplexityRoot.VulnerabilityRiskAssessment.Priority(childComplexity), true
+		return e.ComplexityRoot.VulnerabilityFinding.DataSource(childComplexity), true
+
+	case "VulnerabilityFinding.epss":
+		if e.ComplexityRoot.VulnerabilityFinding.Epss == nil {
+			break
+		}
+
+		return e.ComplexityRoot.VulnerabilityFinding.Epss(childComplexity), true
+
+	case "VulnerabilityFinding.fixedVersion":
+		if e.ComplexityRoot.VulnerabilityFinding.FixedVersion == nil {
+			break
+		}
+
+		return e.ComplexityRoot.VulnerabilityFinding.FixedVersion(childComplexity), true
+
+	case "VulnerabilityFinding.id":
+		if e.ComplexityRoot.VulnerabilityFinding.ID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.VulnerabilityFinding.ID(childComplexity), true
+
+	case "VulnerabilityFinding.image":
+		if e.ComplexityRoot.VulnerabilityFinding.Image == nil {
+			break
+		}
+
+		return e.ComplexityRoot.VulnerabilityFinding.Image(childComplexity), true
+
+	case "VulnerabilityFinding.installedVersion":
+		if e.ComplexityRoot.VulnerabilityFinding.InstalledVersion == nil {
+			break
+		}
+
+		return e.ComplexityRoot.VulnerabilityFinding.InstalledVersion(childComplexity), true
+
+	case "VulnerabilityFinding.knownExploited":
+		if e.ComplexityRoot.VulnerabilityFinding.KnownExploited == nil {
+			break
+		}
+
+		return e.ComplexityRoot.VulnerabilityFinding.KnownExploited(childComplexity), true
+
+	case "VulnerabilityFinding.packageKey":
+		if e.ComplexityRoot.VulnerabilityFinding.PackageKey == nil {
+			break
+		}
+
+		return e.ComplexityRoot.VulnerabilityFinding.PackageKey(childComplexity), true
+
+	case "VulnerabilityFinding.purl":
+		if e.ComplexityRoot.VulnerabilityFinding.Purl == nil {
+			break
+		}
+
+		return e.ComplexityRoot.VulnerabilityFinding.Purl(childComplexity), true
+
+	case "VulnerabilityFinding.severity":
+		if e.ComplexityRoot.VulnerabilityFinding.Severity == nil {
+			break
+		}
+
+		return e.ComplexityRoot.VulnerabilityFinding.Severity(childComplexity), true
+
+	case "VulnerabilityFinding.severitySource":
+		if e.ComplexityRoot.VulnerabilityFinding.SeveritySource == nil {
+			break
+		}
+
+		return e.ComplexityRoot.VulnerabilityFinding.SeveritySource(childComplexity), true
+
+	case "VulnerabilityFinding.suppression":
+		if e.ComplexityRoot.VulnerabilityFinding.Suppression == nil {
+			break
+		}
+
+		return e.ComplexityRoot.VulnerabilityFinding.Suppression(childComplexity), true
+
+	case "VulnerabilityFinding.vulnerability":
+		if e.ComplexityRoot.VulnerabilityFinding.Vulnerability == nil {
+			break
+		}
+
+		return e.ComplexityRoot.VulnerabilityFinding.Vulnerability(childComplexity), true
+
+	case "VulnerabilityFinding.vulnerabilityIdentifier":
+		if e.ComplexityRoot.VulnerabilityFinding.VulnerabilityIdentifier == nil {
+			break
+		}
+
+		return e.ComplexityRoot.VulnerabilityFinding.VulnerabilityIdentifier(childComplexity), true
+
+	case "VulnerabilityFinding.workload":
+		if e.ComplexityRoot.VulnerabilityFinding.Workload == nil {
+			break
+		}
+
+		return e.ComplexityRoot.VulnerabilityFinding.Workload(childComplexity), true
+
+	case "VulnerabilityFindingConnection.affectedWorkloads":
+		if e.ComplexityRoot.VulnerabilityFindingConnection.AffectedWorkloads == nil {
+			break
+		}
+
+		args, err := ec.field_VulnerabilityFindingConnection_affectedWorkloads_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.VulnerabilityFindingConnection.AffectedWorkloads(childComplexity, args["first"].(*int), args["after"].(*pagination.Cursor), args["last"].(*int), args["before"].(*pagination.Cursor)), true
+
+	case "VulnerabilityFindingConnection.edges":
+		if e.ComplexityRoot.VulnerabilityFindingConnection.Edges == nil {
+			break
+		}
+
+		return e.ComplexityRoot.VulnerabilityFindingConnection.Edges(childComplexity), true
+
+	case "VulnerabilityFindingConnection.facets":
+		if e.ComplexityRoot.VulnerabilityFindingConnection.Facets == nil {
+			break
+		}
+
+		return e.ComplexityRoot.VulnerabilityFindingConnection.Facets(childComplexity), true
+
+	case "VulnerabilityFindingConnection.nodes":
+		if e.ComplexityRoot.VulnerabilityFindingConnection.Nodes == nil {
+			break
+		}
+
+		return e.ComplexityRoot.VulnerabilityFindingConnection.Nodes(childComplexity), true
+
+	case "VulnerabilityFindingConnection.pageInfo":
+		if e.ComplexityRoot.VulnerabilityFindingConnection.PageInfo == nil {
+			break
+		}
+
+		return e.ComplexityRoot.VulnerabilityFindingConnection.PageInfo(childComplexity), true
+
+	case "VulnerabilityFindingConnection.summary":
+		if e.ComplexityRoot.VulnerabilityFindingConnection.Summary == nil {
+			break
+		}
+
+		return e.ComplexityRoot.VulnerabilityFindingConnection.Summary(childComplexity), true
+
+	case "VulnerabilityFindingConnection.vulnerabilities":
+		if e.ComplexityRoot.VulnerabilityFindingConnection.Vulnerabilities == nil {
+			break
+		}
+
+		args, err := ec.field_VulnerabilityFindingConnection_vulnerabilities_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.VulnerabilityFindingConnection.Vulnerabilities(childComplexity, args["first"].(*int), args["after"].(*pagination.Cursor), args["last"].(*int), args["before"].(*pagination.Cursor), args["orderBy"].(*v0s.VulnerabilityOverviewOrder)), true
+
+	case "VulnerabilityFindingEdge.cursor":
+		if e.ComplexityRoot.VulnerabilityFindingEdge.Cursor == nil {
+			break
+		}
+
+		return e.ComplexityRoot.VulnerabilityFindingEdge.Cursor(childComplexity), true
+
+	case "VulnerabilityFindingEdge.node":
+		if e.ComplexityRoot.VulnerabilityFindingEdge.Node == nil {
+			break
+		}
+
+		return e.ComplexityRoot.VulnerabilityFindingEdge.Node(childComplexity), true
+
+	case "VulnerabilityFindingFacets.affectedWorkloadEnvironments":
+		if e.ComplexityRoot.VulnerabilityFindingFacets.AffectedWorkloadEnvironments == nil {
+			break
+		}
+
+		return e.ComplexityRoot.VulnerabilityFindingFacets.AffectedWorkloadEnvironments(childComplexity), true
+
+	case "VulnerabilityFindingFacets.assessmentStatus":
+		if e.ComplexityRoot.VulnerabilityFindingFacets.AssessmentStatus == nil {
+			break
+		}
+
+		return e.ComplexityRoot.VulnerabilityFindingFacets.AssessmentStatus(childComplexity), true
+
+	case "VulnerabilityFindingFacets.countsBySeverity":
+		if e.ComplexityRoot.VulnerabilityFindingFacets.CountsBySeverity == nil {
+			break
+		}
+
+		return e.ComplexityRoot.VulnerabilityFindingFacets.CountsBySeverity(childComplexity), true
+
+	case "VulnerabilityFindingFacets.fixAvailability":
+		if e.ComplexityRoot.VulnerabilityFindingFacets.FixAvailability == nil {
+			break
+		}
+
+		return e.ComplexityRoot.VulnerabilityFindingFacets.FixAvailability(childComplexity), true
+
+	case "VulnerabilityFindingFacets.fixableFindings":
+		if e.ComplexityRoot.VulnerabilityFindingFacets.FixableFindings == nil {
+			break
+		}
+
+		return e.ComplexityRoot.VulnerabilityFindingFacets.FixableFindings(childComplexity), true
+
+	case "VulnerabilityFindingFacets.knownExploitedFindings":
+		if e.ComplexityRoot.VulnerabilityFindingFacets.KnownExploitedFindings == nil {
+			break
+		}
+
+		return e.ComplexityRoot.VulnerabilityFindingFacets.KnownExploitedFindings(childComplexity), true
+
+	case "VulnerabilityFindingFacets.packageTypes":
+		if e.ComplexityRoot.VulnerabilityFindingFacets.PackageTypes == nil {
+			break
+		}
+
+		return e.ComplexityRoot.VulnerabilityFindingFacets.PackageTypes(childComplexity), true
+
+	case "VulnerabilityFindingFacets.severityOptions":
+		if e.ComplexityRoot.VulnerabilityFindingFacets.SeverityOptions == nil {
+			break
+		}
+
+		return e.ComplexityRoot.VulnerabilityFindingFacets.SeverityOptions(childComplexity), true
+
+	case "VulnerabilityFixAvailabilityCounts.withFix":
+		if e.ComplexityRoot.VulnerabilityFixAvailabilityCounts.WithFix == nil {
+			break
+		}
+
+		return e.ComplexityRoot.VulnerabilityFixAvailabilityCounts.WithFix(childComplexity), true
+
+	case "VulnerabilityFixAvailabilityCounts.withoutFix":
+		if e.ComplexityRoot.VulnerabilityFixAvailabilityCounts.WithoutFix == nil {
+			break
+		}
+
+		return e.ComplexityRoot.VulnerabilityFixAvailabilityCounts.WithoutFix(childComplexity), true
+
+	case "VulnerabilityImage.digest":
+		if e.ComplexityRoot.VulnerabilityImage.Digest == nil {
+			break
+		}
+
+		return e.ComplexityRoot.VulnerabilityImage.Digest(childComplexity), true
+
+	case "VulnerabilityImage.name":
+		if e.ComplexityRoot.VulnerabilityImage.Name == nil {
+			break
+		}
+
+		return e.ComplexityRoot.VulnerabilityImage.Name(childComplexity), true
+
+	case "VulnerabilityOverview.affectedWorkloadCount":
+		if e.ComplexityRoot.VulnerabilityOverview.AffectedWorkloadCount == nil {
+			break
+		}
+
+		return e.ComplexityRoot.VulnerabilityOverview.AffectedWorkloadCount(childComplexity), true
+
+	case "VulnerabilityOverview.findingCount":
+		if e.ComplexityRoot.VulnerabilityOverview.FindingCount == nil {
+			break
+		}
+
+		return e.ComplexityRoot.VulnerabilityOverview.FindingCount(childComplexity), true
+
+	case "VulnerabilityOverview.severity":
+		if e.ComplexityRoot.VulnerabilityOverview.Severity == nil {
+			break
+		}
+
+		return e.ComplexityRoot.VulnerabilityOverview.Severity(childComplexity), true
+
+	case "VulnerabilityOverview.vulnerability":
+		if e.ComplexityRoot.VulnerabilityOverview.Vulnerability == nil {
+			break
+		}
+
+		return e.ComplexityRoot.VulnerabilityOverview.Vulnerability(childComplexity), true
+
+	case "VulnerabilityOverview.vulnerabilityIdentifier":
+		if e.ComplexityRoot.VulnerabilityOverview.VulnerabilityIdentifier == nil {
+			break
+		}
+
+		return e.ComplexityRoot.VulnerabilityOverview.VulnerabilityIdentifier(childComplexity), true
+
+	case "VulnerabilityOverviewConnection.edges":
+		if e.ComplexityRoot.VulnerabilityOverviewConnection.Edges == nil {
+			break
+		}
+
+		return e.ComplexityRoot.VulnerabilityOverviewConnection.Edges(childComplexity), true
+
+	case "VulnerabilityOverviewConnection.nodes":
+		if e.ComplexityRoot.VulnerabilityOverviewConnection.Nodes == nil {
+			break
+		}
+
+		return e.ComplexityRoot.VulnerabilityOverviewConnection.Nodes(childComplexity), true
+
+	case "VulnerabilityOverviewConnection.pageInfo":
+		if e.ComplexityRoot.VulnerabilityOverviewConnection.PageInfo == nil {
+			break
+		}
+
+		return e.ComplexityRoot.VulnerabilityOverviewConnection.PageInfo(childComplexity), true
+
+	case "VulnerabilityOverviewEdge.cursor":
+		if e.ComplexityRoot.VulnerabilityOverviewEdge.Cursor == nil {
+			break
+		}
+
+		return e.ComplexityRoot.VulnerabilityOverviewEdge.Cursor(childComplexity), true
+
+	case "VulnerabilityOverviewEdge.node":
+		if e.ComplexityRoot.VulnerabilityOverviewEdge.Node == nil {
+			break
+		}
+
+		return e.ComplexityRoot.VulnerabilityOverviewEdge.Node(childComplexity), true
+
+	case "VulnerabilitySelectionSummary.affectedWorkloadCount":
+		if e.ComplexityRoot.VulnerabilitySelectionSummary.AffectedWorkloadCount == nil {
+			break
+		}
+
+		return e.ComplexityRoot.VulnerabilitySelectionSummary.AffectedWorkloadCount(childComplexity), true
+
+	case "VulnerabilitySelectionSummary.countsBySeverity":
+		if e.ComplexityRoot.VulnerabilitySelectionSummary.CountsBySeverity == nil {
+			break
+		}
+
+		return e.ComplexityRoot.VulnerabilitySelectionSummary.CountsBySeverity(childComplexity), true
+
+	case "VulnerabilitySelectionSummary.coverage":
+		if e.ComplexityRoot.VulnerabilitySelectionSummary.Coverage == nil {
+			break
+		}
+
+		return e.ComplexityRoot.VulnerabilitySelectionSummary.Coverage(childComplexity), true
+
+	case "VulnerabilitySelectionSummary.findingCount":
+		if e.ComplexityRoot.VulnerabilitySelectionSummary.FindingCount == nil {
+			break
+		}
+
+		return e.ComplexityRoot.VulnerabilitySelectionSummary.FindingCount(childComplexity), true
+
+	case "VulnerabilitySelectionSummary.knownExploitedVulnerabilityCount":
+		if e.ComplexityRoot.VulnerabilitySelectionSummary.KnownExploitedVulnerabilityCount == nil {
+			break
+		}
+
+		return e.ComplexityRoot.VulnerabilitySelectionSummary.KnownExploitedVulnerabilityCount(childComplexity), true
+
+	case "VulnerabilitySelectionSummary.knownExploitedWorkloadCount":
+		if e.ComplexityRoot.VulnerabilitySelectionSummary.KnownExploitedWorkloadCount == nil {
+			break
+		}
+
+		return e.ComplexityRoot.VulnerabilitySelectionSummary.KnownExploitedWorkloadCount(childComplexity), true
+
+	case "VulnerabilitySelectionSummary.uniqueVulnerabilityCount":
+		if e.ComplexityRoot.VulnerabilitySelectionSummary.UniqueVulnerabilityCount == nil {
+			break
+		}
+
+		return e.ComplexityRoot.VulnerabilitySelectionSummary.UniqueVulnerabilityCount(childComplexity), true
+
+	case "VulnerabilitySeverityCounts.critical":
+		if e.ComplexityRoot.VulnerabilitySeverityCounts.Critical == nil {
+			break
+		}
+
+		return e.ComplexityRoot.VulnerabilitySeverityCounts.Critical(childComplexity), true
+
+	case "VulnerabilitySeverityCounts.high":
+		if e.ComplexityRoot.VulnerabilitySeverityCounts.High == nil {
+			break
+		}
+
+		return e.ComplexityRoot.VulnerabilitySeverityCounts.High(childComplexity), true
+
+	case "VulnerabilitySeverityCounts.low":
+		if e.ComplexityRoot.VulnerabilitySeverityCounts.Low == nil {
+			break
+		}
+
+		return e.ComplexityRoot.VulnerabilitySeverityCounts.Low(childComplexity), true
+
+	case "VulnerabilitySeverityCounts.medium":
+		if e.ComplexityRoot.VulnerabilitySeverityCounts.Medium == nil {
+			break
+		}
+
+		return e.ComplexityRoot.VulnerabilitySeverityCounts.Medium(childComplexity), true
+
+	case "VulnerabilitySeverityCounts.unknown":
+		if e.ComplexityRoot.VulnerabilitySeverityCounts.Unknown == nil {
+			break
+		}
+
+		return e.ComplexityRoot.VulnerabilitySeverityCounts.Unknown(childComplexity), true
+
+	case "VulnerabilitySuppression.id":
+		if e.ComplexityRoot.VulnerabilitySuppression.ID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.VulnerabilitySuppression.ID(childComplexity), true
+
+	case "VulnerabilitySuppression.imageName":
+		if e.ComplexityRoot.VulnerabilitySuppression.ImageName == nil {
+			break
+		}
+
+		return e.ComplexityRoot.VulnerabilitySuppression.ImageName(childComplexity), true
+
+	case "VulnerabilitySuppression.packageKey":
+		if e.ComplexityRoot.VulnerabilitySuppression.PackageKey == nil {
+			break
+		}
+
+		return e.ComplexityRoot.VulnerabilitySuppression.PackageKey(childComplexity), true
+
+	case "VulnerabilitySuppression.reason":
+		if e.ComplexityRoot.VulnerabilitySuppression.Reason == nil {
+			break
+		}
+
+		return e.ComplexityRoot.VulnerabilitySuppression.Reason(childComplexity), true
+
+	case "VulnerabilitySuppression.state":
+		if e.ComplexityRoot.VulnerabilitySuppression.State == nil {
+			break
+		}
+
+		return e.ComplexityRoot.VulnerabilitySuppression.State(childComplexity), true
+
+	case "VulnerabilitySuppression.updatedAt":
+		if e.ComplexityRoot.VulnerabilitySuppression.UpdatedAt == nil {
+			break
+		}
+
+		return e.ComplexityRoot.VulnerabilitySuppression.UpdatedAt(childComplexity), true
+
+	case "VulnerabilitySuppression.updatedBy":
+		if e.ComplexityRoot.VulnerabilitySuppression.UpdatedBy == nil {
+			break
+		}
+
+		return e.ComplexityRoot.VulnerabilitySuppression.UpdatedBy(childComplexity), true
+
+	case "VulnerabilitySuppression.vulnerability":
+		if e.ComplexityRoot.VulnerabilitySuppression.Vulnerability == nil {
+			break
+		}
+
+		return e.ComplexityRoot.VulnerabilitySuppression.Vulnerability(childComplexity), true
+
+	case "VulnerabilitySuppression.workload":
+		if e.ComplexityRoot.VulnerabilitySuppression.Workload == nil {
+			break
+		}
+
+		return e.ComplexityRoot.VulnerabilitySuppression.Workload(childComplexity), true
+
+	case "VulnerabilitySuppressionActivityLogEntry.actor":
+		if e.ComplexityRoot.VulnerabilitySuppressionActivityLogEntry.Actor == nil {
+			break
+		}
+
+		return e.ComplexityRoot.VulnerabilitySuppressionActivityLogEntry.Actor(childComplexity), true
+
+	case "VulnerabilitySuppressionActivityLogEntry.createdAt":
+		if e.ComplexityRoot.VulnerabilitySuppressionActivityLogEntry.CreatedAt == nil {
+			break
+		}
+
+		return e.ComplexityRoot.VulnerabilitySuppressionActivityLogEntry.CreatedAt(childComplexity), true
+
+	case "VulnerabilitySuppressionActivityLogEntry.data":
+		if e.ComplexityRoot.VulnerabilitySuppressionActivityLogEntry.Data == nil {
+			break
+		}
+
+		return e.ComplexityRoot.VulnerabilitySuppressionActivityLogEntry.Data(childComplexity), true
+
+	case "VulnerabilitySuppressionActivityLogEntry.environmentName":
+		if e.ComplexityRoot.VulnerabilitySuppressionActivityLogEntry.EnvironmentName == nil {
+			break
+		}
+
+		return e.ComplexityRoot.VulnerabilitySuppressionActivityLogEntry.EnvironmentName(childComplexity), true
+
+	case "VulnerabilitySuppressionActivityLogEntry.gitHubActorClaims":
+		if e.ComplexityRoot.VulnerabilitySuppressionActivityLogEntry.GitHubActorClaims == nil {
+			break
+		}
+
+		return e.ComplexityRoot.VulnerabilitySuppressionActivityLogEntry.GitHubActorClaims(childComplexity), true
+
+	case "VulnerabilitySuppressionActivityLogEntry.id":
+		if e.ComplexityRoot.VulnerabilitySuppressionActivityLogEntry.ID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.VulnerabilitySuppressionActivityLogEntry.ID(childComplexity), true
+
+	case "VulnerabilitySuppressionActivityLogEntry.message":
+		if e.ComplexityRoot.VulnerabilitySuppressionActivityLogEntry.Message == nil {
+			break
+		}
+
+		return e.ComplexityRoot.VulnerabilitySuppressionActivityLogEntry.Message(childComplexity), true
+
+	case "VulnerabilitySuppressionActivityLogEntry.resourceName":
+		if e.ComplexityRoot.VulnerabilitySuppressionActivityLogEntry.ResourceName == nil {
+			break
+		}
+
+		return e.ComplexityRoot.VulnerabilitySuppressionActivityLogEntry.ResourceName(childComplexity), true
+
+	case "VulnerabilitySuppressionActivityLogEntry.resourceType":
+		if e.ComplexityRoot.VulnerabilitySuppressionActivityLogEntry.ResourceType == nil {
+			break
+		}
+
+		return e.ComplexityRoot.VulnerabilitySuppressionActivityLogEntry.ResourceType(childComplexity), true
+
+	case "VulnerabilitySuppressionActivityLogEntry.teamSlug":
+		if e.ComplexityRoot.VulnerabilitySuppressionActivityLogEntry.TeamSlug == nil {
+			break
+		}
+
+		return e.ComplexityRoot.VulnerabilitySuppressionActivityLogEntry.TeamSlug(childComplexity), true
+
+	case "VulnerabilitySuppressionActivityLogEntryData.assessment":
+		if e.ComplexityRoot.VulnerabilitySuppressionActivityLogEntryData.Assessment == nil {
+			break
+		}
+
+		return e.ComplexityRoot.VulnerabilitySuppressionActivityLogEntryData.Assessment(childComplexity), true
+
+	case "VulnerabilitySuppressionConnection.edges":
+		if e.ComplexityRoot.VulnerabilitySuppressionConnection.Edges == nil {
+			break
+		}
+
+		return e.ComplexityRoot.VulnerabilitySuppressionConnection.Edges(childComplexity), true
+
+	case "VulnerabilitySuppressionConnection.nodes":
+		if e.ComplexityRoot.VulnerabilitySuppressionConnection.Nodes == nil {
+			break
+		}
+
+		return e.ComplexityRoot.VulnerabilitySuppressionConnection.Nodes(childComplexity), true
+
+	case "VulnerabilitySuppressionConnection.pageInfo":
+		if e.ComplexityRoot.VulnerabilitySuppressionConnection.PageInfo == nil {
+			break
+		}
+
+		return e.ComplexityRoot.VulnerabilitySuppressionConnection.PageInfo(childComplexity), true
+
+	case "VulnerabilitySuppressionEdge.cursor":
+		if e.ComplexityRoot.VulnerabilitySuppressionEdge.Cursor == nil {
+			break
+		}
+
+		return e.ComplexityRoot.VulnerabilitySuppressionEdge.Cursor(childComplexity), true
+
+	case "VulnerabilitySuppressionEdge.node":
+		if e.ComplexityRoot.VulnerabilitySuppressionEdge.Node == nil {
+			break
+		}
+
+		return e.ComplexityRoot.VulnerabilitySuppressionEdge.Node(childComplexity), true
+
+	case "VulnerabilitySuppressionSnapshot.environmentName":
+		if e.ComplexityRoot.VulnerabilitySuppressionSnapshot.EnvironmentName == nil {
+			break
+		}
+
+		return e.ComplexityRoot.VulnerabilitySuppressionSnapshot.EnvironmentName(childComplexity), true
+
+	case "VulnerabilitySuppressionSnapshot.imageName":
+		if e.ComplexityRoot.VulnerabilitySuppressionSnapshot.ImageName == nil {
+			break
+		}
+
+		return e.ComplexityRoot.VulnerabilitySuppressionSnapshot.ImageName(childComplexity), true
+
+	case "VulnerabilitySuppressionSnapshot.packageKey":
+		if e.ComplexityRoot.VulnerabilitySuppressionSnapshot.PackageKey == nil {
+			break
+		}
+
+		return e.ComplexityRoot.VulnerabilitySuppressionSnapshot.PackageKey(childComplexity), true
+
+	case "VulnerabilitySuppressionSnapshot.reason":
+		if e.ComplexityRoot.VulnerabilitySuppressionSnapshot.Reason == nil {
+			break
+		}
+
+		return e.ComplexityRoot.VulnerabilitySuppressionSnapshot.Reason(childComplexity), true
+
+	case "VulnerabilitySuppressionSnapshot.state":
+		if e.ComplexityRoot.VulnerabilitySuppressionSnapshot.State == nil {
+			break
+		}
+
+		return e.ComplexityRoot.VulnerabilitySuppressionSnapshot.State(childComplexity), true
+
+	case "VulnerabilitySuppressionSnapshot.teamSlug":
+		if e.ComplexityRoot.VulnerabilitySuppressionSnapshot.TeamSlug == nil {
+			break
+		}
+
+		return e.ComplexityRoot.VulnerabilitySuppressionSnapshot.TeamSlug(childComplexity), true
+
+	case "VulnerabilitySuppressionSnapshot.updatedAt":
+		if e.ComplexityRoot.VulnerabilitySuppressionSnapshot.UpdatedAt == nil {
+			break
+		}
+
+		return e.ComplexityRoot.VulnerabilitySuppressionSnapshot.UpdatedAt(childComplexity), true
+
+	case "VulnerabilitySuppressionSnapshot.updatedBy":
+		if e.ComplexityRoot.VulnerabilitySuppressionSnapshot.UpdatedBy == nil {
+			break
+		}
+
+		return e.ComplexityRoot.VulnerabilitySuppressionSnapshot.UpdatedBy(childComplexity), true
+
+	case "VulnerabilitySuppressionSnapshot.vulnerabilityIdentifier":
+		if e.ComplexityRoot.VulnerabilitySuppressionSnapshot.VulnerabilityIdentifier == nil {
+			break
+		}
+
+		return e.ComplexityRoot.VulnerabilitySuppressionSnapshot.VulnerabilityIdentifier(childComplexity), true
+
+	case "VulnerabilitySuppressionSnapshot.workloadName":
+		if e.ComplexityRoot.VulnerabilitySuppressionSnapshot.WorkloadName == nil {
+			break
+		}
+
+		return e.ComplexityRoot.VulnerabilitySuppressionSnapshot.WorkloadName(childComplexity), true
 
 	case "VulnerabilityUpdatedActivityLogEntry.actor":
 		if e.ComplexityRoot.VulnerabilityUpdatedActivityLogEntry.Actor == nil {
@@ -21497,6 +22393,41 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 
 		return e.ComplexityRoot.VulnerabilityUpdatedActivityLogEntry.TeamSlug(childComplexity), true
 
+	case "VulnerabilityWorkloadOverview.countsBySeverity":
+		if e.ComplexityRoot.VulnerabilityWorkloadOverview.CountsBySeverity == nil {
+			break
+		}
+
+		return e.ComplexityRoot.VulnerabilityWorkloadOverview.CountsBySeverity(childComplexity), true
+
+	case "VulnerabilityWorkloadOverview.coverage":
+		if e.ComplexityRoot.VulnerabilityWorkloadOverview.Coverage == nil {
+			break
+		}
+
+		return e.ComplexityRoot.VulnerabilityWorkloadOverview.Coverage(childComplexity), true
+
+	case "VulnerabilityWorkloadOverview.findingCount":
+		if e.ComplexityRoot.VulnerabilityWorkloadOverview.FindingCount == nil {
+			break
+		}
+
+		return e.ComplexityRoot.VulnerabilityWorkloadOverview.FindingCount(childComplexity), true
+
+	case "VulnerabilityWorkloadOverview.knownExploitedVulnerabilityCount":
+		if e.ComplexityRoot.VulnerabilityWorkloadOverview.KnownExploitedVulnerabilityCount == nil {
+			break
+		}
+
+		return e.ComplexityRoot.VulnerabilityWorkloadOverview.KnownExploitedVulnerabilityCount(childComplexity), true
+
+	case "VulnerabilityWorkloadOverview.uniqueVulnerabilityCount":
+		if e.ComplexityRoot.VulnerabilityWorkloadOverview.UniqueVulnerabilityCount == nil {
+			break
+		}
+
+		return e.ComplexityRoot.VulnerabilityWorkloadOverview.UniqueVulnerabilityCount(childComplexity), true
+
 	case "VulnerableImageIssue.critical":
 		if e.ComplexityRoot.VulnerableImageIssue.Critical == nil {
 			break
@@ -21546,12 +22477,694 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 
 		return e.ComplexityRoot.VulnerableImageIssue.Workload(childComplexity), true
 
+	case "WebhookActivityLogEntryData.name":
+		if e.ComplexityRoot.WebhookActivityLogEntryData.Name == nil {
+			break
+		}
+
+		return e.ComplexityRoot.WebhookActivityLogEntryData.Name(childComplexity), true
+
+	case "WebhookAutoDisabledActivityLogEntry.actor":
+		if e.ComplexityRoot.WebhookAutoDisabledActivityLogEntry.Actor == nil {
+			break
+		}
+
+		return e.ComplexityRoot.WebhookAutoDisabledActivityLogEntry.Actor(childComplexity), true
+
+	case "WebhookAutoDisabledActivityLogEntry.createdAt":
+		if e.ComplexityRoot.WebhookAutoDisabledActivityLogEntry.CreatedAt == nil {
+			break
+		}
+
+		return e.ComplexityRoot.WebhookAutoDisabledActivityLogEntry.CreatedAt(childComplexity), true
+
+	case "WebhookAutoDisabledActivityLogEntry.data":
+		if e.ComplexityRoot.WebhookAutoDisabledActivityLogEntry.Data == nil {
+			break
+		}
+
+		return e.ComplexityRoot.WebhookAutoDisabledActivityLogEntry.Data(childComplexity), true
+
+	case "WebhookAutoDisabledActivityLogEntry.environmentName":
+		if e.ComplexityRoot.WebhookAutoDisabledActivityLogEntry.EnvironmentName == nil {
+			break
+		}
+
+		return e.ComplexityRoot.WebhookAutoDisabledActivityLogEntry.EnvironmentName(childComplexity), true
+
+	case "WebhookAutoDisabledActivityLogEntry.gitHubActorClaims":
+		if e.ComplexityRoot.WebhookAutoDisabledActivityLogEntry.GitHubActorClaims == nil {
+			break
+		}
+
+		return e.ComplexityRoot.WebhookAutoDisabledActivityLogEntry.GitHubActorClaims(childComplexity), true
+
+	case "WebhookAutoDisabledActivityLogEntry.id":
+		if e.ComplexityRoot.WebhookAutoDisabledActivityLogEntry.ID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.WebhookAutoDisabledActivityLogEntry.ID(childComplexity), true
+
+	case "WebhookAutoDisabledActivityLogEntry.message":
+		if e.ComplexityRoot.WebhookAutoDisabledActivityLogEntry.Message == nil {
+			break
+		}
+
+		return e.ComplexityRoot.WebhookAutoDisabledActivityLogEntry.Message(childComplexity), true
+
+	case "WebhookAutoDisabledActivityLogEntry.resourceName":
+		if e.ComplexityRoot.WebhookAutoDisabledActivityLogEntry.ResourceName == nil {
+			break
+		}
+
+		return e.ComplexityRoot.WebhookAutoDisabledActivityLogEntry.ResourceName(childComplexity), true
+
+	case "WebhookAutoDisabledActivityLogEntry.resourceType":
+		if e.ComplexityRoot.WebhookAutoDisabledActivityLogEntry.ResourceType == nil {
+			break
+		}
+
+		return e.ComplexityRoot.WebhookAutoDisabledActivityLogEntry.ResourceType(childComplexity), true
+
+	case "WebhookAutoDisabledActivityLogEntry.teamSlug":
+		if e.ComplexityRoot.WebhookAutoDisabledActivityLogEntry.TeamSlug == nil {
+			break
+		}
+
+		return e.ComplexityRoot.WebhookAutoDisabledActivityLogEntry.TeamSlug(childComplexity), true
+
+	case "WebhookCreatedActivityLogEntry.actor":
+		if e.ComplexityRoot.WebhookCreatedActivityLogEntry.Actor == nil {
+			break
+		}
+
+		return e.ComplexityRoot.WebhookCreatedActivityLogEntry.Actor(childComplexity), true
+
+	case "WebhookCreatedActivityLogEntry.createdAt":
+		if e.ComplexityRoot.WebhookCreatedActivityLogEntry.CreatedAt == nil {
+			break
+		}
+
+		return e.ComplexityRoot.WebhookCreatedActivityLogEntry.CreatedAt(childComplexity), true
+
+	case "WebhookCreatedActivityLogEntry.data":
+		if e.ComplexityRoot.WebhookCreatedActivityLogEntry.Data == nil {
+			break
+		}
+
+		return e.ComplexityRoot.WebhookCreatedActivityLogEntry.Data(childComplexity), true
+
+	case "WebhookCreatedActivityLogEntry.environmentName":
+		if e.ComplexityRoot.WebhookCreatedActivityLogEntry.EnvironmentName == nil {
+			break
+		}
+
+		return e.ComplexityRoot.WebhookCreatedActivityLogEntry.EnvironmentName(childComplexity), true
+
+	case "WebhookCreatedActivityLogEntry.gitHubActorClaims":
+		if e.ComplexityRoot.WebhookCreatedActivityLogEntry.GitHubActorClaims == nil {
+			break
+		}
+
+		return e.ComplexityRoot.WebhookCreatedActivityLogEntry.GitHubActorClaims(childComplexity), true
+
+	case "WebhookCreatedActivityLogEntry.id":
+		if e.ComplexityRoot.WebhookCreatedActivityLogEntry.ID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.WebhookCreatedActivityLogEntry.ID(childComplexity), true
+
+	case "WebhookCreatedActivityLogEntry.message":
+		if e.ComplexityRoot.WebhookCreatedActivityLogEntry.Message == nil {
+			break
+		}
+
+		return e.ComplexityRoot.WebhookCreatedActivityLogEntry.Message(childComplexity), true
+
+	case "WebhookCreatedActivityLogEntry.resourceName":
+		if e.ComplexityRoot.WebhookCreatedActivityLogEntry.ResourceName == nil {
+			break
+		}
+
+		return e.ComplexityRoot.WebhookCreatedActivityLogEntry.ResourceName(childComplexity), true
+
+	case "WebhookCreatedActivityLogEntry.resourceType":
+		if e.ComplexityRoot.WebhookCreatedActivityLogEntry.ResourceType == nil {
+			break
+		}
+
+		return e.ComplexityRoot.WebhookCreatedActivityLogEntry.ResourceType(childComplexity), true
+
+	case "WebhookCreatedActivityLogEntry.teamSlug":
+		if e.ComplexityRoot.WebhookCreatedActivityLogEntry.TeamSlug == nil {
+			break
+		}
+
+		return e.ComplexityRoot.WebhookCreatedActivityLogEntry.TeamSlug(childComplexity), true
+
+	case "WebhookDeletedActivityLogEntry.actor":
+		if e.ComplexityRoot.WebhookDeletedActivityLogEntry.Actor == nil {
+			break
+		}
+
+		return e.ComplexityRoot.WebhookDeletedActivityLogEntry.Actor(childComplexity), true
+
+	case "WebhookDeletedActivityLogEntry.createdAt":
+		if e.ComplexityRoot.WebhookDeletedActivityLogEntry.CreatedAt == nil {
+			break
+		}
+
+		return e.ComplexityRoot.WebhookDeletedActivityLogEntry.CreatedAt(childComplexity), true
+
+	case "WebhookDeletedActivityLogEntry.data":
+		if e.ComplexityRoot.WebhookDeletedActivityLogEntry.Data == nil {
+			break
+		}
+
+		return e.ComplexityRoot.WebhookDeletedActivityLogEntry.Data(childComplexity), true
+
+	case "WebhookDeletedActivityLogEntry.environmentName":
+		if e.ComplexityRoot.WebhookDeletedActivityLogEntry.EnvironmentName == nil {
+			break
+		}
+
+		return e.ComplexityRoot.WebhookDeletedActivityLogEntry.EnvironmentName(childComplexity), true
+
+	case "WebhookDeletedActivityLogEntry.gitHubActorClaims":
+		if e.ComplexityRoot.WebhookDeletedActivityLogEntry.GitHubActorClaims == nil {
+			break
+		}
+
+		return e.ComplexityRoot.WebhookDeletedActivityLogEntry.GitHubActorClaims(childComplexity), true
+
+	case "WebhookDeletedActivityLogEntry.id":
+		if e.ComplexityRoot.WebhookDeletedActivityLogEntry.ID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.WebhookDeletedActivityLogEntry.ID(childComplexity), true
+
+	case "WebhookDeletedActivityLogEntry.message":
+		if e.ComplexityRoot.WebhookDeletedActivityLogEntry.Message == nil {
+			break
+		}
+
+		return e.ComplexityRoot.WebhookDeletedActivityLogEntry.Message(childComplexity), true
+
+	case "WebhookDeletedActivityLogEntry.resourceName":
+		if e.ComplexityRoot.WebhookDeletedActivityLogEntry.ResourceName == nil {
+			break
+		}
+
+		return e.ComplexityRoot.WebhookDeletedActivityLogEntry.ResourceName(childComplexity), true
+
+	case "WebhookDeletedActivityLogEntry.resourceType":
+		if e.ComplexityRoot.WebhookDeletedActivityLogEntry.ResourceType == nil {
+			break
+		}
+
+		return e.ComplexityRoot.WebhookDeletedActivityLogEntry.ResourceType(childComplexity), true
+
+	case "WebhookDeletedActivityLogEntry.teamSlug":
+		if e.ComplexityRoot.WebhookDeletedActivityLogEntry.TeamSlug == nil {
+			break
+		}
+
+		return e.ComplexityRoot.WebhookDeletedActivityLogEntry.TeamSlug(childComplexity), true
+
+	case "WebhookDelivery.createdAt":
+		if e.ComplexityRoot.WebhookDelivery.CreatedAt == nil {
+			break
+		}
+
+		return e.ComplexityRoot.WebhookDelivery.CreatedAt(childComplexity), true
+
+	case "WebhookDelivery.deliveryState":
+		if e.ComplexityRoot.WebhookDelivery.DeliveryState == nil {
+			break
+		}
+
+		return e.ComplexityRoot.WebhookDelivery.DeliveryState(childComplexity), true
+
+	case "WebhookDelivery.durationMs":
+		if e.ComplexityRoot.WebhookDelivery.DurationMs == nil {
+			break
+		}
+
+		return e.ComplexityRoot.WebhookDelivery.DurationMs(childComplexity), true
+
+	case "WebhookDelivery.errorMessage":
+		if e.ComplexityRoot.WebhookDelivery.ErrorMessage == nil {
+			break
+		}
+
+		return e.ComplexityRoot.WebhookDelivery.ErrorMessage(childComplexity), true
+
+	case "WebhookDelivery.eventType":
+		if e.ComplexityRoot.WebhookDelivery.EventType == nil {
+			break
+		}
+
+		return e.ComplexityRoot.WebhookDelivery.EventType(childComplexity), true
+
+	case "WebhookDelivery.id":
+		if e.ComplexityRoot.WebhookDelivery.ID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.WebhookDelivery.ID(childComplexity), true
+
+	case "WebhookDelivery.isTest":
+		if e.ComplexityRoot.WebhookDelivery.IsTest == nil {
+			break
+		}
+
+		return e.ComplexityRoot.WebhookDelivery.IsTest(childComplexity), true
+
+	case "WebhookDelivery.requestBody":
+		if e.ComplexityRoot.WebhookDelivery.RequestBody == nil {
+			break
+		}
+
+		return e.ComplexityRoot.WebhookDelivery.RequestBody(childComplexity), true
+
+	case "WebhookDelivery.requestHeaders":
+		if e.ComplexityRoot.WebhookDelivery.RequestHeaders == nil {
+			break
+		}
+
+		return e.ComplexityRoot.WebhookDelivery.RequestHeaders(childComplexity), true
+
+	case "WebhookDelivery.responseBody":
+		if e.ComplexityRoot.WebhookDelivery.ResponseBody == nil {
+			break
+		}
+
+		return e.ComplexityRoot.WebhookDelivery.ResponseBody(childComplexity), true
+
+	case "WebhookDelivery.responseBodyTruncated":
+		if e.ComplexityRoot.WebhookDelivery.ResponseBodyTruncated == nil {
+			break
+		}
+
+		return e.ComplexityRoot.WebhookDelivery.ResponseBodyTruncated(childComplexity), true
+
+	case "WebhookDelivery.responseHeaders":
+		if e.ComplexityRoot.WebhookDelivery.ResponseHeaders == nil {
+			break
+		}
+
+		return e.ComplexityRoot.WebhookDelivery.ResponseHeaders(childComplexity), true
+
+	case "WebhookDelivery.responseStatus":
+		if e.ComplexityRoot.WebhookDelivery.ResponseStatus == nil {
+			break
+		}
+
+		return e.ComplexityRoot.WebhookDelivery.ResponseStatus(childComplexity), true
+
+	case "WebhookDelivery.success":
+		if e.ComplexityRoot.WebhookDelivery.Success == nil {
+			break
+		}
+
+		return e.ComplexityRoot.WebhookDelivery.Success(childComplexity), true
+
+	case "WebhookDeliveryConnection.edges":
+		if e.ComplexityRoot.WebhookDeliveryConnection.Edges == nil {
+			break
+		}
+
+		return e.ComplexityRoot.WebhookDeliveryConnection.Edges(childComplexity), true
+
+	case "WebhookDeliveryConnection.nodes":
+		if e.ComplexityRoot.WebhookDeliveryConnection.Nodes == nil {
+			break
+		}
+
+		return e.ComplexityRoot.WebhookDeliveryConnection.Nodes(childComplexity), true
+
+	case "WebhookDeliveryConnection.pageInfo":
+		if e.ComplexityRoot.WebhookDeliveryConnection.PageInfo == nil {
+			break
+		}
+
+		return e.ComplexityRoot.WebhookDeliveryConnection.PageInfo(childComplexity), true
+
+	case "WebhookDeliveryEdge.cursor":
+		if e.ComplexityRoot.WebhookDeliveryEdge.Cursor == nil {
+			break
+		}
+
+		return e.ComplexityRoot.WebhookDeliveryEdge.Cursor(childComplexity), true
+
+	case "WebhookDeliveryEdge.node":
+		if e.ComplexityRoot.WebhookDeliveryEdge.Node == nil {
+			break
+		}
+
+		return e.ComplexityRoot.WebhookDeliveryEdge.Node(childComplexity), true
+
+	case "WebhookDeliveryState.attemptCount":
+		if e.ComplexityRoot.WebhookDeliveryState.AttemptCount == nil {
+			break
+		}
+
+		return e.ComplexityRoot.WebhookDeliveryState.AttemptCount(childComplexity), true
+
+	case "WebhookDeliveryState.nextRetryAt":
+		if e.ComplexityRoot.WebhookDeliveryState.NextRetryAt == nil {
+			break
+		}
+
+		return e.ComplexityRoot.WebhookDeliveryState.NextRetryAt(childComplexity), true
+
+	case "WebhookDeliveryState.status":
+		if e.ComplexityRoot.WebhookDeliveryState.Status == nil {
+			break
+		}
+
+		return e.ComplexityRoot.WebhookDeliveryState.Status(childComplexity), true
+
+	case "WebhookEventTypeInfo.cloudEventType":
+		if e.ComplexityRoot.WebhookEventTypeInfo.CloudEventType == nil {
+			break
+		}
+
+		return e.ComplexityRoot.WebhookEventTypeInfo.CloudEventType(childComplexity), true
+
+	case "WebhookEventTypeInfo.description":
+		if e.ComplexityRoot.WebhookEventTypeInfo.Description == nil {
+			break
+		}
+
+		return e.ComplexityRoot.WebhookEventTypeInfo.Description(childComplexity), true
+
+	case "WebhookEventTypeInfo.group":
+		if e.ComplexityRoot.WebhookEventTypeInfo.Group == nil {
+			break
+		}
+
+		return e.ComplexityRoot.WebhookEventTypeInfo.Group(childComplexity), true
+
+	case "WebhookEventTypeInfo.teamScoped":
+		if e.ComplexityRoot.WebhookEventTypeInfo.TeamScoped == nil {
+			break
+		}
+
+		return e.ComplexityRoot.WebhookEventTypeInfo.TeamScoped(childComplexity), true
+
+	case "WebhookEventTypeInfo.type":
+		if e.ComplexityRoot.WebhookEventTypeInfo.Type == nil {
+			break
+		}
+
+		return e.ComplexityRoot.WebhookEventTypeInfo.Type(childComplexity), true
+
+	case "WebhookHeader.name":
+		if e.ComplexityRoot.WebhookHeader.Name == nil {
+			break
+		}
+
+		return e.ComplexityRoot.WebhookHeader.Name(childComplexity), true
+
+	case "WebhookHeader.values":
+		if e.ComplexityRoot.WebhookHeader.Values == nil {
+			break
+		}
+
+		return e.ComplexityRoot.WebhookHeader.Values(childComplexity), true
+
+	case "WebhookSubscription.activityLog":
+		if e.ComplexityRoot.WebhookSubscription.ActivityLog == nil {
+			break
+		}
+
+		args, err := ec.field_WebhookSubscription_activityLog_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.WebhookSubscription.ActivityLog(childComplexity, args["first"].(*int), args["after"].(*pagination.Cursor), args["last"].(*int), args["before"].(*pagination.Cursor), args["filter"].(*activitylog.ActivityLogFilter)), true
+
+	case "WebhookSubscription.allEvents":
+		if e.ComplexityRoot.WebhookSubscription.AllEvents == nil {
+			break
+		}
+
+		return e.ComplexityRoot.WebhookSubscription.AllEvents(childComplexity), true
+
+	case "WebhookSubscription.consecutiveFailures":
+		if e.ComplexityRoot.WebhookSubscription.ConsecutiveFailures == nil {
+			break
+		}
+
+		return e.ComplexityRoot.WebhookSubscription.ConsecutiveFailures(childComplexity), true
+
+	case "WebhookSubscription.createdAt":
+		if e.ComplexityRoot.WebhookSubscription.CreatedAt == nil {
+			break
+		}
+
+		return e.ComplexityRoot.WebhookSubscription.CreatedAt(childComplexity), true
+
+	case "WebhookSubscription.deliveries":
+		if e.ComplexityRoot.WebhookSubscription.Deliveries == nil {
+			break
+		}
+
+		args, err := ec.field_WebhookSubscription_deliveries_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.WebhookSubscription.Deliveries(childComplexity, args["first"].(*int), args["after"].(*pagination.Cursor), args["last"].(*int), args["before"].(*pagination.Cursor)), true
+
+	case "WebhookSubscription.disabledAt":
+		if e.ComplexityRoot.WebhookSubscription.DisabledAt == nil {
+			break
+		}
+
+		return e.ComplexityRoot.WebhookSubscription.DisabledAt(childComplexity), true
+
+	case "WebhookSubscription.enabled":
+		if e.ComplexityRoot.WebhookSubscription.Enabled == nil {
+			break
+		}
+
+		return e.ComplexityRoot.WebhookSubscription.Enabled(childComplexity), true
+
+	case "WebhookSubscription.eventTypes":
+		if e.ComplexityRoot.WebhookSubscription.EventTypes == nil {
+			break
+		}
+
+		return e.ComplexityRoot.WebhookSubscription.EventTypes(childComplexity), true
+
+	case "WebhookSubscription.hasSecret":
+		if e.ComplexityRoot.WebhookSubscription.HasSecret == nil {
+			break
+		}
+
+		return e.ComplexityRoot.WebhookSubscription.HasSecret(childComplexity), true
+
+	case "WebhookSubscription.id":
+		if e.ComplexityRoot.WebhookSubscription.ID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.WebhookSubscription.ID(childComplexity), true
+
+	case "WebhookSubscription.name":
+		if e.ComplexityRoot.WebhookSubscription.Name == nil {
+			break
+		}
+
+		return e.ComplexityRoot.WebhookSubscription.Name(childComplexity), true
+
+	case "WebhookSubscription.sourceTeamSlugs":
+		if e.ComplexityRoot.WebhookSubscription.SourceTeamSlugs == nil {
+			break
+		}
+
+		return e.ComplexityRoot.WebhookSubscription.SourceTeamSlugs(childComplexity), true
+
+	case "WebhookSubscription.teamSlug":
+		if e.ComplexityRoot.WebhookSubscription.TeamSlug == nil {
+			break
+		}
+
+		return e.ComplexityRoot.WebhookSubscription.TeamSlug(childComplexity), true
+
+	case "WebhookSubscription.url":
+		if e.ComplexityRoot.WebhookSubscription.URL == nil {
+			break
+		}
+
+		return e.ComplexityRoot.WebhookSubscription.URL(childComplexity), true
+
+	case "WebhookSubscription.updatedAt":
+		if e.ComplexityRoot.WebhookSubscription.UpdatedAt == nil {
+			break
+		}
+
+		return e.ComplexityRoot.WebhookSubscription.UpdatedAt(childComplexity), true
+
+	case "WebhookSubscriptionConnection.edges":
+		if e.ComplexityRoot.WebhookSubscriptionConnection.Edges == nil {
+			break
+		}
+
+		return e.ComplexityRoot.WebhookSubscriptionConnection.Edges(childComplexity), true
+
+	case "WebhookSubscriptionConnection.nodes":
+		if e.ComplexityRoot.WebhookSubscriptionConnection.Nodes == nil {
+			break
+		}
+
+		return e.ComplexityRoot.WebhookSubscriptionConnection.Nodes(childComplexity), true
+
+	case "WebhookSubscriptionConnection.pageInfo":
+		if e.ComplexityRoot.WebhookSubscriptionConnection.PageInfo == nil {
+			break
+		}
+
+		return e.ComplexityRoot.WebhookSubscriptionConnection.PageInfo(childComplexity), true
+
+	case "WebhookSubscriptionEdge.cursor":
+		if e.ComplexityRoot.WebhookSubscriptionEdge.Cursor == nil {
+			break
+		}
+
+		return e.ComplexityRoot.WebhookSubscriptionEdge.Cursor(childComplexity), true
+
+	case "WebhookSubscriptionEdge.node":
+		if e.ComplexityRoot.WebhookSubscriptionEdge.Node == nil {
+			break
+		}
+
+		return e.ComplexityRoot.WebhookSubscriptionEdge.Node(childComplexity), true
+
+	case "WebhookUpdatedActivityLogEntry.actor":
+		if e.ComplexityRoot.WebhookUpdatedActivityLogEntry.Actor == nil {
+			break
+		}
+
+		return e.ComplexityRoot.WebhookUpdatedActivityLogEntry.Actor(childComplexity), true
+
+	case "WebhookUpdatedActivityLogEntry.createdAt":
+		if e.ComplexityRoot.WebhookUpdatedActivityLogEntry.CreatedAt == nil {
+			break
+		}
+
+		return e.ComplexityRoot.WebhookUpdatedActivityLogEntry.CreatedAt(childComplexity), true
+
+	case "WebhookUpdatedActivityLogEntry.data":
+		if e.ComplexityRoot.WebhookUpdatedActivityLogEntry.Data == nil {
+			break
+		}
+
+		return e.ComplexityRoot.WebhookUpdatedActivityLogEntry.Data(childComplexity), true
+
+	case "WebhookUpdatedActivityLogEntry.environmentName":
+		if e.ComplexityRoot.WebhookUpdatedActivityLogEntry.EnvironmentName == nil {
+			break
+		}
+
+		return e.ComplexityRoot.WebhookUpdatedActivityLogEntry.EnvironmentName(childComplexity), true
+
+	case "WebhookUpdatedActivityLogEntry.gitHubActorClaims":
+		if e.ComplexityRoot.WebhookUpdatedActivityLogEntry.GitHubActorClaims == nil {
+			break
+		}
+
+		return e.ComplexityRoot.WebhookUpdatedActivityLogEntry.GitHubActorClaims(childComplexity), true
+
+	case "WebhookUpdatedActivityLogEntry.id":
+		if e.ComplexityRoot.WebhookUpdatedActivityLogEntry.ID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.WebhookUpdatedActivityLogEntry.ID(childComplexity), true
+
+	case "WebhookUpdatedActivityLogEntry.message":
+		if e.ComplexityRoot.WebhookUpdatedActivityLogEntry.Message == nil {
+			break
+		}
+
+		return e.ComplexityRoot.WebhookUpdatedActivityLogEntry.Message(childComplexity), true
+
+	case "WebhookUpdatedActivityLogEntry.resourceName":
+		if e.ComplexityRoot.WebhookUpdatedActivityLogEntry.ResourceName == nil {
+			break
+		}
+
+		return e.ComplexityRoot.WebhookUpdatedActivityLogEntry.ResourceName(childComplexity), true
+
+	case "WebhookUpdatedActivityLogEntry.resourceType":
+		if e.ComplexityRoot.WebhookUpdatedActivityLogEntry.ResourceType == nil {
+			break
+		}
+
+		return e.ComplexityRoot.WebhookUpdatedActivityLogEntry.ResourceType(childComplexity), true
+
+	case "WebhookUpdatedActivityLogEntry.teamSlug":
+		if e.ComplexityRoot.WebhookUpdatedActivityLogEntry.TeamSlug == nil {
+			break
+		}
+
+		return e.ComplexityRoot.WebhookUpdatedActivityLogEntry.TeamSlug(childComplexity), true
+
+	case "WebhookUpdatedActivityLogEntryData.name":
+		if e.ComplexityRoot.WebhookUpdatedActivityLogEntryData.Name == nil {
+			break
+		}
+
+		return e.ComplexityRoot.WebhookUpdatedActivityLogEntryData.Name(childComplexity), true
+
+	case "WebhookUpdatedActivityLogEntryData.updatedFields":
+		if e.ComplexityRoot.WebhookUpdatedActivityLogEntryData.UpdatedFields == nil {
+			break
+		}
+
+		return e.ComplexityRoot.WebhookUpdatedActivityLogEntryData.UpdatedFields(childComplexity), true
+
+	case "WebhookUpdatedActivityLogEntryDataUpdatedField.field":
+		if e.ComplexityRoot.WebhookUpdatedActivityLogEntryDataUpdatedField.Field == nil {
+			break
+		}
+
+		return e.ComplexityRoot.WebhookUpdatedActivityLogEntryDataUpdatedField.Field(childComplexity), true
+
+	case "WebhookUpdatedActivityLogEntryDataUpdatedField.newValue":
+		if e.ComplexityRoot.WebhookUpdatedActivityLogEntryDataUpdatedField.NewValue == nil {
+			break
+		}
+
+		return e.ComplexityRoot.WebhookUpdatedActivityLogEntryDataUpdatedField.NewValue(childComplexity), true
+
+	case "WebhookUpdatedActivityLogEntryDataUpdatedField.oldValue":
+		if e.ComplexityRoot.WebhookUpdatedActivityLogEntryDataUpdatedField.OldValue == nil {
+			break
+		}
+
+		return e.ComplexityRoot.WebhookUpdatedActivityLogEntryDataUpdatedField.OldValue(childComplexity), true
+
 	case "WorkloadConnection.edges":
 		if e.ComplexityRoot.WorkloadConnection.Edges == nil {
 			break
 		}
 
 		return e.ComplexityRoot.WorkloadConnection.Edges(childComplexity), true
+
+	case "WorkloadConnection.facets":
+		if e.ComplexityRoot.WorkloadConnection.Facets == nil {
+			break
+		}
+
+		return e.ComplexityRoot.WorkloadConnection.Facets(childComplexity), true
 
 	case "WorkloadConnection.nodes":
 		if e.ComplexityRoot.WorkloadConnection.Nodes == nil {
@@ -21691,6 +23304,13 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 
 		return e.ComplexityRoot.WorkloadEventEdge.Node(childComplexity), true
 
+	case "WorkloadFacets.vulnerabilityCoverage":
+		if e.ComplexityRoot.WorkloadFacets.VulnerabilityCoverage == nil {
+			break
+		}
+
+		return e.ComplexityRoot.WorkloadFacets.VulnerabilityCoverage(childComplexity), true
+
 	case "WorkloadKillingEvent.container":
 		if e.ComplexityRoot.WorkloadKillingEvent.Container == nil {
 			break
@@ -21746,13 +23366,6 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.WorkloadLogLine.Time(childComplexity), true
-
-	case "WorkloadPostgres.branch":
-		if e.ComplexityRoot.WorkloadPostgres.Branch == nil {
-			break
-		}
-
-		return e.ComplexityRoot.WorkloadPostgres.Branch(childComplexity), true
 
 	case "WorkloadPostgres.envPrefix":
 		if e.ComplexityRoot.WorkloadPostgres.EnvPrefix == nil {
@@ -22036,131 +23649,54 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 
 		return e.ComplexityRoot.WorkloadUtilizationRecommendations.MemoryRequestBytes(childComplexity), true
 
-	case "WorkloadVulnerabilitySummary.hasSBOM":
-		if e.ComplexityRoot.WorkloadVulnerabilitySummary.HasSbom == nil {
+	case "WorkloadWarningEvent.count":
+		if e.ComplexityRoot.WorkloadWarningEvent.Count == nil {
 			break
 		}
 
-		return e.ComplexityRoot.WorkloadVulnerabilitySummary.HasSbom(childComplexity), true
+		return e.ComplexityRoot.WorkloadWarningEvent.Count(childComplexity), true
 
-	case "WorkloadVulnerabilitySummary.id":
-		if e.ComplexityRoot.WorkloadVulnerabilitySummary.ID == nil {
+	case "WorkloadWarningEvent.firstSeenAt":
+		if e.ComplexityRoot.WorkloadWarningEvent.FirstSeenAt == nil {
 			break
 		}
 
-		return e.ComplexityRoot.WorkloadVulnerabilitySummary.ID(childComplexity), true
+		return e.ComplexityRoot.WorkloadWarningEvent.FirstSeenAt(childComplexity), true
 
-	case "WorkloadVulnerabilitySummary.summary":
-		if e.ComplexityRoot.WorkloadVulnerabilitySummary.Summary == nil {
+	case "WorkloadWarningEvent.id":
+		if e.ComplexityRoot.WorkloadWarningEvent.ID == nil {
 			break
 		}
 
-		return e.ComplexityRoot.WorkloadVulnerabilitySummary.Summary(childComplexity), true
+		return e.ComplexityRoot.WorkloadWarningEvent.ID(childComplexity), true
 
-	case "WorkloadVulnerabilitySummary.workload":
-		if e.ComplexityRoot.WorkloadVulnerabilitySummary.Workload == nil {
+	case "WorkloadWarningEvent.instance":
+		if e.ComplexityRoot.WorkloadWarningEvent.Instance == nil {
 			break
 		}
 
-		return e.ComplexityRoot.WorkloadVulnerabilitySummary.Workload(childComplexity), true
+		return e.ComplexityRoot.WorkloadWarningEvent.Instance(childComplexity), true
 
-	case "WorkloadVulnerabilitySummaryConnection.edges":
-		if e.ComplexityRoot.WorkloadVulnerabilitySummaryConnection.Edges == nil {
+	case "WorkloadWarningEvent.kind":
+		if e.ComplexityRoot.WorkloadWarningEvent.Kind == nil {
 			break
 		}
 
-		return e.ComplexityRoot.WorkloadVulnerabilitySummaryConnection.Edges(childComplexity), true
+		return e.ComplexityRoot.WorkloadWarningEvent.Kind(childComplexity), true
 
-	case "WorkloadVulnerabilitySummaryConnection.nodes":
-		if e.ComplexityRoot.WorkloadVulnerabilitySummaryConnection.Nodes == nil {
+	case "WorkloadWarningEvent.message":
+		if e.ComplexityRoot.WorkloadWarningEvent.Message == nil {
 			break
 		}
 
-		return e.ComplexityRoot.WorkloadVulnerabilitySummaryConnection.Nodes(childComplexity), true
+		return e.ComplexityRoot.WorkloadWarningEvent.Message(childComplexity), true
 
-	case "WorkloadVulnerabilitySummaryConnection.pageInfo":
-		if e.ComplexityRoot.WorkloadVulnerabilitySummaryConnection.PageInfo == nil {
+	case "WorkloadWarningEvent.triggeredAt":
+		if e.ComplexityRoot.WorkloadWarningEvent.TriggeredAt == nil {
 			break
 		}
 
-		return e.ComplexityRoot.WorkloadVulnerabilitySummaryConnection.PageInfo(childComplexity), true
-
-	case "WorkloadVulnerabilitySummaryEdge.cursor":
-		if e.ComplexityRoot.WorkloadVulnerabilitySummaryEdge.Cursor == nil {
-			break
-		}
-
-		return e.ComplexityRoot.WorkloadVulnerabilitySummaryEdge.Cursor(childComplexity), true
-
-	case "WorkloadVulnerabilitySummaryEdge.node":
-		if e.ComplexityRoot.WorkloadVulnerabilitySummaryEdge.Node == nil {
-			break
-		}
-
-		return e.ComplexityRoot.WorkloadVulnerabilitySummaryEdge.Node(childComplexity), true
-
-	case "WorkloadWithVulnerability.id":
-		if e.ComplexityRoot.WorkloadWithVulnerability.ID == nil {
-			break
-		}
-
-		return e.ComplexityRoot.WorkloadWithVulnerability.ID(childComplexity), true
-
-	case "WorkloadWithVulnerability.vulnerability":
-		if e.ComplexityRoot.WorkloadWithVulnerability.Vulnerability == nil {
-			break
-		}
-
-		return e.ComplexityRoot.WorkloadWithVulnerability.Vulnerability(childComplexity), true
-
-	case "WorkloadWithVulnerability.workload":
-		if e.ComplexityRoot.WorkloadWithVulnerability.Workload == nil {
-			break
-		}
-
-		return e.ComplexityRoot.WorkloadWithVulnerability.Workload(childComplexity), true
-
-	case "WorkloadWithVulnerabilityConnection.edges":
-		if e.ComplexityRoot.WorkloadWithVulnerabilityConnection.Edges == nil {
-			break
-		}
-
-		return e.ComplexityRoot.WorkloadWithVulnerabilityConnection.Edges(childComplexity), true
-
-	case "WorkloadWithVulnerabilityConnection.impact":
-		if e.ComplexityRoot.WorkloadWithVulnerabilityConnection.Impact == nil {
-			break
-		}
-
-		return e.ComplexityRoot.WorkloadWithVulnerabilityConnection.Impact(childComplexity), true
-
-	case "WorkloadWithVulnerabilityConnection.nodes":
-		if e.ComplexityRoot.WorkloadWithVulnerabilityConnection.Nodes == nil {
-			break
-		}
-
-		return e.ComplexityRoot.WorkloadWithVulnerabilityConnection.Nodes(childComplexity), true
-
-	case "WorkloadWithVulnerabilityConnection.pageInfo":
-		if e.ComplexityRoot.WorkloadWithVulnerabilityConnection.PageInfo == nil {
-			break
-		}
-
-		return e.ComplexityRoot.WorkloadWithVulnerabilityConnection.PageInfo(childComplexity), true
-
-	case "WorkloadWithVulnerabilityEdge.cursor":
-		if e.ComplexityRoot.WorkloadWithVulnerabilityEdge.Cursor == nil {
-			break
-		}
-
-		return e.ComplexityRoot.WorkloadWithVulnerabilityEdge.Cursor(childComplexity), true
-
-	case "WorkloadWithVulnerabilityEdge.node":
-		if e.ComplexityRoot.WorkloadWithVulnerabilityEdge.Node == nil {
-			break
-		}
-
-		return e.ComplexityRoot.WorkloadWithVulnerabilityEdge.Node(childComplexity), true
+		return e.ComplexityRoot.WorkloadWarningEvent.TriggeredAt(childComplexity), true
 
 	}
 	return 0, false
@@ -22170,7 +23706,6 @@ func (e *executableSchema) Exec(ctx context.Context) graphql.ResponseHandler {
 	opCtx := graphql.GetOperationContext(ctx)
 	ec := newExecutionContext(opCtx, e, make(chan graphql.DeferredResult))
 	inputUnmarshalMap := graphql.BuildUnmarshalerMap(
-		ec.unmarshalInputActivatePostgresBranchInput,
 		ec.unmarshalInputActivityLogFilter,
 		ec.unmarshalInputAddConfigValueInput,
 		ec.unmarshalInputAddRepositoryToTeamInput,
@@ -22186,10 +23721,6 @@ func (e *executableSchema) Exec(ctx context.Context) graphql.ResponseHandler {
 		ec.unmarshalInputBigQueryDatasetOrder,
 		ec.unmarshalInputBucketFilter,
 		ec.unmarshalInputBucketOrder,
-		ec.unmarshalInputCVEFilter,
-		ec.unmarshalInputCVEOrder,
-		ec.unmarshalInputCVEWorkloadOrder,
-		ec.unmarshalInputCVEWorkloadsFilter,
 		ec.unmarshalInputChangeDeploymentKeyInput,
 		ec.unmarshalInputConfigFilter,
 		ec.unmarshalInputConfigOrder,
@@ -22201,37 +23732,38 @@ func (e *executableSchema) Exec(ctx context.Context) graphql.ResponseHandler {
 		ec.unmarshalInputCreateOpenSearchCredentialsInput,
 		ec.unmarshalInputCreateOpenSearchInput,
 		ec.unmarshalInputCreatePostgresAccessInput,
-		ec.unmarshalInputCreatePostgresBranchInput,
+		ec.unmarshalInputCreatePostgresBackupDownloadInput,
+		ec.unmarshalInputCreatePostgresBackupInput,
 		ec.unmarshalInputCreatePostgresInput,
 		ec.unmarshalInputCreateSecretInput,
 		ec.unmarshalInputCreateServiceAccountInput,
 		ec.unmarshalInputCreateServiceAccountTokenInput,
 		ec.unmarshalInputCreateTeamInput,
-		ec.unmarshalInputCreateTunnelInput,
 		ec.unmarshalInputCreateUnleashForTeamInput,
 		ec.unmarshalInputCreateValkeyCredentialsInput,
 		ec.unmarshalInputCreateValkeyInput,
+		ec.unmarshalInputCreateWebhookInput,
 		ec.unmarshalInputDeleteApplicationInput,
 		ec.unmarshalInputDeleteConfigInput,
 		ec.unmarshalInputDeleteJobInput,
 		ec.unmarshalInputDeleteJobRunInput,
 		ec.unmarshalInputDeleteOpenSearchInput,
-		ec.unmarshalInputDeletePostgresBranchInput,
+		ec.unmarshalInputDeletePostgresBackupInput,
 		ec.unmarshalInputDeletePostgresInput,
 		ec.unmarshalInputDeleteSecretInput,
 		ec.unmarshalInputDeleteServiceAccountInput,
 		ec.unmarshalInputDeleteServiceAccountTokenInput,
-		ec.unmarshalInputDeleteTunnelInput,
 		ec.unmarshalInputDeleteUnleashInstanceInput,
 		ec.unmarshalInputDeleteValkeyInput,
+		ec.unmarshalInputDeleteVulnerabilitySuppressionsInput,
+		ec.unmarshalInputDeleteWebhookInput,
 		ec.unmarshalInputDeploymentFilter,
 		ec.unmarshalInputDeploymentOrder,
 		ec.unmarshalInputDisableReconcilerInput,
 		ec.unmarshalInputEnableReconcilerInput,
 		ec.unmarshalInputEnvironmentOrder,
 		ec.unmarshalInputEnvironmentWorkloadOrder,
-		ec.unmarshalInputImageVulnerabilityFilter,
-		ec.unmarshalInputImageVulnerabilityOrder,
+		ec.unmarshalInputGrantUserAdminInput,
 		ec.unmarshalInputIssueFilter,
 		ec.unmarshalInputIssueOrder,
 		ec.unmarshalInputJobOrder,
@@ -22245,11 +23777,12 @@ func (e *executableSchema) Exec(ctx context.Context) graphql.ResponseHandler {
 		ec.unmarshalInputLogSubscriptionInitialBatch,
 		ec.unmarshalInputMetricsQueryInput,
 		ec.unmarshalInputMetricsRangeInput,
+		ec.unmarshalInputNewVulnerabilitySuppressionInput,
 		ec.unmarshalInputOpenSearchAccessOrder,
 		ec.unmarshalInputOpenSearchFilter,
 		ec.unmarshalInputOpenSearchOrder,
-		ec.unmarshalInputPostgresBranchFilter,
-		ec.unmarshalInputPostgresBranchOrder,
+		ec.unmarshalInputPostgresBackupFilter,
+		ec.unmarshalInputPostgresRecoveryInput,
 		ec.unmarshalInputReconcilerConfigInput,
 		ec.unmarshalInputRemoveConfigValueInput,
 		ec.unmarshalInputRemoveRepositoryFromTeamInput,
@@ -22263,12 +23796,14 @@ func (e *executableSchema) Exec(ctx context.Context) graphql.ResponseHandler {
 		ec.unmarshalInputRestartApplicationInput,
 		ec.unmarshalInputRevokeRoleFromServiceAccountInput,
 		ec.unmarshalInputRevokeTeamAccessToUnleashInput,
+		ec.unmarshalInputRevokeUserAdminInput,
 		ec.unmarshalInputRoleFilter,
 		ec.unmarshalInputSearchFilter,
 		ec.unmarshalInputSecretFilter,
 		ec.unmarshalInputSecretOrder,
 		ec.unmarshalInputSecretValueInput,
 		ec.unmarshalInputSetTeamMemberRoleInput,
+		ec.unmarshalInputSetVulnerabilitySuppressionsInput,
 		ec.unmarshalInputSqlInstanceFilter,
 		ec.unmarshalInputSqlInstanceOrder,
 		ec.unmarshalInputSqlInstanceUserOrder,
@@ -22277,21 +23812,26 @@ func (e *executableSchema) Exec(ctx context.Context) graphql.ResponseHandler {
 		ec.unmarshalInputTeamAlertsFilter,
 		ec.unmarshalInputTeamApplicationsFilter,
 		ec.unmarshalInputTeamCostDailyFilter,
+		ec.unmarshalInputTeamEnvironmentVulnerabilityFindingsFilter,
+		ec.unmarshalInputTeamEnvironmentVulnerabilitySuppressionsFilter,
 		ec.unmarshalInputTeamFilter,
 		ec.unmarshalInputTeamJobsFilter,
 		ec.unmarshalInputTeamMemberOrder,
 		ec.unmarshalInputTeamOrder,
 		ec.unmarshalInputTeamPostgresFilter,
 		ec.unmarshalInputTeamRepositoryFilter,
-		ec.unmarshalInputTeamVulnerabilitySummaryFilter,
+		ec.unmarshalInputTeamScopeInput,
+		ec.unmarshalInputTeamVulnerabilityFindingsFilter,
+		ec.unmarshalInputTeamVulnerabilitySuppressionsFilter,
 		ec.unmarshalInputTeamWorkloadsFilter,
-		ec.unmarshalInputTenantVulnerabilitySummaryFilter,
+		ec.unmarshalInputTenantActivityLogFilter,
+		ec.unmarshalInputTenantIssueFilter,
+		ec.unmarshalInputTestWebhookInput,
 		ec.unmarshalInputTriggerJobInput,
 		ec.unmarshalInputUpdateApplicationInput,
 		ec.unmarshalInputUpdateApplicationReplicasInput,
 		ec.unmarshalInputUpdateConfigInput,
 		ec.unmarshalInputUpdateConfigValueInput,
-		ec.unmarshalInputUpdateImageVulnerabilityInput,
 		ec.unmarshalInputUpdateJobInput,
 		ec.unmarshalInputUpdateKafkaTopicInput,
 		ec.unmarshalInputUpdateOpenSearchInput,
@@ -22304,18 +23844,28 @@ func (e *executableSchema) Exec(ctx context.Context) graphql.ResponseHandler {
 		ec.unmarshalInputUpdateTeamInput,
 		ec.unmarshalInputUpdateUnleashInstanceInput,
 		ec.unmarshalInputUpdateValkeyInput,
+		ec.unmarshalInputUpdateWebhookInput,
 		ec.unmarshalInputUpdateWorkloadEnvironmentVariableInput,
+		ec.unmarshalInputUserFilter,
 		ec.unmarshalInputUserOrder,
 		ec.unmarshalInputUserTeamOrder,
 		ec.unmarshalInputValkeyAccessOrder,
 		ec.unmarshalInputValkeyFilter,
 		ec.unmarshalInputValkeyOrder,
 		ec.unmarshalInputViewSecretValuesInput,
-		ec.unmarshalInputVulnerabilitySummaryOrder,
+		ec.unmarshalInputVulnerabilityFindingFilter,
+		ec.unmarshalInputVulnerabilityFindingOrder,
+		ec.unmarshalInputVulnerabilityFindingsFilter,
+		ec.unmarshalInputVulnerabilityOverviewOrder,
+		ec.unmarshalInputVulnerabilitySuppressionFilter,
+		ec.unmarshalInputVulnerabilitySuppressionKeyInput,
+		ec.unmarshalInputWebhookEventSelection,
 		ec.unmarshalInputWorkloadEventFilter,
 		ec.unmarshalInputWorkloadLogSubscriptionFilter,
 		ec.unmarshalInputWorkloadOrder,
 		ec.unmarshalInputWorkloadUtilizationSeriesInput,
+		ec.unmarshalInputWorkloadVulnerabilityFindingsFilter,
+		ec.unmarshalInputWorkloadVulnerabilityOverviewFilter,
 	)
 	first := true
 
@@ -22410,7 +23960,7 @@ func newExecutionContext(
 var sources = []*ast.Source{
 	{Name: "../schema/activitylog.graphqls", Input: `extend type Query {
 	"""
-	Activity log across all teams in the tenant.
+	Activity log for the tenant, including events that are not associated with a team.
 	"""
 	activityLog(
 		"""
@@ -22436,7 +23986,7 @@ var sources = []*ast.Source{
 		"""
 		Filter items.
 		"""
-		filter: ActivityLogFilter
+		filter: TenantActivityLogFilter
 	): ActivityLogEntryConnection!
 }
 
@@ -22648,6 +24198,27 @@ extend type ServiceAccount implements ActivityLogger {
 	): ActivityLogEntryConnection!
 }
 
+extend type WebhookSubscription implements ActivityLogger {
+	"Activity log for this webhook subscription, scoped to its unique identifier."
+	activityLog(
+		"Get the first n items in the connection."
+		first: Int
+
+		"Get items after this cursor."
+		after: Cursor
+
+		"Get the last n items in the connection."
+		last: Int
+
+		"Get items before this cursor."
+		before: Cursor
+
+		"Filter activity log entries for this subscription."
+		filter: ActivityLogFilter
+	): ActivityLogEntryConnection!
+}
+
+"Filtering options for activity log entries."
 input ActivityLogFilter {
 	"""
 	Only include entries whose activity type matches one of these values.
@@ -22678,6 +24249,27 @@ input ActivityLogFilter {
 	to: Time
 }
 
+"Filtering options for the tenant activity log."
+input TenantActivityLogFilter {
+	"Filter by team selection. Excludes entries without a team."
+	teamScope: TeamScopeInput
+
+	"Only include entries matching these activity types."
+	activityTypes: [ActivityLogActivityType!]
+
+	"Only include entries matching these resource types."
+	resourceTypes: [ActivityLogEntryResourceType!]
+
+	"Only include entries in these environments."
+	environments: [String!]
+
+	"Only include entries created at or after this timestamp."
+	from: Time
+
+	"Only include entries created before this timestamp."
+	to: Time
+}
+
 enum ActivityLogActivityType
 
 """
@@ -22690,7 +24282,7 @@ interface ActivityLogEntry implements Node {
 	id: ID!
 
 	"""
-	The identity of the actor who performed the action. The value is either the name of a service account, or the email address of a user.
+	The identity of the user, service account, or automated process that performed the action.
 	"""
 	actor: String!
 
@@ -23512,6 +25104,67 @@ type ApplicationScaling {
 	Scaling strategies for the application.
 	"""
 	strategies: [ScalingStrategy!]!
+
+	"""
+	The current state of automatic scaling for the application.
+	Null if automatic scaling is not set up for the application in the environment.
+	"""
+	status: ApplicationScalingStatus
+}
+
+"""
+The current state of automatic scaling for an application.
+"""
+type ApplicationScalingStatus {
+	"""
+	The number of instances currently running.
+	"""
+	currentInstances: Int!
+
+	"""
+	The number of instances that automatic scaling wants to run.
+	"""
+	desiredInstances: Int!
+
+	"""
+	The state of automatic scaling.
+	"""
+	state: ApplicationScalingState!
+
+	"""
+	A user-friendly description of the current state.
+	"""
+	message: String!
+}
+
+"""
+The state of automatic scaling for an application.
+"""
+enum ApplicationScalingState {
+	"""
+	Automatic scaling is working as expected.
+	"""
+	ACTIVE
+
+	"""
+	The application needs more instances than the configured maximum.
+	"""
+	LIMITED_BY_MAXIMUM
+
+	"""
+	The metrics used for automatic scaling cannot be read, so the number of instances is not adjusted.
+	"""
+	METRICS_UNAVAILABLE
+
+	"""
+	The platform is currently unable to change the number of instances.
+	"""
+	UNABLE_TO_SCALE
+
+	"""
+	Automatic scaling is turned off because the application has been scaled down to zero instances.
+	"""
+	DISABLED
 }
 
 """
@@ -23816,7 +25469,8 @@ type ApplicationInstanceStatus {
 	"""
 	message: String!
 	"""
-	Whether the container is passing its readiness check and can receive traffic.
+	Whether the instance is passing its readiness check and can receive traffic.
+	An instance does not receive traffic while a component added by the platform is failing.
 	"""
 	ready: Boolean!
 	"""
@@ -23838,6 +25492,8 @@ type ApplicationInstanceStatus {
 
 enum ApplicationInstanceState {
 	RUNNING
+	"The instance is waiting to be placed on a server, for example because there is not enough CPU or memory available."
+	PENDING
 	STARTING
 	FAILING
 	TERMINATED
@@ -25356,7 +27012,7 @@ type ServiceCostSeries {
 	"The sum of the cost across all services."
 	sum: Float!
 
-	"The cost for the services used by the workload."
+	"The cost for the services used by the resource."
 	services: [ServiceCostSample!]!
 }
 
@@ -25412,6 +27068,34 @@ extend type BigQueryDataset {
 
 type BigQueryDatasetCost {
 	sum: Float!
+}
+
+extend type Postgres {
+	"The cost for this Postgres. Billing data is delayed by at least two days."
+	cost: PostgresCost!
+}
+
+"The cost for a Postgres."
+type PostgresCost {
+	"Daily cost in ascending date order. Dates without cost data are omitted. Null when there is no cost data in the period."
+	daily(
+		"Start date of the period, inclusive."
+		from: Date!
+
+		"End date of the period, inclusive; must not be in the future."
+		to: Date!
+	): PostgresCostPeriod
+
+	"Monthly cost for the last 12 months, newest first. The date is the last day with cost data in the month. Null when there is no cost data."
+	monthly: PostgresCostPeriod
+}
+
+type PostgresCostPeriod {
+	"The total cost in euros for the period."
+	sum: Float!
+
+	"The cost series."
+	series: [ServiceCostSeries!]!
 }
 
 extend type SqlInstance {
@@ -26279,7 +27963,32 @@ enum InstanceGroupValueSourceKind {
 	NAIS
 }
 `, BuiltIn: false},
-	{Name: "../schema/issues.graphqls", Input: `extend type Team {
+	{Name: "../schema/issues.graphqls", Input: `extend type Query {
+	"""
+	Issues across teams in the tenant, ordered by severity unless otherwise specified.
+	"""
+	issues(
+		"Get the first n items in the connection. This can be used in combination with the after parameter."
+		first: Int
+
+		"Get items after this cursor."
+		after: Cursor
+
+		"Get the last n items in the connection. This can be used in combination with the before parameter."
+		last: Int
+
+		"Get items before this cursor."
+		before: Cursor
+
+		"Ordering options for items returned from the connection."
+		orderBy: IssueOrder
+
+		"Filtering options for items returned from the connection."
+		filter: TenantIssueFilter
+	): IssueConnection!
+}
+
+extend type Team {
 	"Issues that affects the team."
 	issues(
 		"Get the first n items in the connection. This can be used in combination with the after parameter."
@@ -26310,7 +28019,29 @@ input IssueOrder {
 	direction: OrderDirection!
 }
 
+"Filtering options for issues."
 input IssueFilter {
+	"Filter by resource name."
+	resourceName: String
+
+	"Filter by resource type."
+	resourceType: ResourceType
+
+	"Filter by environment."
+	environments: [String!]
+
+	"Filter by severity."
+	severity: Severity
+
+	"Filter by issue type."
+	issueType: IssueType
+}
+
+"Filtering options for issues across teams."
+input TenantIssueFilter {
+	"Filter by team selection."
+	teamScope: TeamScopeInput
+
 	"Filter by resource name."
 	resourceName: String
 
@@ -26369,6 +28100,9 @@ type IssueConnection {
 Facets for issues, providing distribution counts across different dimensions.
 """
 type IssueFacets {
+	"Up to 25 teams with matching issues, ordered by count descending, then team slug."
+	teams: [IssueTeamFacetItem!]!
+
 	"""
 	Distribution of issues by environment.
 	"""
@@ -26388,6 +28122,17 @@ type IssueFacets {
 	Distribution of issues by issue type.
 	"""
 	issueTypes: [IssueTypeFacetItem!]!
+}
+
+"""
+A single facet item for teams.
+"""
+type IssueTeamFacetItem {
+	"The team."
+	team: Team!
+
+	"Number of matching issues."
+	count: Int!
 }
 
 """
@@ -26487,8 +28232,8 @@ enum Severity {
 }
 
 enum ResourceType {
-	"A branch of a Postgres database."
-	POSTGRES_BRANCH
+	"Postgres database."
+	POSTGRES
 	OPENSEARCH
 	VALKEY
 	SQLINSTANCE
@@ -26498,8 +28243,8 @@ enum ResourceType {
 }
 
 enum IssueType {
-	"Raised when a Postgres branch has reported a failure."
-	POSTGRES_BRANCH
+	"Postgres database failure."
+	POSTGRES
 	OPENSEARCH
 	VALKEY
 	SQLINSTANCE_STATE
@@ -26519,6 +28264,8 @@ enum IssueType {
 	UNLEASH_RELEASE_CHANNEL
 	"Raised when an application is stuck in a restart loop."
 	APPLICATION_RESTART_LOOP
+	"Raised when a new version of an application is not being rolled out."
+	APPLICATION_ROLLOUT_STUCK
 }
 
 type VulnerableImageIssue implements Issue & Node {
@@ -26630,18 +28377,18 @@ type ValkeyIssue implements Issue & Node {
 	event: String!
 }
 
-"A failure reported by a Postgres branch, including inactive branches."
-type PostgresBranchIssue implements Issue & Node {
+"A failure reported by a Postgres database."
+type PostgresIssue implements Issue & Node {
 	"Unique identifier for this issue."
 	id: ID!
-	"Team environment containing the affected branch."
+	"Team environment containing the affected Postgres database."
 	teamEnvironment: TeamEnvironment!
 	"Severity of the reported failure."
 	severity: Severity!
 	"Description of the reported failure."
 	message: String!
-	"The branch that reported the failure."
-	branch: PostgresBranch!
+	"The Postgres database that reported the failure."
+	postgres: Postgres!
 }
 
 type SqlInstanceVersionIssue implements Issue & Node {
@@ -26734,6 +28481,31 @@ type ApplicationRestartLoopIssue implements Issue & Node {
 	lastExitReason: String!
 	"The timestamp of the last container exit."
 	lastExitTimestamp: Time!
+}
+
+"An issue raised when a new version of an application is not being rolled out."
+type ApplicationRolloutStuckIssue implements Issue & Node {
+	"Unique identifier for this issue."
+	id: ID!
+	"The team environment where the issue was detected."
+	teamEnvironment: TeamEnvironment!
+	"The severity of the issue."
+	severity: Severity!
+	"A human-readable description of the issue."
+	message: String!
+
+	"The workload whose rollout is stuck."
+	workload: Workload!
+	"Why the rollout is stuck."
+	reason: ApplicationRolloutStuckReason!
+}
+
+"Why a rollout of a new application version is stuck."
+enum ApplicationRolloutStuckReason {
+	"The new version did not become ready within the allowed time."
+	TIMED_OUT
+	"Instances of the new version could not be created, for example because of a quota or a platform policy."
+	INSTANCE_CREATION_FAILED
 }
 `, BuiltIn: false},
 	{Name: "../schema/jobs.graphqls", Input: `extend type Team {
@@ -27015,6 +28787,63 @@ type JobRunInstance implements Node {
 
 	"The name of the job run instance."
 	name: String!
+
+	"The container image of the job run instance."
+	image: ContainerImage!
+
+	"The number of times the job run instance has been restarted."
+	restarts: Int!
+
+	"The time the job run instance was created."
+	created: Time!
+
+	"The current status of the job run instance."
+	status: JobRunInstanceStatus!
+}
+
+"The status of a job run instance."
+type JobRunInstanceStatus {
+	"The current state of the job run instance."
+	state: JobRunInstanceState!
+
+	"A user-friendly description of the current state."
+	message: String!
+
+	"""
+	The reason the job run instance last terminated, if applicable.
+	This is populated even when the instance is currently running, to help debug restarts.
+	"""
+	lastExitReason: String
+
+	"The exit code from the last termination of the job run instance, if applicable."
+	lastExitCode: Int
+
+	"""
+	The timestamp of the last termination of the job run instance, if applicable.
+	This is populated even when the instance is currently running, to help debug restarts.
+	"""
+	lastExitTimestamp: Time
+}
+
+"The state of a job run instance."
+enum JobRunInstanceState {
+	"The job run instance is running."
+	RUNNING
+
+	"The job run instance is waiting to be placed on a server, for example because there is not enough CPU or memory available."
+	PENDING
+
+	"The job run instance is starting."
+	STARTING
+
+	"The job run instance has a problem that prevents it from running or completing successfully."
+	FAILING
+
+	"The job run instance completed successfully."
+	SUCCEEDED
+
+	"The state of the job run instance is unknown."
+	UNKNOWN
 }
 
 type JobRunStatus {
@@ -27706,7 +29535,7 @@ extend enum SearchType {
 input CreateKafkaCredentialsInput {
 	"The team that owns the Kafka topic."
 	teamSlug: Slug!
-	"The environment name that the Kafka topic belongs to."
+	"The environment to create Kafka credentials for."
 	environmentName: String!
 	"Time-to-live for the credentials (e.g. '1d', '7d'). Maximum 365 days."
 	ttl: String!
@@ -27730,6 +29559,8 @@ type KafkaCredentials {
 type CreateKafkaCredentialsPayload {
 	"The generated credentials."
 	credentials: KafkaCredentials!
+	"The environment the Kafka credentials were created for."
+	environmentName: String!
 }
 
 "Payload of the updateKafkaTopic mutation."
@@ -28784,7 +30615,7 @@ type WorkloadLogLine {
 }
 
 extend type Team {
-	"Postgres databases owned by the team, including those without branches."
+	"Postgres databases owned by the team."
 	postgreses(
 		"Get the first n items in the connection. This can be used in combination with the after parameter."
 		first: Int
@@ -28813,7 +30644,7 @@ extend type TeamEnvironment {
 }
 
 extend interface Workload {
-	"Postgres references configured in uses.postgres, including their resolved branch."
+	"Postgres references configured in uses.postgres."
 	postgreses(
 		"Get the first n items in the connection. This can be used in combination with the after parameter."
 		first: Int
@@ -28827,7 +30658,7 @@ extend interface Workload {
 }
 
 extend type Application {
-	"Postgres references configured in uses.postgres, including their resolved branch."
+	"Postgres references configured in uses.postgres."
 	postgreses(
 		"Get the first n items in the connection. This can be used in combination with the after parameter."
 		first: Int
@@ -28841,7 +30672,7 @@ extend type Application {
 }
 
 extend type Job {
-	"Postgres references configured in uses.postgres, including their resolved branch."
+	"Postgres references configured in uses.postgres."
 	postgreses(
 		"Get the first n items in the connection. This can be used in combination with the after parameter."
 		first: Int
@@ -28862,84 +30693,7 @@ input TeamPostgresFilter {
 	labels: [LabelFilter!]
 }
 
-input PostgresBranchOrder {
-	field: PostgresBranchOrderField!
-	direction: OrderDirection!
-}
-
-"""
-Input for filtering Postgres branches.
-"""
-input PostgresBranchFilter {
-	"Filter by the name of the branch."
-	name: String
-
-	"Filter by environments."
-	environments: [String!]
-
-	"Filter by branch state."
-	states: [PostgresBranchState!]
-
-	"Filter by user-defined labels. All listed labels must match."
-	labels: [LabelFilter!]
-}
-
-enum PostgresBranchOrderField {
-	NAME
-	ENVIRONMENT
-}
-
-"A named PostgresBranch belonging to a Postgres."
-type PostgresBranch implements Persistence & Node {
-	id: ID!
-	"Local name of this branch within its Postgres."
-	name: String!
-	"Time when this branch was created."
-	createdAt: Time!
-	"Earliest time the branch can currently be restored from its archived backups."
-	earliestRestoreTime: Time
-	"Configured PostgreSQL settings for this branch. Null until configuration is available."
-	configuration: PostgresConfiguration
-	team: Team!
-	teamEnvironment: TeamEnvironment!
-	"Postgres owning this PostgresBranch."
-	postgres: Postgres!
-	"Workloads explicitly using this branch, or following it while it is active."
-	workloads(
-		"Get the first n items in the connection. This can be used in combination with the after parameter."
-		first: Int
-
-		"Get items after this cursor."
-		after: Cursor
-
-		"Get the last n items in the connection. This can be used in combination with the before parameter."
-		last: Int
-
-		"Get items before this cursor."
-		before: Cursor
-	): WorkloadConnection!
-	"Current observed state of the branch."
-	state: PostgresBranchState!
-	"Issues affecting this branch."
-	issues(
-		"Get the first n items in the connection."
-		first: Int
-		"Get items after this cursor."
-		after: Cursor
-		"Get the last n items in the connection."
-		last: Int
-		"Get items before this cursor."
-		before: Cursor
-		"Ordering options for the issues."
-		orderBy: IssueOrder
-		"Filtering options for the issues."
-		filter: ResourceIssueFilter
-	): IssueConnection!
-	"User-defined labels on this branch."
-	labels: [ResourceLabel!]!
-}
-
-"Configured PostgreSQL settings for a branch."
+"Configured PostgreSQL settings for a database."
 type PostgresConfiguration {
 	"Explicitly configured PostgreSQL parameters, sorted by name. Implicit default values are not included."
 	parameters: [PostgresParameter!]!
@@ -28953,7 +30707,7 @@ type PostgresParameter {
 	value: String!
 }
 
-"A Postgres whose active branch can change."
+"A managed Postgres database."
 type Postgres implements Node {
 	"Opaque identifier for this Postgres."
 	id: ID!
@@ -28963,19 +30717,47 @@ type Postgres implements Node {
 	teamEnvironment: TeamEnvironment!
 	"Name of this Postgres."
 	name: String!
+	"When this Postgres was created."
+	createdAt: Time!
+	"Observed database state; availability does not guarantee successful client connections."
+	state: PostgresState!
+	"Observed PostgreSQL configuration, when available."
+	configuration: PostgresConfiguration
+	"Earliest point in time covered by available backups, when known."
+	earliestRestoreTime: Time
+	"""
+	How many days back in time the database can be recovered to. Backups older than this are removed periodically,
+	and the backup preceding the window is kept, so data up to a day older may remain.
+	"""
+	backupRetentionDays: Int!
+	"Where this database was restored from, if it was created by a recovery."
+	recovery: PostgresRecovery
+	"Issues reported for this database."
+	issues(
+		"Get the first n items in the connection."
+		first: Int
+		"Get items after this cursor."
+		after: Cursor
+		"Get the last n items in the connection."
+		last: Int
+		"Get items before this cursor."
+		before: Cursor
+		"Order issues."
+		orderBy: IssueOrder
+		"Filter issues."
+		filter: ResourceIssueFilter
+	): IssueConnection!
 	"Configured PostgreSQL major version."
 	majorVersion: String!
 	"Names of PostgreSQL extensions configured for this Postgres."
 	extensions: [String!]!
 	"Whether high availability is configured."
 	highAvailability: Boolean!
+	"Whether automatic execution plan logging for queries taking at least one second is configured. Defaults to false."
+	autoExplain: Boolean!
 	"Requested CPU, memory and disk size, when present on this Postgres."
 	resources: PostgresResources!
-	"Branch requested for activation; may differ from the active branch while activation is in progress."
-	desiredActiveBranch: String
-	"Currently observed active branch, if selected."
-	activeBranch: PostgresBranch
-	"Workloads referencing this Postgres, including references to inactive branches and workloads following the active branch. Each workload is included once."
+	"Workloads referencing this Postgres. Each workload is included once."
 	workloads(
 		"Get the first n items in the connection."
 		first: Int
@@ -28986,26 +30768,26 @@ type Postgres implements Node {
 		"Get items before this cursor."
 		before: Cursor
 	): PostgresWorkloadConnection!
-	"Branch with this local name in this Postgres."
-	branch(name: String!): PostgresBranch!
-	"Branches belonging to this Postgres."
-	branches(
-		first: Int
-		after: Cursor
-		last: Int
-		before: Cursor
-		orderBy: PostgresBranchOrder
-	): PostgresBranchConnection!
 	"User-defined labels on this Postgres."
 	labels: [ResourceLabel!]!
 }
 
-"A workload referencing a Postgres and the branch it uses."
+"Observed state of a Postgres database."
+enum PostgresState {
+	"The database reports that it is available."
+	AVAILABLE
+	"The database is being provisioned or reconciled."
+	PROGRESSING
+	"The database reports an error requiring intervention."
+	DEGRADED
+}
+
+"A workload referencing a Postgres database."
 type PostgresWorkload {
 	"The application or job referencing this Postgres."
 	workload: Workload!
-	"The explicitly referenced branch, or the observed active branch when no branch is specified. Defaults to main when no active branch has been observed; a requested activation does not change this selection until observed."
-	branch: PostgresBranch!
+	"The database referenced by this workload."
+	postgres: Postgres!
 }
 
 "A Postgres reference from a workload's uses.postgres configuration."
@@ -29014,8 +30796,6 @@ type WorkloadPostgres {
 	envPrefix: String
 	"Database privileges granted to the workload. Defaults to admin."
 	role: PostgresUserRole!
-	"The branch this workload resolves to: the explicit branch, observed active branch, or main before an active branch is observed."
-	branch: PostgresBranch!
 	"The Postgres resource referenced by this use."
 	postgres: Postgres!
 }
@@ -29044,25 +30824,25 @@ type WorkloadPostgresConnection {
 type WorkloadPostgresEdge {
 	"Cursor for this Postgres use in the connection."
 	cursor: Cursor!
-	"The Postgres use and the branch it resolves to."
+	"The configured Postgres use."
 	node: WorkloadPostgres!
 }
 
-"A paginated list of workload and branch relationships. Each workload is included once."
+"A paginated list of workload and database relationships. Each workload is included once."
 type PostgresWorkloadConnection {
 	"Pagination information, including the total number of workloads before pagination."
 	pageInfo: PageInfo!
-	"Workload and branch relationships on this page."
+	"Workload and database relationships on this page."
 	nodes: [PostgresWorkload!]!
-	"Workload and branch relationships with their pagination cursors."
+	"Workload and database relationships with their pagination cursors."
 	edges: [PostgresWorkloadEdge!]!
 }
 
-"A workload and branch relationship with its pagination cursor."
+"A workload and database relationship with its pagination cursor."
 type PostgresWorkloadEdge {
 	"Cursor for this workload in the connection."
 	cursor: Cursor!
-	"The workload and the branch it uses."
+	"The workload and the database it uses."
 	node: PostgresWorkload!
 }
 
@@ -29094,58 +30874,6 @@ type PostgresResources {
 	memory: String
 	"Requested disk size."
 	diskSize: String
-}
-
-"Provisioning state and observed health of a PostgresBranch."
-enum PostgresBranchState {
-	"The branch is healthy and ready."
-	AVAILABLE
-	"The branch is provisioning or its state has not been observed yet."
-	PROGRESSING
-	"The branch has reported a failure."
-	DEGRADED
-}
-
-type PostgresBranchConnection {
-	pageInfo: PageInfo!
-	nodes: [PostgresBranch!]!
-	edges: [PostgresBranchEdge!]!
-
-	"""
-	Facets for Postgres branches. Provides distribution counts to help narrow down results.
-	Facet counts are computed over the full result set (ignoring pagination) but respect the current filter.
-	"""
-	facets: PostgresBranchFacets
-}
-
-type PostgresBranchEdge {
-	cursor: Cursor!
-	node: PostgresBranch!
-}
-
-"""
-Facets for Postgres branches, providing distribution counts across different dimensions.
-"""
-type PostgresBranchFacets {
-	"Distribution of branches by environment."
-	environments: [StringFacetItem!]!
-
-	"Distribution of branches by state."
-	states: [PostgresBranchStateFacetItem!]!
-
-	"Distribution of branches by user-defined labels."
-	labels: [LabelFacetItem!]!
-}
-
-"""
-A single facet item for Postgres branch states.
-"""
-type PostgresBranchStateFacetItem {
-	"The Postgres branch state."
-	state: PostgresBranchState!
-
-	"Number of matching branches."
-	count: Int!
 }
 
 extend union SearchNode = Postgres
@@ -29213,7 +30941,7 @@ type PostgresPersonalAccessCreatedActivityLogEntry implements ActivityLogEntry &
 	message: String!
 	"Type of the affected resource."
 	resourceType: ActivityLogEntryResourceType!
-	"Name of the affected Postgres branch."
+	"Name of the affected Postgres."
 	resourceName: String!
 	"The team slug that the entry belongs to."
 	teamSlug: Slug!
@@ -29255,59 +30983,6 @@ type PostgresPersonalAccessConnectionActivityLogEntry implements ActivityLogEntr
 	teamSlug: Slug!
 	"Environment name that the entry belongs to."
 	environmentName: String
-}
-
-"A Postgres branch was created."
-type PostgresBranchCreatedActivityLogEntry implements ActivityLogEntry & Node {
-	id: ID!
-	actor: String!
-	gitHubActorClaims: GitHubActorClaims
-	createdAt: Time!
-	message: String!
-	resourceType: ActivityLogEntryResourceType!
-	"Name of the Postgres containing the branch."
-	resourceName: String!
-	teamSlug: Slug!
-	environmentName: String
-	data: PostgresBranchActivityLogEntryData!
-}
-
-"A request to activate a Postgres branch was accepted; the switchover may still be pending."
-type PostgresBranchActivatedActivityLogEntry implements ActivityLogEntry & Node {
-	id: ID!
-	actor: String!
-	gitHubActorClaims: GitHubActorClaims
-	createdAt: Time!
-	message: String!
-	resourceType: ActivityLogEntryResourceType!
-	"Name of the Postgres containing the branch."
-	resourceName: String!
-	teamSlug: Slug!
-	environmentName: String
-	data: PostgresBranchActivityLogEntryData!
-}
-
-"A Postgres branch was deleted."
-type PostgresBranchDeletedActivityLogEntry implements ActivityLogEntry & Node {
-	id: ID!
-	actor: String!
-	gitHubActorClaims: GitHubActorClaims
-	createdAt: Time!
-	message: String!
-	resourceType: ActivityLogEntryResourceType!
-	"Name of the Postgres containing the branch."
-	resourceName: String!
-	teamSlug: Slug!
-	environmentName: String
-	data: PostgresBranchActivityLogEntryData!
-}
-
-type PostgresBranchActivityLogEntryData {
-	branch: String!
-	"Source branch, populated for branch creation."
-	sourceBranch: String
-	"Recovery instant, populated for branch creation."
-	targetTime: Time
 }
 
 type PostgresDeletedActivityLogEntry implements ActivityLogEntry & Node {
@@ -29442,37 +31117,25 @@ extend enum ActivityLogActivityType {
 	"""
 	POSTGRES_PERSONAL_ACCESS_CONNECTION
 	"""
-	A Postgres branch was deleted (historical entries without branch name)
+	A Postgres was deleted
 	"""
 	POSTGRES_DELETED
 	"A request to delete a whole Postgres was accepted; cleanup continues asynchronously."
 	POSTGRES_DELETION_REQUESTED
-	"A Postgres branch was created."
-	POSTGRES_BRANCH_CREATED
-	"A Postgres branch was activated."
-	POSTGRES_BRANCH_ACTIVATED
-	"A Postgres branch was deleted."
-	POSTGRES_BRANCH_DELETED
 }
 
 extend type Mutation {
 	"""
 	EXPERIMENTAL: DO NOT USE
-	Create time-limited personal access to a Postgres branch.
+	Create time-limited personal access to a Postgres database.
 	When the access is ready, retrieve its connection materials through PostgresAccess.connection.
 	"""
 	createPostgresAccess(input: CreatePostgresAccessInput!): CreatePostgresAccessPayload!
-	"Create a new Postgres. Its first branch, main, is created and activated by the platform."
+	"Create a new Postgres database."
 	createPostgres(input: CreatePostgresInput!): CreatePostgresPayload!
 	"Update an existing Postgres. The PostgreSQL major version cannot be changed."
 	updatePostgres(input: UpdatePostgresInput!): UpdatePostgresPayload!
-	"Create an inactive PostgresBranch recovered from a source branch archive at a UTC point in time."
-	createPostgresBranch(input: CreatePostgresBranchInput!): CreatePostgresBranchPayload!
-	"Request activation of an available PostgresBranch. The observed active branch may lag behind the request."
-	activatePostgresBranch(input: ActivatePostgresBranchInput!): ActivatePostgresBranchPayload!
-	"Delete a PostgresBranch that is not active on its Postgres."
-	deletePostgresBranch(input: DeletePostgresBranchInput!): DeletePostgresBranchPayload!
-	"Request deletion of an entire Postgres and all its branches/data. Fails while workloads or bindings reference it; cleanup is asynchronous."
+	"Request deletion of a Postgres database and its data. Fails while workloads or bindings reference it; cleanup is asynchronous."
 	deletePostgres(input: DeletePostgresInput!): DeletePostgresPayload!
 }
 
@@ -29486,13 +31149,11 @@ type CreatePostgresAccessPayload {
 
 "Input for creating a time-limited personal Postgres access."
 input CreatePostgresAccessInput {
-	"Name of the Postgres containing the branch."
+	"Name of the Postgres to access."
 	postgres: String!
-	"Local name of the branch to access."
-	branch: String!
-	"Team that owns the Postgres branch."
+	"Team that owns the Postgres."
 	teamSlug: Slug!
-	"Environment containing the Postgres branch."
+	"Environment containing the Postgres."
 	environmentName: String!
 	"Privileges requested for the personal database role."
 	accessLevel: PostgresAccessLevel!
@@ -29519,47 +31180,7 @@ enum PostgresAccessLevel {
 	MAINTAIN
 }
 
-"Recovery request for a new, inactive branch. A branch cannot be re-created with different recovery settings."
-input CreatePostgresBranchInput {
-	"Name of the owning Postgres."
-	postgres: String!
-	"Local name of the new branch."
-	branch: String!
-	"Local name of the source branch in the same Postgres."
-	sourceBranch: String!
-	"Explicit UTC recovery target; must not be in the future."
-	targetTime: Time!
-	"Environment containing the Postgres."
-	environmentName: String!
-	"Team owning the Postgres."
-	teamSlug: Slug!
-}
-
-"Result of creating a branch; provisioning continues asynchronously."
-type CreatePostgresBranchPayload {
-	"The new branch."
-	postgresBranch: PostgresBranch!
-}
-
-"Request a branch for normal workloads. It becomes active once its database is ready."
-input ActivatePostgresBranchInput {
-	"Name of the owning Postgres."
-	postgres: String!
-	"Local name of the branch to activate."
-	branch: String!
-	"Environment containing the Postgres."
-	environmentName: String!
-	"Team owning the Postgres."
-	teamSlug: Slug!
-}
-
-"Result of requesting activation; compare desiredActiveBranch to activeBranch while activation is in progress."
-type ActivatePostgresBranchPayload {
-	"Postgres with desired and observed branch selection."
-	postgres: Postgres!
-}
-
-"Select the Postgres to delete. All branches and stored data are removed asynchronously by the platform."
+"Select the Postgres to delete. Its resources and stored data are removed asynchronously by the platform."
 input DeletePostgresInput {
 	"Name of the Postgres."
 	name: String!
@@ -29575,32 +31196,7 @@ type DeletePostgresPayload {
 	deletionRequested: Boolean!
 }
 
-input DeletePostgresBranchInput {
-	"Name of the Postgres containing the branch."
-	postgres: String!
-	"Local name of the branch to delete."
-	branch: String!
-	"The environment containing the PostgresBranch."
-	environmentName: String!
-	"The team that owns the PostgresBranch."
-	teamSlug: Slug!
-}
-
-type DeletePostgresBranchPayload {
-	"Whether the PostgresBranch was deleted."
-	postgresBranchDeleted: Boolean
-}
-
-extend type TeamInventoryCounts {
-	postgresBranches: TeamInventoryCountPostgresBranches!
-}
-
-type TeamInventoryCountPostgresBranches {
-	"Total number of Postgres branches."
-	total: Int!
-}
-
-"A time-limited personal access request for a Postgres branch."
+"A time-limited personal access request for a Postgres database."
 type PostgresAccess implements Node {
 	"Opaque ID for this PostgresAccess resource."
 	id: ID!
@@ -29610,8 +31206,8 @@ type PostgresAccess implements Node {
 	team: Team!
 	"Environment for the access."
 	teamEnvironment: TeamEnvironment!
-	"PostgresBranch selected by this access."
-	postgresBranch: PostgresBranch!
+	"Postgres selected by this access."
+	postgres: Postgres!
 	"Requested access level."
 	accessLevel: PostgresAccessLevel!
 	"Server-controlled expiry for this personal access."
@@ -29667,20 +31263,48 @@ input CreatePostgresInput {
 	environmentName: String!
 	"The team that owns the Postgres."
 	teamSlug: Slug!
-	"PostgreSQL major version, selected from the environment's availableValues.postgresMajorVersions.values."
+	"PostgreSQL major version, selected from the environment's availableValues.postgresMajorVersions.values. Must match the source when restoring."
 	majorVersion: String!
-	"Extensions to make available to databases in this Postgres instance. Select values from environment.availableValues.postgresExtensions."
+	"Extensions to make available to databases in this Postgres instance. Select values from environment.availableValues.postgresExtensions. When restoring, defaults to the source's extensions and must include them all."
 	extensions: [String!]
-	"Add a third instance and enable synchronous replication. Defaults to false."
+	"Add a third instance and enable synchronous replication. Defaults to false, or to the source's setting when restoring."
 	highAvailability: Boolean
-	"Requested CPU, for example '100m'. If omitted, the platform default is used."
+	"Requested CPU, for example '100m'. If omitted, the platform default is used, or the source's value when restoring."
 	cpu: String
-	"Requested memory, for example '512Mi'. If omitted, the platform default is used."
+	"Requested memory, for example '512Mi'. If omitted, the platform default is used, or the source's value when restoring."
 	memory: String
-	"Requested disk size, for example '10Gi'. If omitted, the platform default is used."
+	"Requested disk size, for example '10Gi'. If omitted, the platform default is used, or the source's value when restoring. Must not be smaller than the source's."
 	diskSize: String
 	"Initial user-defined labels to apply."
 	labels: [ResourceLabelInput!]
+	"How many days back in time the database can be recovered to, from 2 to 30. If omitted, the platform default is used."
+	backupRetentionDays: Int
+	"Initialize from an existing database in the same team and environment instead of creating an empty database. Omitted availability, resource and extension settings are taken from the source."
+	recovery: PostgresRecoveryInput
+	"Initialize from a completed standalone backup in the same team and environment instead of creating an empty database. Omitted disk size and extension settings are taken from the backup."
+	backupName: String
+}
+
+"An explicit point-in-time recovery source for a new Postgres database."
+input PostgresRecoveryInput {
+	"Name of the source Postgres in the destination team and environment."
+	sourcePostgres: String!
+	"Point in time to restore to, in whole seconds. Must be within the available backups and not in the future."
+	targetTime: Time!
+}
+
+"Origin and progress of a database created by recovery."
+type PostgresRecovery {
+	"Name of the source database. It may have been deleted since."
+	sourcePostgres: String!
+	"The point in time restored to, when restored using point-in-time recovery."
+	targetTime: Time
+	"Name of the standalone backup restored from, when restored from a standalone backup."
+	backupName: String
+	"True once the database is independent of the source and has its own backup."
+	completed: Boolean!
+	"Why recovery failed, if it did."
+	failureMessage: String
 }
 
 "Result of creating a Postgres."
@@ -29699,6 +31323,12 @@ input UpdatePostgresInput {
 	teamSlug: Slug!
 	"Add a third instance and enable synchronous replication."
 	highAvailability: Boolean
+	"""
+	Enable or disable automatic execution plan logging. Omitted or null leaves the current value unchanged.
+	Both enabling and disabling require a rolling restart.
+	Adds instrumentation overhead, and logged SQL text and plans may contain sensitive values.
+	"""
+	autoExplain: Boolean
 	"Requested CPU, for example '100m'."
 	cpu: String
 	"Requested memory, for example '512Mi'."
@@ -29709,12 +31339,224 @@ input UpdatePostgresInput {
 	extensions: [String!]
 	"The complete set of user-defined labels to apply. When omitted or null, existing labels are left unchanged; use an empty list to remove all user-defined labels."
 	labels: [ResourceLabelInput!]
+	"How many days back in time the database can be recovered to, from 2 to 30. Shortening it makes older backups unavailable and they are removed periodically; this cannot be undone. When omitted or null, the current value is left unchanged."
+	backupRetentionDays: Int
 }
 
 "Result of updating a Postgres."
 type UpdatePostgresPayload {
 	"The Postgres that was updated."
 	postgres: Postgres!
+}
+`, BuiltIn: false},
+	{Name: "../schema/postgres_backup.graphqls", Input: `extend type TeamEnvironment {
+	"Look up a standalone Postgres backup by name."
+	postgresBackup("Name of the backup." name: String!): PostgresBackup!
+}
+
+extend type Team {
+	"Standalone Postgres backups owned by the team, newest first. Available even after their source databases are deleted."
+	postgresBackups(
+		"Get the first n backups."
+		first: Int
+		"Get backups after this cursor."
+		after: Cursor
+		"Get the last n backups."
+		last: Int
+		"Get backups before this cursor."
+		before: Cursor
+		"Filter backups by environment or source database name."
+		filter: PostgresBackupFilter
+	): PostgresBackupConnection!
+}
+
+"A standalone backup, independent of the source database's point-in-time recovery window."
+type PostgresBackup implements Node {
+	"Opaque identifier for this backup."
+	id: ID!
+	"Team owning this backup."
+	team: Team!
+	"Team environment containing this backup."
+	teamEnvironment: TeamEnvironment!
+	"Name of the backup in its team environment."
+	name: String!
+	"Name of the source database. The database may no longer exist."
+	sourcePostgres: String!
+	"Requested retention in days, measured from completion."
+	retentionDays: Int!
+	"Current phase of the backup."
+	phase: PostgresBackupPhase!
+	"When the backup was requested."
+	createdAt: Time!
+	"When the backup started, if known."
+	startedAt: Time
+	"When the standalone copy was completed, if successful."
+	completedAt: Time
+	"When the backup expires, if known."
+	expiresAt: Time
+	"Verified backup size in bytes, if known."
+	sizeBytes: Int
+	"PostgreSQL major version recorded from the source database, if known."
+	majorVersion: String
+	"Disk size recorded from the source database, if known."
+	diskSize: String
+	"PostgreSQL extensions recorded from the source database."
+	extensions: [String!]!
+	"User-facing message when the backup fails."
+	errorMessage: String
+}
+
+"Lifecycle phase of a standalone Postgres backup."
+enum PostgresBackupPhase {
+	"The backup request is waiting for execution."
+	PREPARING
+	"The backup or its standalone copy is in progress."
+	CREATING
+	"The standalone backup was copied and verified."
+	COMPLETED
+	"The backup did not complete successfully."
+	FAILED
+}
+
+"Filters for standalone Postgres backups."
+input PostgresBackupFilter {
+	"Only return backups in these environments."
+	environments: [String!]
+	"Only return backups with this source database name."
+	sourcePostgres: String
+}
+
+"A page of standalone Postgres backups."
+type PostgresBackupConnection {
+	"Pagination information."
+	pageInfo: PageInfo!
+	"Backups in this page."
+	nodes: [PostgresBackup!]!
+	"Backups alongside their pagination cursors."
+	edges: [PostgresBackupEdge!]!
+}
+
+"A standalone Postgres backup and its pagination cursor."
+type PostgresBackupEdge {
+	"Pagination cursor for this backup."
+	cursor: Cursor!
+	"The backup."
+	node: PostgresBackup!
+}
+
+extend type Mutation {
+	"Request a standalone backup of a Postgres database in a team environment."
+	createPostgresBackup(input: CreatePostgresBackupInput!): CreatePostgresBackupPayload!
+	"Generate temporary signed download URLs for the files in a completed standalone Postgres backup."
+	createPostgresBackupDownload(
+		input: CreatePostgresBackupDownloadInput!
+	): CreatePostgresBackupDownloadPayload!
+	"Request deletion of a standalone backup. Cleanup is asynchronous."
+	deletePostgresBackup(input: DeletePostgresBackupInput!): DeletePostgresBackupPayload!
+}
+
+"Input for requesting a standalone Postgres backup."
+input CreatePostgresBackupInput {
+	"Name of the new backup."
+	name: String!
+	"Name of the source database in the same team environment."
+	sourcePostgres: String!
+	"Team that owns the database."
+	teamSlug: Slug!
+	"Environment containing the database."
+	environmentName: String!
+	"Retention in days (1–730). Defaults to 30."
+	retentionDays: Int
+}
+
+"Result of requesting a standalone Postgres backup."
+type CreatePostgresBackupPayload {
+	"The requested backup. Its phase indicates whether it is ready."
+	backup: PostgresBackup!
+}
+
+"Identifies the standalone Postgres backup to generate temporary download URLs for."
+input CreatePostgresBackupDownloadInput {
+	"Name of the backup."
+	name: String!
+	"Team that owns the backup."
+	teamSlug: Slug!
+	"Environment containing the backup."
+	environmentName: String!
+}
+
+"Temporary signed download URLs and integrity metadata for a standalone Postgres backup."
+type CreatePostgresBackupDownloadPayload {
+	"The backup the download URLs belong to."
+	backup: PostgresBackup!
+	"When the generated download URLs expire."
+	expiresAt: Time!
+	"Files that make up the backup archive, including base backup files, required WAL files, and nais-backup.json."
+	files: [PostgresBackupDownloadFile!]!
+}
+
+"A temporary signed download URL and integrity metadata for one file in a standalone Postgres backup."
+type PostgresBackupDownloadFile {
+	"Path of the file relative to the backup archive root, e.g. ` + "`" + `<serverName>/base/<backupID>/data.tar.gz` + "`" + `. Preserve this layout when restoring."
+	key: String!
+	"Temporary HTTPS GET URL for downloading the file directly from object storage."
+	url: String!
+	"Verified file size in bytes."
+	sizeBytes: Int!
+	"Hex-encoded SHA-256 checksum of the file."
+	sha256: String!
+}
+
+"Identifies the standalone Postgres backup to delete."
+input DeletePostgresBackupInput {
+	"Name of the backup."
+	name: String!
+	"Team that owns the backup."
+	teamSlug: Slug!
+	"Environment containing the backup."
+	environmentName: String!
+}
+
+"Result of requesting deletion of a standalone Postgres backup."
+type DeletePostgresBackupPayload {
+	"Whether deletion has been requested. This does not imply cleanup has completed."
+	deletionRequested: Boolean!
+}
+
+extend enum ActivityLogActivityType {
+	"A standalone Postgres backup was requested."
+	POSTGRES_BACKUP_CREATED
+	"Deletion of a standalone Postgres backup was requested."
+	POSTGRES_BACKUP_DELETION_REQUESTED
+	"Temporary download URLs were generated for a standalone Postgres backup."
+	POSTGRES_BACKUP_DOWNLOAD_CREATED
+}
+
+extend enum ActivityLogEntryResourceType {
+	"A standalone Postgres backup."
+	POSTGRES_BACKUP
+}
+
+"Activity log entry for a standalone Postgres backup request or deletion request."
+type PostgresBackupActivityLogEntry implements ActivityLogEntry & Node {
+	"ID of the entry."
+	id: ID!
+	"Identity of the actor who performed the action."
+	actor: String!
+	"GitHub Actions OIDC claims when authenticated by a GitHub repository."
+	gitHubActorClaims: GitHubActorClaims
+	"Creation time of the entry."
+	createdAt: Time!
+	"Summary of the action."
+	message: String!
+	"Type of resource affected."
+	resourceType: ActivityLogEntryResourceType!
+	"Name of the affected backup."
+	resourceName: String!
+	"Team slug that the entry belongs to."
+	teamSlug: Slug!
+	"Environment that the entry belongs to."
+	environmentName: String
 }
 `, BuiltIn: false},
 	{Name: "../schema/price.graphqls", Input: `extend type Query {
@@ -30432,9 +32274,14 @@ input SearchFilter {
 	types: [SearchType!]
 
 	"""
+	Team selection. An empty query defaults to memberships when no selection is supplied.
+	"""
+	teamScope: TeamScopeInput
+
+	"""
 	Teams to search in. If not specified, all teams will be searched.
 	"""
-	teams: [Slug!]
+	teams: [Slug!] @deprecated(reason: "Use teamScope.teamSlugs instead.")
 }
 
 """
@@ -33795,9 +35642,11 @@ type TeamEnvironmentUpdatedActivityLogEntryDataUpdatedField {
 type TeamExternalResources {
 	"The Entra ID (f.k.a. Azure AD) group for the team."
 	entraIDGroup: TeamEntraIDGroup
+		@deprecated(reason: "This field will soon no longer be managed by Nais.")
 
 	"The teams GitHub team."
 	gitHubTeam: TeamGitHubTeam
+		@deprecated(reason: "This field will soon no longer be managed by Nais.")
 
 	"The Google group for the team."
 	googleGroup: TeamGoogleGroup
@@ -33835,9 +35684,29 @@ type TeamGoogleArtifactRegistry {
 }
 
 """
+Combine explicit teams and viewer memberships without changing access permissions. Omit both to select any team.
+"""
+input TeamScopeInput {
+	"""
+	Add these teams to the selection. An empty list adds none.
+	"""
+	teamSlugs: [Slug!]
+
+	"""
+	Add the authenticated user's memberships when true. Identities without memberships add none.
+	"""
+	memberOfViewer: Boolean
+}
+
+"""
 Input for filtering teams.
 """
 input TeamFilter {
+	"""
+	Filter by team selection.
+	"""
+	teamScope: TeamScopeInput
+
 	"""
 	Filter teams by the existence of workloads.
 	"""
@@ -33861,284 +35730,6 @@ extend enum ActivityLogActivityType {
 	TEAM_MEMBER_SET_ROLE
 	"Team environment was updated."
 	TEAM_ENVIRONMENT_UPDATED
-}
-`, BuiltIn: false},
-	{Name: "../schema/tunnel.graphqls", Input: `"""
-The lifecycle phase of a Tunnel.
-"""
-enum TunnelPhase {
-	PENDING
-	PROVISIONING
-	READY
-	CONNECTED
-	FAILED
-	TERMINATED
-}
-
-"""
-The target destination for a WireGuard tunnel.
-"""
-type TunnelTarget {
-	host: String!
-	port: Int!
-}
-
-"""
-A WireGuard tunnel between the CLI and an in-cluster gateway.
-"""
-type Tunnel implements Node {
-	"""
-	Globally unique ID of the tunnel.
-	"""
-	id: ID!
-
-	"""
-	The name of the tunnel.
-	"""
-	name: String!
-
-	"""
-	The current phase of the tunnel.
-	"""
-	phase: TunnelPhase!
-
-	"""
-	The WireGuard public key of the gateway.
-	"""
-	gatewayPublicKey: String!
-
-	"""
-	The forwarder endpoint used by the client to reach the gateway.
-	"""
-	forwarderEndpoint: String!
-
-	"""
-	The target destination (host and port) for the tunnel.
-	"""
-	target: TunnelTarget!
-
-	"""
-	Status message describing the tunnel state.
-	"""
-	message: String!
-
-	"""
-	Creation time of the tunnel.
-	"""
-	createdAt: Time!
-}
-
-input CreateTunnelInput {
-	"""
-	The team that owns the tunnel.
-	"""
-	teamSlug: Slug!
-
-	"""
-	The environment name where the tunnel will be created.
-	"""
-	environmentName: String!
-
-	"""
-	The target host for the tunnel destination.
-	"""
-	targetHost: String!
-
-	"""
-	The target port for the tunnel destination.
-	"""
-	targetPort: Int!
-
-	"""
-	The WireGuard public key generated by the CLI.
-	"""
-	clientPublicKey: String!
-}
-
-type CreateTunnelPayload {
-	"""
-	The newly created tunnel.
-	"""
-	tunnel: Tunnel!
-}
-
-input DeleteTunnelInput {
-	"""
-	The team that owns the tunnel.
-	"""
-	teamSlug: Slug!
-	"""
-	The environment where the tunnel exists.
-	"""
-	environmentName: String!
-	"""
-	The name of the tunnel to delete.
-	"""
-	tunnelName: String!
-}
-
-type DeleteTunnelPayload {
-	"""
-	Whether the tunnel was successfully deleted.
-	"""
-	success: Boolean!
-}
-
-extend type Mutation {
-	"""
-	Create a WireGuard tunnel to a target host and port.
-	"""
-	createTunnel(input: CreateTunnelInput!): CreateTunnelPayload!
-
-	"""
-	Delete a WireGuard tunnel and clean up the gateway pod.
-	"""
-	deleteTunnel(input: DeleteTunnelInput!): DeleteTunnelPayload!
-}
-
-extend type TeamEnvironment {
-	"""
-	Get a specific tunnel by name.
-	"""
-	tunnel(name: String!): Tunnel
-}
-
-extend enum ActivityLogEntryResourceType {
-	"""
-	All activity log entries related to Tunnels will use this resource type.
-	"""
-	TUNNEL
-}
-
-extend enum ActivityLogActivityType {
-	"""
-	Tunnel was created.
-	"""
-	TUNNEL_CREATED
-
-	"""
-	Tunnel was deleted.
-	"""
-	TUNNEL_DELETED
-}
-
-type TunnelCreatedActivityLogEntry implements ActivityLogEntry & Node {
-	"""
-	ID of the entry.
-	"""
-	id: ID!
-
-	"""
-	The identity of the actor who performed the action. The value is either the name of a service account, or the email address of a user.
-	"""
-	actor: String!
-
-	"GitHub Actions OIDC claims when authenticated by a GitHub repository."
-	gitHubActorClaims: GitHubActorClaims
-
-	"""
-	Creation time of the entry.
-	"""
-	createdAt: Time!
-
-	"""
-	Message that summarizes the entry.
-	"""
-	message: String!
-
-	"""
-	Type of the resource that was affected by the action.
-	"""
-	resourceType: ActivityLogEntryResourceType!
-
-	"""
-	Name of the resource that was affected by the action.
-	"""
-	resourceName: String!
-
-	"""
-	The team slug that the entry belongs to.
-	"""
-	teamSlug: Slug
-
-	"""
-	The environment name that the entry belongs to.
-	"""
-	environmentName: String
-
-	"""
-	Data associated with the update.
-	"""
-	data: TunnelCreatedActivityLogEntryData!
-}
-
-type TunnelCreatedActivityLogEntryData {
-	"""
-	The name of the tunnel that was created.
-	"""
-	tunnelName: String!
-
-	"""
-	The target host of the tunnel.
-	"""
-	targetHost: String!
-}
-
-type TunnelDeletedActivityLogEntry implements ActivityLogEntry & Node {
-	"""
-	ID of the entry.
-	"""
-	id: ID!
-
-	"""
-	The identity of the actor who performed the action. The value is either the name of a service account, or the email address of a user.
-	"""
-	actor: String!
-
-	"GitHub Actions OIDC claims when authenticated by a GitHub repository."
-	gitHubActorClaims: GitHubActorClaims
-
-	"""
-	Creation time of the entry.
-	"""
-	createdAt: Time!
-
-	"""
-	Message that summarizes the entry.
-	"""
-	message: String!
-
-	"""
-	Type of the resource that was affected by the action.
-	"""
-	resourceType: ActivityLogEntryResourceType!
-
-	"""
-	Name of the resource that was affected by the action.
-	"""
-	resourceName: String!
-
-	"""
-	The team slug that the entry belongs to.
-	"""
-	teamSlug: Slug
-
-	"""
-	The environment name that the entry belongs to.
-	"""
-	environmentName: String
-
-	"""
-	Data associated with the update.
-	"""
-	data: TunnelDeletedActivityLogEntryData!
-}
-
-type TunnelDeletedActivityLogEntryData {
-	"""
-	The name of the tunnel that was deleted.
-	"""
-	tunnelName: String!
 }
 `, BuiltIn: false},
 	{Name: "../schema/unleash.graphqls", Input: `extend type Query {
@@ -34462,6 +36053,11 @@ extend enum ActivityLogActivityType {
 		Ordering options for items returned from the connection.
 		"""
 		orderBy: UserOrder
+
+		"""
+		Filter the list of users.
+		"""
+		filter: UserFilter
 	): UserConnection!
 
 	"""
@@ -34473,6 +36069,41 @@ extend enum ActivityLogActivityType {
 	The currently authenticated user.
 	"""
 	me: AuthenticatedUser!
+}
+
+extend type Mutation {
+	"Grants a user global admin access. Requires a global admin."
+	grantUserAdmin("The user to grant access to." input: GrantUserAdminInput!): GrantUserAdminPayload!
+
+	"Revokes a user's global admin access. Requires a global admin."
+	revokeUserAdmin(
+		"The user to revoke access from."
+		input: RevokeUserAdminInput!
+	): RevokeUserAdminPayload!
+}
+
+"Input for granting a user global admin access."
+input GrantUserAdminInput {
+	"The email address of the user."
+	userEmail: String!
+}
+
+"Result of granting global admin access."
+type GrantUserAdminPayload {
+	"The user after the grant."
+	user: User!
+}
+
+"Input for revoking a user's global admin access."
+input RevokeUserAdminInput {
+	"The email address of the user."
+	userEmail: String!
+}
+
+"Result of revoking global admin access."
+type RevokeUserAdminPayload {
+	"The user after the revocation."
+	user: User!
 }
 
 """
@@ -34498,6 +36129,11 @@ type User implements Node {
 	The external ID of the user. This value is managed by the platform.
 	"""
 	externalID: String!
+
+	"""
+	Whether this is a tenant user or a Nais user. Null if the source has not been recorded yet.
+	"""
+	source: UserSource
 
 	"""
 	List of teams the user is connected to.
@@ -34536,6 +36172,39 @@ type User implements Node {
 }
 
 """
+The category of a user.
+"""
+enum UserSource {
+	"""
+	A user belonging to the tenant.
+	"""
+	TENANT
+
+	"""
+	A user belonging to Nais.
+	"""
+	NAIS
+}
+
+"""
+Filters for the list of users.
+"""
+input UserFilter {
+	"Match a case-insensitive substring of the user's full name or email address. Blank text is ignored."
+	query: String
+
+	"""
+	Include users from any of these categories. Omit this field to allow any source, including users without a recorded source. An empty list matches no users.
+	"""
+	sources: [UserSource!]
+
+	"""
+	True to include only global admins, false to include only non-admins. Omit this field to include both.
+	"""
+	isAdmin: Boolean
+}
+
+"""
 User connection.
 """
 type UserConnection {
@@ -34553,6 +36222,27 @@ type UserConnection {
 	List of edges.
 	"""
 	edges: [UserEdge!]!
+
+	"Facet counts for matching users across all pages. Values present in the unfiltered list may have a count of zero."
+	facets: UserFacets
+}
+
+"Distributions of users by filterable fields."
+type UserFacets {
+	"Distribution by recorded user source. Users without a recorded source are omitted from this facet."
+	sources: [UserSourceFacetItem!]!
+
+	"Distribution by global admin status."
+	isAdmin: [BooleanFacetItem!]!
+}
+
+"Number of matching users from a recorded source."
+type UserSourceFacetItem {
+	"The recorded user source."
+	source: UserSource!
+
+	"Number of matching users."
+	count: Int!
 }
 
 """
@@ -34655,6 +36345,261 @@ union AuthenticatedUser = User | ServiceAccount
 		"""
 		before: Cursor
 	): UserSyncLogEntryConnection!
+		@deprecated(reason: "Use activityLog with filter: {resourceTypes: [USER_SYNC]}.")
+}
+
+extend enum ActivityLogEntryResourceType {
+	"A user account managed by directory synchronization."
+	USER_SYNC
+}
+
+extend enum ActivityLogActivityType {
+	"User synchronization created an account."
+	USER_SYNC_USER_CREATED
+	"User synchronization updated an account."
+	USER_SYNC_USER_UPDATED
+	"User synchronization deleted an account."
+	USER_SYNC_USER_DELETED
+	"Tenant-wide admin access was granted."
+	USER_SYNC_ADMIN_GRANTED
+	"Tenant-wide admin access was revoked."
+	USER_SYNC_ADMIN_REVOKED
+	"An older user synchronization run assigned a non-admin role."
+	USER_SYNC_ROLE_ASSIGNED
+	"An older user synchronization run revoked a non-admin role."
+	USER_SYNC_ROLE_REVOKED
+}
+
+"A user account created by directory synchronization."
+type UserSyncUserCreatedActivityLogEntry implements ActivityLogEntry & Node {
+	"ID of the entry."
+	id: ID!
+	"The actor who made the change."
+	actor: String!
+	"GitHub Actions claims, when available."
+	gitHubActorClaims: GitHubActorClaims
+	"Time of the change."
+	createdAt: Time!
+	"Summary of the change."
+	message: String!
+	"Type of resource affected by the change."
+	resourceType: ActivityLogEntryResourceType!
+	"Email address of the affected user."
+	resourceName: String!
+	"Team associated with the entry, if any."
+	teamSlug: Slug
+	"Environment associated with the entry, if any."
+	environmentName: String
+	"The kind of account change."
+	activityType: ActivityLogActivityType!
+	"The user account at the time it was created."
+	data: UserSyncUserCreatedActivityLogEntryData!
+}
+
+"A user profile updated by directory synchronization."
+type UserSyncUserUpdatedActivityLogEntry implements ActivityLogEntry & Node {
+	"ID of the entry."
+	id: ID!
+	"The actor who made the change."
+	actor: String!
+	"GitHub Actions claims, when available."
+	gitHubActorClaims: GitHubActorClaims
+	"Time of the change."
+	createdAt: Time!
+	"Summary of the change."
+	message: String!
+	"Type of resource affected by the change."
+	resourceType: ActivityLogEntryResourceType!
+	"Email address of the affected user."
+	resourceName: String!
+	"Team associated with the entry, if any."
+	teamSlug: Slug
+	"Environment associated with the entry, if any."
+	environmentName: String
+	"The kind of account change."
+	activityType: ActivityLogActivityType!
+	"The updated profile and its previous values."
+	data: UserSyncUserUpdatedActivityLogEntryData!
+}
+
+"A user account deleted by directory synchronization."
+type UserSyncUserDeletedActivityLogEntry implements ActivityLogEntry & Node {
+	"ID of the entry."
+	id: ID!
+	"The actor who made the change."
+	actor: String!
+	"GitHub Actions claims, when available."
+	gitHubActorClaims: GitHubActorClaims
+	"Time of the change."
+	createdAt: Time!
+	"Summary of the change."
+	message: String!
+	"Type of resource affected by the change."
+	resourceType: ActivityLogEntryResourceType!
+	"Email address of the affected user."
+	resourceName: String!
+	"Team associated with the entry, if any."
+	teamSlug: Slug
+	"Environment associated with the entry, if any."
+	environmentName: String
+	"The kind of account change."
+	activityType: ActivityLogActivityType!
+}
+
+"Tenant-wide admin access granted to a user."
+type UserSyncAdminGrantedActivityLogEntry implements ActivityLogEntry & Node {
+	"ID of the entry."
+	id: ID!
+	"The actor who made the change."
+	actor: String!
+	"GitHub Actions claims, when available."
+	gitHubActorClaims: GitHubActorClaims
+	"Time of the change."
+	createdAt: Time!
+	"Summary of the change."
+	message: String!
+	"Type of resource affected by the change."
+	resourceType: ActivityLogEntryResourceType!
+	"Email address of the affected user."
+	resourceName: String!
+	"Team associated with the entry, if any."
+	teamSlug: Slug
+	"Environment associated with the entry, if any."
+	environmentName: String
+	"The kind of role change."
+	activityType: ActivityLogActivityType!
+}
+
+"Tenant-wide admin access revoked from a user."
+type UserSyncAdminRevokedActivityLogEntry implements ActivityLogEntry & Node {
+	"ID of the entry."
+	id: ID!
+	"The actor who made the change."
+	actor: String!
+	"GitHub Actions claims, when available."
+	gitHubActorClaims: GitHubActorClaims
+	"Time of the change."
+	createdAt: Time!
+	"Summary of the change."
+	message: String!
+	"Type of resource affected by the change."
+	resourceType: ActivityLogEntryResourceType!
+	"Email address of the affected user."
+	resourceName: String!
+	"Team associated with the entry, if any."
+	teamSlug: Slug
+	"Environment associated with the entry, if any."
+	environmentName: String
+	"The kind of role change."
+	activityType: ActivityLogActivityType!
+}
+
+"A non-admin role assigned to a user by directory synchronization."
+type UserSyncRoleAssignedActivityLogEntry implements ActivityLogEntry & Node {
+	"ID of the entry."
+	id: ID!
+	"The actor who made the change."
+	actor: String!
+	"GitHub Actions claims, when available."
+	gitHubActorClaims: GitHubActorClaims
+	"Time of the change."
+	createdAt: Time!
+	"Summary of the change."
+	message: String!
+	"Type of resource affected by the change."
+	resourceType: ActivityLogEntryResourceType!
+	"Email address of the affected user."
+	resourceName: String!
+	"Team associated with the entry, if any."
+	teamSlug: Slug
+	"Environment associated with the entry, if any."
+	environmentName: String
+	"The kind of role change."
+	activityType: ActivityLogActivityType!
+	"The affected user and the role assigned."
+	data: UserSyncRoleAssignedActivityLogEntryData!
+}
+
+"A non-admin role revoked from a user by directory synchronization."
+type UserSyncRoleRevokedActivityLogEntry implements ActivityLogEntry & Node {
+	"ID of the entry."
+	id: ID!
+	"The actor who made the change."
+	actor: String!
+	"GitHub Actions claims, when available."
+	gitHubActorClaims: GitHubActorClaims
+	"Time of the change."
+	createdAt: Time!
+	"Summary of the change."
+	message: String!
+	"Type of resource affected by the change."
+	resourceType: ActivityLogEntryResourceType!
+	"Email address of the affected user."
+	resourceName: String!
+	"Team associated with the entry, if any."
+	teamSlug: Slug
+	"Environment associated with the entry, if any."
+	environmentName: String
+	"The kind of role change."
+	activityType: ActivityLogActivityType!
+	"The affected user and the role revoked."
+	data: UserSyncRoleRevokedActivityLogEntryData!
+}
+
+"User details recorded at the time of account creation."
+type UserSyncUserCreatedActivityLogEntryData {
+	"ID of the affected user."
+	userID: ID!
+	"Identifier of the affected user in the source directory, when recorded."
+	externalID: String
+	"Name of the affected user."
+	userName: String!
+	"Email address of the affected user."
+	userEmail: String!
+}
+
+"The user profile after an update and its previous values, when available."
+type UserSyncUserUpdatedActivityLogEntryData {
+	"ID of the affected user."
+	userID: ID!
+	"Identifier of the affected user in the source directory after the update, when recorded."
+	externalID: String
+	"Name of the affected user after the update."
+	userName: String!
+	"Email address of the affected user after the update."
+	userEmail: String!
+	"Name of the user before a profile update."
+	oldUserName: String
+	"Email address of the user before a profile update."
+	oldUserEmail: String
+}
+
+"The affected user and role recorded when access was assigned."
+type UserSyncRoleAssignedActivityLogEntryData {
+	"ID of the affected user."
+	userID: ID!
+	"Identifier of the affected user in the source directory, when recorded."
+	externalID: String
+	"Name of the affected user."
+	userName: String!
+	"Email address of the affected user."
+	userEmail: String!
+	"Name of the role assigned, when available."
+	roleName: String
+}
+
+"The affected user and role recorded when access was revoked."
+type UserSyncRoleRevokedActivityLogEntryData {
+	"ID of the affected user."
+	userID: ID!
+	"Identifier of the affected user in the source directory, when recorded."
+	externalID: String
+	"Name of the affected user."
+	userName: String!
+	"Email address of the affected user."
+	userEmail: String!
+	"Name of the role revoked, when available."
+	roleName: String
 }
 
 """
@@ -35027,6 +36972,946 @@ type TeamUtilizationData {
 type ApplicationInstanceUtilization {
 	"Get the current usage for the requested resource type."
 	current: Float!
+}
+`, BuiltIn: false},
+	{Name: "../schema/v0s.graphqls", Input: `extend type Query {
+	"Current vulnerability findings for deployed applications and jobs."
+	vulnerabilityFindings(
+		"Filter the full finding selection."
+		filter: VulnerabilityFindingsFilter
+		"Get the first n findings, between 1 and 200. Defaults to 20."
+		first: Int
+		"Continue after this cursor, using the same filter and ordering."
+		after: Cursor
+		"Get the last n findings before the cursor, between 1 and 200. Requires before."
+		last: Int
+		"Continue before this cursor, using the same filter and ordering."
+		before: Cursor
+		"Sort the full selection before pagination. Omitted: environment, team, workload, identifier and package URL ascending."
+		orderBy: VulnerabilityFindingOrder
+	): VulnerabilityFindingConnection!
+	"Advisory details for a vulnerability identifier or alias. Unknown identifiers return null."
+	vulnerability(
+		"The vulnerability identifier or an alias identifying exactly one vulnerability."
+		identifier: String!
+	): Vulnerability
+	"Current assessments for existing workloads, including assessments without active findings."
+	vulnerabilitySuppressions(
+		"Filter the assessment selection."
+		filter: VulnerabilitySuppressionFilter
+		"Get the first n assessments, between 1 and 200. Defaults to 20."
+		first: Int
+		"Continue after this cursor, using the same filter."
+		after: Cursor
+		"Get the last n assessments before the cursor, between 1 and 200. Requires before."
+		last: Int
+		"Continue before this cursor, using the same filter."
+		before: Cursor
+	): VulnerabilitySuppressionConnection!
+}
+
+extend type Team {
+	"Current vulnerability findings for this team's workloads."
+	vulnerabilityFindings(
+		"Filter the full finding selection."
+		filter: TeamVulnerabilityFindingsFilter
+		"Get the first n findings, between 1 and 200. Defaults to 20."
+		first: Int
+		"Continue after this cursor, using the same filter and ordering."
+		after: Cursor
+		"Get the last n findings before the cursor, between 1 and 200. Requires before."
+		last: Int
+		"Continue before this cursor, using the same filter and ordering."
+		before: Cursor
+		"Sort the full selection before pagination. Omitted: environment, team, workload, identifier and package URL ascending."
+		orderBy: VulnerabilityFindingOrder
+	): VulnerabilityFindingConnection!
+	"Current assessments for existing workloads in this team."
+	vulnerabilitySuppressions(
+		"Filter the assessment selection."
+		filter: TeamVulnerabilitySuppressionsFilter
+		"Get the first n assessments, between 1 and 200. Defaults to 20."
+		first: Int
+		"Continue after this cursor, using the same filter."
+		after: Cursor
+		"Get the last n assessments before the cursor, between 1 and 200. Requires before."
+		last: Int
+		"Continue before this cursor, using the same filter."
+		before: Cursor
+	): VulnerabilitySuppressionConnection!
+}
+
+extend enum TeamOrderField {
+	"Unique known exploited vulnerabilities. Teams without scanned workloads sort last in both directions."
+	UNIQUE_KNOWN_EXPLOITED_VULNERABILITIES
+}
+
+extend type TeamEnvironment {
+	"Current vulnerability findings for this team's workloads in the environment."
+	vulnerabilityFindings(
+		"Filter the full finding selection."
+		filter: TeamEnvironmentVulnerabilityFindingsFilter
+		"Get the first n findings, between 1 and 200. Defaults to 20."
+		first: Int
+		"Continue after this cursor, using the same filter and ordering."
+		after: Cursor
+		"Get the last n findings before the cursor, between 1 and 200. Requires before."
+		last: Int
+		"Continue before this cursor, using the same filter and ordering."
+		before: Cursor
+		"Sort the full selection before pagination. Omitted: environment, team, workload, identifier and package URL ascending."
+		orderBy: VulnerabilityFindingOrder
+	): VulnerabilityFindingConnection!
+	"Current assessments for existing workloads in this team environment."
+	vulnerabilitySuppressions(
+		"Filter the assessment selection."
+		filter: TeamEnvironmentVulnerabilitySuppressionsFilter
+		"Get the first n assessments, between 1 and 200. Defaults to 20."
+		first: Int
+		"Continue after this cursor, using the same filter."
+		after: Cursor
+		"Get the last n assessments before the cursor, between 1 and 200. Requires before."
+		last: Int
+		"Continue before this cursor, using the same filter."
+		before: Cursor
+	): VulnerabilitySuppressionConnection!
+}
+
+extend interface Workload {
+	"Current vulnerability findings in the deployed image."
+	vulnerabilityFindings(
+		"Filter this workload's findings."
+		filter: WorkloadVulnerabilityFindingsFilter
+		"Get the first n findings, between 1 and 200. Defaults to 20."
+		first: Int
+		"Continue after this cursor, using the same filter and ordering."
+		after: Cursor
+		"Get the last n findings before the cursor, between 1 and 200. Requires before."
+		last: Int
+		"Continue before this cursor, using the same filter and ordering."
+		before: Cursor
+		"Sort the full selection before pagination. Omitted: identifier and package URL ascending."
+		orderBy: VulnerabilityFindingOrder
+	): VulnerabilityFindingConnection!
+	"Scan coverage of the currently deployed image."
+	vulnerabilityCoverage: VulnerabilityCoverage!
+	"Server-aggregated counts for this workload's current image. Missing or outdated scan inventory gives zero known findings and PENDING coverage, not a clean result."
+	vulnerabilityOverview(
+		"Filter findings before counting unique vulnerabilities and selecting their highest known severity."
+		filter: WorkloadVulnerabilityOverviewFilter
+	): VulnerabilityWorkloadOverview!
+}
+
+extend type Application {
+	"Current vulnerability findings in the deployed image."
+	vulnerabilityFindings(
+		"Filter this application's findings."
+		filter: WorkloadVulnerabilityFindingsFilter
+		"Get the first n findings, between 1 and 200. Defaults to 20."
+		first: Int
+		"Continue after this cursor, using the same filter and ordering."
+		after: Cursor
+		"Get the last n findings before the cursor, between 1 and 200. Requires before."
+		last: Int
+		"Continue before this cursor, using the same filter and ordering."
+		before: Cursor
+		"Sort the full selection before pagination. Omitted: identifier and package URL ascending."
+		orderBy: VulnerabilityFindingOrder
+	): VulnerabilityFindingConnection!
+	"Scan coverage of the currently deployed image."
+	vulnerabilityCoverage: VulnerabilityCoverage!
+	"Server-aggregated counts for this application's current image. Missing or outdated scan inventory gives zero known findings and PENDING coverage, not a clean result."
+	vulnerabilityOverview(
+		"Filter findings before counting unique vulnerabilities and selecting their highest known severity."
+		filter: WorkloadVulnerabilityOverviewFilter
+	): VulnerabilityWorkloadOverview!
+}
+
+extend type Job {
+	"Current vulnerability findings in the deployed image."
+	vulnerabilityFindings(
+		"Filter this job's findings."
+		filter: WorkloadVulnerabilityFindingsFilter
+		"Get the first n findings, between 1 and 200. Defaults to 20."
+		first: Int
+		"Continue after this cursor, using the same filter and ordering."
+		after: Cursor
+		"Get the last n findings before the cursor, between 1 and 200. Requires before."
+		last: Int
+		"Continue before this cursor, using the same filter and ordering."
+		before: Cursor
+		"Sort the full selection before pagination. Omitted: identifier and package URL ascending."
+		orderBy: VulnerabilityFindingOrder
+	): VulnerabilityFindingConnection!
+	"Scan coverage of the currently deployed image."
+	vulnerabilityCoverage: VulnerabilityCoverage!
+	"Server-aggregated counts for this job's current image. Missing or outdated scan inventory gives zero known findings and PENDING coverage, not a clean result."
+	vulnerabilityOverview(
+		"Filter findings before counting unique vulnerabilities and selecting their highest known severity."
+		filter: WorkloadVulnerabilityOverviewFilter
+	): VulnerabilityWorkloadOverview!
+}
+
+"Select workloads and their findings before pagination, grouping and aggregation. Coverage includes all matching workloads regardless of finding criteria."
+input VulnerabilityFindingsFilter {
+	"Select explicit teams or teams the viewer belongs to, using the existing union semantics."
+	teamScope: TeamScopeInput
+	"Include workloads in any of these environments. Omitted or empty means all environments."
+	environments: [String!]
+	"Match all labels. An omitted value requires the key to exist; an explicit value, including an empty string, matches exactly."
+	labels: [LabelFilter!]
+	"Match any of these vulnerability identifiers or aliases."
+	vulnerabilityIdentifiers: [String!]
+	"Match a full package URL, or a version-independent package key."
+	package: String
+	"Match a package ecosystem, such as npm or maven, case-insensitively. Unknown types match no findings."
+	packageType: String
+	"Include only findings with these severities."
+	severities: [VulnerabilitySeverity!]
+	"Include only findings with a known fixed version."
+	onlyWithFix: Boolean
+	"Include only vulnerabilities listed in CISA KEV."
+	onlyKnownExploited: Boolean
+	"Whether assessed findings are included. Defaults to EXCLUDE."
+	suppressed: SuppressedFilter
+}
+
+"Select this team's workloads and findings before pagination and aggregation. Coverage includes all matching workloads regardless of finding criteria."
+input TeamVulnerabilityFindingsFilter {
+	"Include workloads in any of these environments. Omitted or empty means all environments."
+	environments: [String!]
+	"Match all labels. An omitted value requires the key to exist; an explicit value, including an empty string, matches exactly."
+	labels: [LabelFilter!]
+	"Match any of these vulnerability identifiers or aliases."
+	vulnerabilityIdentifiers: [String!]
+	"Match a full package URL, or a version-independent package key."
+	package: String
+	"Match a package ecosystem, such as npm or maven, case-insensitively. Unknown types match no findings."
+	packageType: String
+	"Include only findings with these severities."
+	severities: [VulnerabilitySeverity!]
+	"Include only findings with a known fixed version."
+	onlyWithFix: Boolean
+	"Include only vulnerabilities listed in CISA KEV."
+	onlyKnownExploited: Boolean
+	"Whether assessed findings are included. Defaults to EXCLUDE."
+	suppressed: SuppressedFilter
+}
+
+"Filter this team's findings in one environment before pagination and aggregation."
+input TeamEnvironmentVulnerabilityFindingsFilter {
+	"Match any of these vulnerability identifiers or aliases."
+	vulnerabilityIdentifiers: [String!]
+	"Match a full package URL, or a version-independent package key."
+	package: String
+	"Match a package ecosystem, such as npm or maven, case-insensitively. Unknown types match no findings."
+	packageType: String
+	"Include only findings with these severities."
+	severities: [VulnerabilitySeverity!]
+	"Include only findings with a known fixed version."
+	onlyWithFix: Boolean
+	"Include only vulnerabilities listed in CISA KEV."
+	onlyKnownExploited: Boolean
+	"Whether assessed findings are included. Defaults to EXCLUDE."
+	suppressed: SuppressedFilter
+}
+
+"Filter findings in a workload's currently deployed image before pagination and aggregation."
+input WorkloadVulnerabilityFindingsFilter {
+	"Match any of these vulnerability identifiers or aliases."
+	vulnerabilityIdentifiers: [String!]
+	"Match a full package URL, or a version-independent package key."
+	package: String
+	"Match a package ecosystem, such as npm or maven, case-insensitively. Unknown types match no findings."
+	packageType: String
+	"Include only findings with these severities."
+	severities: [VulnerabilitySeverity!]
+	"Include only findings with a known fixed version."
+	onlyWithFix: Boolean
+	"Include only vulnerabilities listed in CISA KEV."
+	onlyKnownExploited: Boolean
+	"Whether assessed findings are included. Defaults to EXCLUDE."
+	suppressed: SuppressedFilter
+}
+
+"Filter the findings counted in a workload's overview. Coverage is not narrowed by finding criteria."
+input WorkloadVulnerabilityOverviewFilter {
+	"Match any of these vulnerability identifiers or aliases."
+	vulnerabilityIdentifiers: [String!]
+	"Match a full package URL, or a version-independent package key."
+	package: String
+	"Match a package ecosystem, such as npm or maven, case-insensitively. Unknown types match no findings."
+	packageType: String
+	"Include only findings with these severities."
+	severities: [VulnerabilitySeverity!]
+	"Include only findings with a known fixed version."
+	onlyWithFix: Boolean
+	"Include only vulnerabilities listed in CISA KEV."
+	onlyKnownExploited: Boolean
+	"Whether assessed findings are included. Defaults to EXCLUDE."
+	suppressed: SuppressedFilter
+}
+
+"Filters applied before finding pagination and aggregation."
+input VulnerabilityFindingFilter {
+	"Match any of these vulnerability identifiers or aliases."
+	vulnerabilityIdentifiers: [String!]
+	"Match a full package URL, or a version-independent package key."
+	package: String
+	"Match a package ecosystem, such as npm or maven, case-insensitively. Unknown types match no findings."
+	packageType: String
+	"Include only findings with these severities."
+	severities: [VulnerabilitySeverity!]
+	"Include only findings with a known fixed version."
+	onlyWithFix: Boolean
+	"Include only vulnerabilities listed in CISA KEV."
+	onlyKnownExploited: Boolean
+	"Whether assessed findings are included. Defaults to EXCLUDE."
+	suppressed: SuppressedFilter
+}
+
+"Server-side ordering of vulnerability findings, with stable identity tie-breakers."
+input VulnerabilityFindingOrder {
+	"The value to sort by."
+	field: VulnerabilityFindingOrderField!
+	"The sort direction."
+	direction: OrderDirection!
+}
+
+"Values available for ordering vulnerability findings."
+enum VulnerabilityFindingOrderField {
+	"Severity: DESC is CRITICAL, HIGH, MEDIUM, LOW, UNKNOWN; ASC is UNKNOWN, LOW, MEDIUM, HIGH, CRITICAL. Ties use identifier, environment, team, workload and package URL ascending."
+	SEVERITY
+	"Bytewise, case-sensitive identifier ordering. Ties use environment, team, workload and package URL ascending."
+	IDENTIFIER
+}
+
+"How workload assessments affect the finding selection."
+enum SuppressedFilter {
+	"Exclude findings with an assessment."
+	EXCLUDE
+	"Include both assessed and unassessed findings."
+	INCLUDE
+	"Include only findings with an assessment."
+	ONLY
+}
+
+"Severity selected by the scanner for the finding, not calculated by Nais."
+enum VulnerabilitySeverity {
+	"The source did not provide a recognized severity."
+	UNKNOWN
+	"Low severity."
+	LOW
+	"Medium severity."
+	MEDIUM
+	"High severity."
+	HIGH
+	"Critical severity."
+	CRITICAL
+}
+
+"A bidirectionally paginated selection of vulnerability findings."
+type VulnerabilityFindingConnection {
+	"Findings and their continuation cursors."
+	edges: [VulnerabilityFindingEdge!]!
+	"The findings in the same order as edges."
+	nodes: [VulnerabilityFinding!]!
+	"Pagination information and the full filtered total."
+	pageInfo: PageInfo!
+	"Counts across the full selection, independent of finding and workload pagination. Individual fields describe any filters they ignore."
+	facets: VulnerabilityFindingFacets!
+	"Server-aggregated counts across the full filtered selection, independent of finding pagination and ordering. Coverage includes all workloads in scope, regardless of finding filters."
+	summary: VulnerabilitySelectionSummary!
+	"Current workloads with matching findings, deduplicated before pagination. Independent of the finding page and ordered by name, environment, team and workload type ascending. Coverage includes all selected workloads, not just affected workloads."
+	affectedWorkloads(
+		"Get the first n affected workloads, between 1 and 200. Defaults to 20."
+		first: Int
+		"Continue with the same scope, workload selection and finding filter."
+		after: Cursor
+		"Get the last n affected workloads before the cursor, between 1 and 200. Requires before."
+		last: Int
+		"Continue before this cursor with the same scope, workload selection and finding filter."
+		before: Cursor
+	): WorkloadConnection!
+	"Unique vulnerabilities across the full filtered workload selection, independent of the finding page and ordering."
+	vulnerabilities(
+		"Get the first n vulnerabilities, between 1 and 200. Defaults to 20."
+		first: Int
+		"Continue after this cursor with the same scope, filter and vulnerability ordering."
+		after: Cursor
+		"Get the last n vulnerabilities before the cursor, between 1 and 200. Requires before."
+		last: Int
+		"Continue before this cursor with the same scope, filter and vulnerability ordering."
+		before: Cursor
+		"Order the full vulnerability selection. Defaults to severity descending, with UNKNOWN last and identifier ascending for ties."
+		orderBy: VulnerabilityOverviewOrder
+	): VulnerabilityOverviewConnection!
+}
+
+"Counts across a filtered workload selection. These scoped statistics have no independent identity."
+type VulnerabilitySelectionSummary {
+	"Matching package/vulnerability occurrences, counting shared images once for each workload."
+	findingCount: Int!
+	"Distinct canonical vulnerabilities across the whole selection, not the sum of per-workload unique counts."
+	uniqueVulnerabilityCount: Int!
+	"Distinct workloads with matching findings."
+	affectedWorkloadCount: Int!
+	"Distinct matching vulnerabilities listed in CISA KEV."
+	knownExploitedVulnerabilityCount: Int!
+	"Distinct workloads with at least one matching KEV finding."
+	knownExploitedWorkloadCount: Int!
+	"Unique vulnerabilities at their highest known matching severity across the whole selection. UNKNOWN applies only when all matching findings are UNKNOWN."
+	countsBySeverity: VulnerabilitySeverityCounts!
+	"All current workloads in scope, independent of finding filters. Missing or outdated scan inventory counts as PENDING, not clean."
+	coverage: VulnerabilityCoverageCounts!
+}
+
+"A bidirectionally paginated selection of unique canonical vulnerabilities."
+type VulnerabilityOverviewConnection {
+	"Vulnerability groups and their continuation cursors."
+	edges: [VulnerabilityOverviewEdge!]!
+	"The groups in the same order as edges."
+	nodes: [VulnerabilityOverview!]!
+	"Pagination information. The total counts unique vulnerabilities, not findings or workloads."
+	pageInfo: PageInfo!
+}
+
+"A vulnerability group and its continuation cursor."
+type VulnerabilityOverviewEdge {
+	"The cursor immediately after this group."
+	cursor: Cursor!
+	"The vulnerability group."
+	node: VulnerabilityOverview!
+}
+
+"Counts for one canonical vulnerability in a filtered workload selection."
+type VulnerabilityOverview {
+	"The canonical vulnerability identifier."
+	vulnerabilityIdentifier: String!
+	"Advisory details, if still available."
+	vulnerability: Vulnerability
+	"Highest known severity among matching findings. UNKNOWN only if all matching findings are UNKNOWN."
+	severity: VulnerabilitySeverity!
+	"Matching workload/package occurrences, counting shared images once for each workload."
+	findingCount: Int!
+	"Distinct workloads with matching findings, regardless of how many packages are affected."
+	affectedWorkloadCount: Int!
+}
+
+"Server-side ordering of unique vulnerability groups."
+input VulnerabilityOverviewOrder {
+	"The value to sort by."
+	field: VulnerabilityOverviewOrderField!
+	"The sort direction."
+	direction: OrderDirection!
+}
+
+"Values available for ordering unique vulnerability groups."
+enum VulnerabilityOverviewOrderField {
+	"Severity of the group. UNKNOWN is first in ASC and last in DESC. Ties use identifier ascending."
+	SEVERITY
+	"Bytewise, case-sensitive canonical identifier ordering."
+	IDENTIFIER
+	"Number of distinct affected workloads. Ties use identifier ascending."
+	AFFECTED_WORKLOAD_COUNT
+}
+
+"Counts for one workload's current image after finding filters, with unfiltered scan coverage."
+type VulnerabilityWorkloadOverview {
+	"Matching package/vulnerability occurrences."
+	findingCount: Int!
+	"Distinct canonical vulnerabilities among matching findings."
+	uniqueVulnerabilityCount: Int!
+	"Distinct matching vulnerabilities listed in CISA KEV."
+	knownExploitedVulnerabilityCount: Int!
+	"Unique vulnerabilities grouped at their highest known matching severity. The sum equals uniqueVulnerabilityCount."
+	countsBySeverity: VulnerabilitySeverityCounts!
+	"Coverage of the current image, independent of finding filters. PENDING means zero known findings must not be interpreted as clean."
+	coverage: VulnerabilityCoverage!
+}
+
+"A vulnerability finding and the cursor immediately after it."
+type VulnerabilityFindingEdge {
+	"A cursor for continuing after this finding with the same filter and ordering."
+	cursor: Cursor!
+	"The vulnerability finding."
+	node: VulnerabilityFinding!
+}
+
+"A vulnerability affecting one package in a workload's deployed image."
+type VulnerabilityFinding implements Node {
+	"The globally unique identifier of this finding."
+	id: ID!
+	"The workload affected by the finding."
+	workload: Workload!
+	"The deployed image in which the finding was detected."
+	image: VulnerabilityImage!
+	"The canonical vulnerability identifier."
+	vulnerabilityIdentifier: String!
+	"Advisory details, if the vulnerability is still known."
+	vulnerability: Vulnerability
+	"The full package URL identifying the affected component."
+	purl: String!
+	"The package URL without version, qualifiers or subpath."
+	packageKey: String!
+	"The installed package version."
+	installedVersion: String!
+	"The first known fixed version, if provided by the source."
+	fixedVersion: String
+	"Severity selected by the scanner for this finding."
+	severity: VulnerabilitySeverity!
+	"The source supplying the severity."
+	severitySource: String!
+	"The advisory source supplying the finding."
+	dataSource: String!
+	"The estimated probability of exploitation, if available."
+	epss: VulnerabilityEpss
+	"Known exploited according to CISA KEV. False is not proof of no exploitation."
+	knownExploited: Boolean!
+	"The current assessment for this workload, image repository, package and vulnerability."
+	suppression: VulnerabilitySuppression
+}
+
+"A container image identified by repository name and manifest digest."
+type VulnerabilityImage {
+	"The image repository name."
+	name: String!
+	"The immutable manifest digest."
+	digest: String!
+}
+
+"Counts over the full filtered selection of current findings."
+type VulnerabilityFindingFacets {
+	"Finding counts by severity."
+	countsBySeverity: VulnerabilitySeverityCounts!
+	"The number of findings with a known fixed version."
+	fixableFindings: Int!
+	"The number of findings whose vulnerability is listed in CISA KEV."
+	knownExploitedFindings: Int!
+	"Finding counts by package ecosystem across the full filtered selection, including any selected package type."
+	packageTypes: [StringFacetItem!]!
+	"Environment names and counts of unique workloads with at least one matching package finding. Ignores the environments filter and omits environments without matches."
+	affectedWorkloadEnvironments: [StringFacetItem!]!
+	"Counts of package findings with and without an assessment. Ignores the suppressed filter, including its default."
+	assessmentStatus: VulnerabilityAssessmentCounts!
+	"Package finding counts by severity. Ignores the severities filter."
+	severityOptions: VulnerabilitySeverityCounts!
+	"Counts of package findings with and without a known fixed version. Ignores the onlyWithFix filter."
+	fixAvailability: VulnerabilityFixAvailabilityCounts!
+}
+
+"Counts of matching package findings by assessment status, not counts of workloads."
+type VulnerabilityAssessmentCounts {
+	"Package findings that match suppressed: ONLY."
+	assessed: Int!
+	"Package findings that match suppressed: EXCLUDE."
+	unassessed: Int!
+}
+
+"Counts of matching package findings by availability of a known fixed version."
+type VulnerabilityFixAvailabilityCounts {
+	"Package findings that match onlyWithFix: true."
+	withFix: Int!
+	"Package findings without a known fixed version."
+	withoutFix: Int!
+}
+
+"Counts grouped by severity. The containing field specifies whether findings or unique vulnerabilities are counted."
+type VulnerabilitySeverityCounts {
+	"Items without a recognized severity."
+	unknown: Int!
+	"Low-severity items."
+	low: Int!
+	"Medium-severity items."
+	medium: Int!
+	"High-severity items."
+	high: Int!
+	"Critical-severity items."
+	critical: Int!
+}
+
+"Coverage counts for the selected, currently deployed workloads."
+type VulnerabilityCoverageCounts {
+	"The total number of workloads in the selection."
+	totalWorkloads: Int!
+	"Workloads with a completed scan. This does not mean they have no vulnerabilities."
+	scanned: Int!
+	"Workloads waiting for inventory, a package inventory or a scan."
+	pending: Int!
+	"Workloads whose image has no package inventory."
+	noSbom: Int!
+	"Workloads whose image has not been scanned successfully because of an error."
+	failed: Int!
+	"Workloads whose deployed image could not be resolved."
+	unresolvedImage: Int!
+}
+
+"Scan coverage of one workload's currently deployed image."
+type VulnerabilityCoverage {
+	"How far the deployed image has progressed towards a completed scan."
+	status: VulnerabilityCoverageStatus!
+	"The resolved image repository name, if known."
+	imageName: String
+	"The resolved image manifest digest, if known."
+	imageDigest: String
+	"The last successful scan time, if available."
+	scannedAt: Time
+	"The latest resolution, fetching or scanning error, if any."
+	error: String
+}
+
+"How far a deployed image has progressed towards vulnerability findings."
+enum VulnerabilityCoverageStatus {
+	"Waiting for inventory, a package inventory or a scan."
+	PENDING
+	"A scan completed. Findings from the last successful scan survive a failed rescan."
+	SCANNED
+	"No package inventory was found for the image."
+	NO_SBOM
+	"An error prevented the image's first successful scan."
+	FAILED
+	"The deployed image could not be resolved."
+	UNRESOLVED_IMAGE
+}
+
+"A workload owner's current assessment of a vulnerability finding."
+enum VulnerabilitySuppressionState {
+	"The workload is not affected by the vulnerability."
+	NOT_AFFECTED
+	"The finding is a false positive."
+	FALSE_POSITIVE
+	"The workload owner has accepted the risk."
+	ACCEPTED_RISK
+}
+
+"Advisory information shared by findings for the same vulnerability."
+type Vulnerability implements Node {
+	"The globally unique identifier of the advisory."
+	id: ID!
+	"The canonical vulnerability identifier."
+	identifier: String!
+	"Alternative identifiers for this vulnerability."
+	aliases: [String!]!
+	"The advisory title."
+	title: String!
+	"The advisory description."
+	description: String!
+	"Reference URLs supplied by the advisory sources."
+	references: [String!]!
+	"The estimated probability of exploitation, if available."
+	epss: VulnerabilityEpss
+	"Known exploited according to CISA KEV. False is not proof of no exploitation."
+	knownExploited: Boolean!
+}
+
+"An exploitation probability supplied by FIRST EPSS."
+type VulnerabilityEpss {
+	"The estimated probability of exploitation, between zero and one."
+	score: Float!
+	"The date of the probability estimate."
+	date: Date!
+}
+
+"Filters applied before assessment pagination."
+input VulnerabilitySuppressionFilter {
+	"Match a vulnerability identifier or alias."
+	vulnerabilityIdentifier: String
+	"Match an image repository name."
+	imageName: String
+}
+
+"Filter current assessments belonging to this team."
+input TeamVulnerabilitySuppressionsFilter {
+	"Match a vulnerability identifier or alias."
+	vulnerabilityIdentifier: String
+	"Match an image repository name."
+	imageName: String
+}
+
+"Filter current assessments belonging to this team in one environment."
+input TeamEnvironmentVulnerabilitySuppressionsFilter {
+	"Match a vulnerability identifier or alias."
+	vulnerabilityIdentifier: String
+	"Match an image repository name."
+	imageName: String
+}
+
+"A current assessment for one workload, image repository, package and vulnerability."
+type VulnerabilitySuppression implements Node {
+	"The globally unique identifier of the assessment."
+	id: ID!
+	"The application or job to which the assessment applies."
+	workload: Workload!
+	"The image repository name. The assessment survives image version changes."
+	imageName: String!
+	"The package URL without version, qualifiers or subpath."
+	packageKey: String!
+	"The advisory this assessment applies to."
+	vulnerability: Vulnerability!
+	"The current assessment state."
+	state: VulnerabilitySuppressionState!
+	"The workload owner's reason for the assessment."
+	reason: String!
+	"The identity of the actor who last set the assessment."
+	updatedBy: String!
+	"The time the assessment was last set."
+	updatedAt: Time!
+}
+
+"A bidirectionally paginated selection of workload assessments."
+type VulnerabilitySuppressionConnection {
+	"Assessments and their continuation cursors."
+	edges: [VulnerabilitySuppressionEdge!]!
+	"The assessments in the same order as edges."
+	nodes: [VulnerabilitySuppression!]!
+	"Pagination information and the full filtered total."
+	pageInfo: PageInfo!
+}
+
+"A workload assessment and the cursor immediately after it."
+type VulnerabilitySuppressionEdge {
+	"A cursor for continuing after this assessment with the same filter."
+	cursor: Cursor!
+	"The workload assessment."
+	node: VulnerabilitySuppression!
+}
+
+"Identifies an assessment within the mutation's team."
+input VulnerabilitySuppressionKeyInput {
+	"The environment where the assessment applies."
+	environment: String!
+	"The application or job name."
+	workload: String!
+	"The image repository name, without a tag or digest."
+	imageName: String!
+	"A package key or full package URL. Version, qualifiers and subpath are ignored."
+	packageKey: String!
+	"A vulnerability identifier or an alias identifying exactly one vulnerability."
+	vulnerabilityIdentifier: String!
+}
+
+"An assessment to set for a workload."
+input NewVulnerabilitySuppressionInput {
+	"The workload, image repository, package and vulnerability being assessed."
+	key: VulnerabilitySuppressionKeyInput!
+	"The workload owner's assessment."
+	state: VulnerabilitySuppressionState!
+	"A non-empty explanation for the assessment."
+	reason: String!
+}
+
+"An atomic batch of assessments for one team."
+input SetVulnerabilitySuppressionsInput {
+	"The team owning every assessment in the batch."
+	team: Slug!
+	"The assessments to set. At least one item is required."
+	items: [NewVulnerabilitySuppressionInput!]!
+}
+
+"An atomic batch of assessments to delete for one team."
+input DeleteVulnerabilitySuppressionsInput {
+	"The team owning every assessment in the batch."
+	team: Slug!
+	"The assessments to delete. Missing assessments are ignored."
+	keys: [VulnerabilitySuppressionKeyInput!]!
+}
+
+"The assessments set by the batch, using canonical package and vulnerability identifiers."
+type SetVulnerabilitySuppressionsPayload {
+	"The assessments as stored."
+	suppressions: [VulnerabilitySuppression!]!
+}
+
+"The assessments that existed and were deleted by the batch."
+type DeleteVulnerabilitySuppressionsPayload {
+	"The deleted assessments."
+	deleted: [VulnerabilitySuppressionSnapshot!]!
+}
+
+extend type Mutation {
+	"Set workload assessments atomically. Requires permission to update vulnerability assessments for the team."
+	setVulnerabilitySuppressions(
+		"The team and assessments to update."
+		input: SetVulnerabilitySuppressionsInput!
+	): SetVulnerabilitySuppressionsPayload!
+	"Delete workload assessments atomically. Requires permission to update vulnerability assessments for the team."
+	deleteVulnerabilitySuppressions(
+		"The team and assessments to delete."
+		input: DeleteVulnerabilitySuppressionsInput!
+	): DeleteVulnerabilitySuppressionsPayload!
+}
+
+"An assessment change recorded in the activity log."
+type VulnerabilitySuppressionActivityLogEntry implements ActivityLogEntry & Node {
+	"The globally unique identifier of the entry."
+	id: ID!
+	"The identity of the actor who changed the assessment."
+	actor: String!
+	"GitHub Actions OIDC claims when authenticated by a GitHub repository."
+	gitHubActorClaims: GitHubActorClaims
+	"The time the activity was recorded."
+	createdAt: Time!
+	"A summary of the assessment change."
+	message: String!
+	"The type of resource affected."
+	resourceType: ActivityLogEntryResourceType!
+	"The name of the affected workload."
+	resourceName: String!
+	"The team owning the assessment."
+	teamSlug: Slug
+	"The environment where the assessment applies."
+	environmentName: String
+	"The assessment as set, or as it existed before deletion."
+	data: VulnerabilitySuppressionActivityLogEntryData!
+}
+
+"The assessment associated with an activity log entry."
+type VulnerabilitySuppressionActivityLogEntryData {
+	"The assessment as set, or as it existed before deletion."
+	assessment: VulnerabilitySuppressionSnapshot!
+}
+
+"Stored assessment details, independent of the current workload or advisory."
+type VulnerabilitySuppressionSnapshot {
+	"The team owning the assessment at the time."
+	teamSlug: Slug!
+	"The environment where the assessment applied."
+	environmentName: String!
+	"The name of the affected workload."
+	workloadName: String!
+	"The image repository name."
+	imageName: String!
+	"The package URL without version, qualifiers or subpath."
+	packageKey: String!
+	"The stored vulnerability identifier."
+	vulnerabilityIdentifier: String!
+	"The recorded assessment state."
+	state: VulnerabilitySuppressionState!
+	"The workload owner's reason for the assessment."
+	reason: String!
+	"The identity of the actor who last set the assessment."
+	updatedBy: String!
+	"The time the assessment was last set."
+	updatedAt: Time!
+}
+
+extend enum ActivityLogEntryResourceType {
+	"A workload vulnerability assessment."
+	VULNERABILITY_SUPPRESSION
+}
+
+extend enum ActivityLogActivityType {
+	"A workload vulnerability assessment was set."
+	VULNERABILITY_SUPPRESSION_UPDATED
+	"A workload vulnerability assessment was deleted."
+	VULNERABILITY_SUPPRESSION_DELETED
+}
+
+extend enum ActivityLogEntryResourceType {
+	"All activity log entries related to vulnerabilities will use this resource type."
+	VULNERABILITY
+}
+
+"Severity recorded in a historical image vulnerability activity entry."
+enum ImageVulnerabilitySeverity {
+	"Low severity."
+	LOW
+	"Medium severity."
+	MEDIUM
+	"High severity."
+	HIGH
+	"Critical severity."
+	CRITICAL
+	"No severity was assigned."
+	UNASSIGNED
+}
+
+"Suppression state recorded in a historical image vulnerability activity entry."
+enum ImageVulnerabilitySuppressionState {
+	"Vulnerability is in triage."
+	IN_TRIAGE
+	"Vulnerability is resolved."
+	RESOLVED
+	"Vulnerability is marked as false positive."
+	FALSE_POSITIVE
+	"Vulnerability is marked as not affected."
+	NOT_AFFECTED
+}
+
+"Suppression details recorded in historical image vulnerability activity."
+type ImageVulnerabilitySuppression {
+	"Suppression state of the vulnerability."
+	state: ImageVulnerabilitySuppressionState!
+	"The reason for the suppression of the vulnerability."
+	reason: String!
+}
+
+"Details recorded when an image vulnerability assessment changed."
+type VulnerabilityActivityLogEntryData {
+	"The unique identifier of the vulnerability. E.g. CVE-****-****."
+	identifier: String!
+	"The severity of the vulnerability."
+	severity: ImageVulnerabilitySeverity!
+	"The package affected by the vulnerability."
+	package: String!
+	"The previous suppression state of the vulnerability."
+	previousSuppression: ImageVulnerabilitySuppression
+	"The new suppression state of the vulnerability."
+	newSuppression: ImageVulnerabilitySuppression
+}
+
+"A historical update to an image vulnerability assessment."
+type VulnerabilityUpdatedActivityLogEntry implements ActivityLogEntry & Node {
+	"""
+	ID of the entry.
+	"""
+	id: ID!
+
+	"""
+	The identity of the actor who performed the action. The value is either the name of a service account, or the email address of a user.
+	"""
+	actor: String!
+
+	"GitHub Actions OIDC claims when authenticated by a GitHub repository."
+	gitHubActorClaims: GitHubActorClaims
+
+	"""
+	Creation time of the entry.
+	"""
+	createdAt: Time!
+
+	"""
+	Message that summarizes the entry.
+	"""
+	message: String!
+
+	"""
+	Type of the resource that was affected by the action.
+	"""
+	resourceType: ActivityLogEntryResourceType!
+
+	"""
+	Name of the resource that was affected by the action.
+	"""
+	resourceName: String!
+
+	"""
+	The team slug that the entry belongs to.
+	"""
+	teamSlug: Slug
+
+	"""
+	The environment name that the entry belongs to.
+	"""
+	environmentName: String
+
+	"Data associated with the update."
+	data: VulnerabilityActivityLogEntryData!
+}
+
+extend enum ActivityLogActivityType {
+	"Activity log entry for when a vulnerability is updated."
+	VULNERABILITY_UPDATED
 }
 `, BuiltIn: false},
 	{Name: "../schema/valkey.graphqls", Input: `extend type Team {
@@ -35610,1162 +38495,502 @@ extend enum ActivityLogActivityType {
 	VALKEY_CREDENTIALS_CREATED
 }
 `, BuiltIn: false},
-	{Name: "../schema/vulnerability.graphqls", Input: `extend type Mutation {
-	"""
-	Updates a vulnerability
-	This mutation is currently unstable and may change in the future.
-	"""
-	updateImageVulnerability(input: UpdateImageVulnerabilityInput!): UpdateImageVulnerabilityPayload!
+	{Name: "../schema/webhooks.graphqls", Input: `"""
+A webhook subscription that receives HTTP callbacks when activity log events occur.
+Team-owned webhooks receive events from selected teams or all teams. Global webhooks also receive global events.
+"""
+type WebhookSubscription implements Node {
+	"Globally unique ID of the webhook subscription."
+	id: ID!
+
+	"The display name of the webhook subscription. Must be unique within the owning team."
+	name: String!
+
+	"The team that owns and manages this webhook. Null for admin-only global webhooks."
+	teamSlug: Slug
+
+	"The teams whose events this webhook receives. Empty means all teams. Team-owned webhooks never receive global events."
+	sourceTeamSlugs: [Slug!]!
+
+	"The HTTPS URL that will receive webhook HTTP POST requests. Credentials and fragments are not allowed."
+	url: String!
+
+	"Whether this webhook receives all available event types within its scope."
+	allEvents: Boolean!
+
+	"The event types this webhook receives. Empty when allEvents is true."
+	eventTypes: [String!]!
+
+	"Whether the webhook is currently enabled."
+	enabled: Boolean!
+
+	"Number of consecutive delivery failures. Resets to 0 on a successful delivery or when the webhook is re-enabled."
+	consecutiveFailures: Int!
+
+	"When the webhook was automatically disabled due to repeated failures. Null if enabled or manually disabled."
+	disabledAt: Time
+
+	"When the webhook was created."
+	createdAt: Time!
+
+	"When the webhook was last updated."
+	updatedAt: Time!
+
+	"Whether a signing secret is set. The stored secret is never returned."
+	hasSecret: Boolean!
+
+	"Recent delivery attempts for this webhook."
+	deliveries(
+		"Get the first n items in the connection."
+		first: Int
+
+		"Get items after this cursor."
+		after: Cursor
+
+		"Get the last n items in the connection."
+		last: Int
+
+		"Get items before this cursor."
+		before: Cursor
+	): WebhookDeliveryConnection!
+}
+
+"A paginated list of webhook subscriptions."
+type WebhookSubscriptionConnection {
+	"Pagination information."
+	pageInfo: PageInfo!
+
+	"The webhook subscriptions in this page."
+	nodes: [WebhookSubscription!]!
+
+	"The webhook subscription edges in this page."
+	edges: [WebhookSubscriptionEdge!]!
+}
+
+"An edge in a webhook subscription connection."
+type WebhookSubscriptionEdge {
+	"The cursor for this edge."
+	cursor: Cursor!
+
+	"The webhook subscription at this edge."
+	node: WebhookSubscription!
+}
+
+"""
+A record of a webhook delivery attempt, including the request sent and the response received.
+"""
+type WebhookDelivery implements Node {
+	"Globally unique ID of the delivery."
+	id: ID!
+
+	"The event type that triggered this delivery."
+	eventType: String!
+
+	"The CloudEvents JSON payload that was sent."
+	requestBody: String!
+
+	"Recorded diagnostic request headers. Credentials and unapproved custom headers are omitted."
+	requestHeaders: [WebhookHeader!]!
+
+	"The HTTP status code returned by the webhook endpoint. Null if the request failed before receiving a response."
+	responseStatus: Int
+
+	"The response body as UTF-8 text. Null when no response was received or the body is not valid UTF-8."
+	responseBody: String
+
+	"Recorded response headers. Known authentication and cookie headers are omitted."
+	responseHeaders: [WebhookHeader!]!
+
+	"Whether the recorded response body was truncated to the 10 KiB limit."
+	responseBodyTruncated: Boolean!
+
+	"A description of a request or response-read failure, if any."
+	errorMessage: String
+
+	"Whether this is a user-triggered test event. Tests make one attempt and never change subscription health."
+	isTest: Boolean!
+
+	"The recorded result and retry information for this attempt, unaffected by later attempts or queue changes."
+	deliveryState: WebhookDeliveryState!
+
+	"How long the delivery took in milliseconds."
+	durationMs: Int!
+
+	"Whether the delivery was successful (HTTP 2xx response)."
+	success: Boolean!
+
+	"When the delivery was attempted."
+	createdAt: Time!
+}
+
+"A recorded HTTP header and its values."
+type WebhookHeader {
+	"The HTTP header name."
+	name: String!
+	"All recorded values for this header."
+	values: [String!]!
+}
+
+"The recorded result and retry information for one HTTP delivery attempt."
+type WebhookDeliveryState {
+	"Whether this attempt succeeded or failed, regardless of later retries."
+	status: WebhookDeliveryStatus!
+	"The number of attempts made up to and including this attempt. Manual tests always have one attempt."
+	attemptCount: Int!
+	"The retry time scheduled after this failed attempt, if any. This historical timestamp does not change when the retry runs or the subscription is disabled."
+	nextRetryAt: Time
+}
+
+"The outcome of an individual HTTP delivery attempt."
+enum WebhookDeliveryStatus {
+	"This attempt succeeded."
+	COMPLETED
+	"This attempt failed, whether or not a retry was scheduled."
+	FAILED
+}
+
+"A paginated list of webhook deliveries."
+type WebhookDeliveryConnection {
+	"Pagination information."
+	pageInfo: PageInfo!
+
+	"The webhook deliveries in this page."
+	nodes: [WebhookDelivery!]!
+
+	"The webhook delivery edges in this page."
+	edges: [WebhookDeliveryEdge!]!
+}
+
+"An edge in a webhook delivery connection."
+type WebhookDeliveryEdge {
+	"The cursor for this edge."
+	cursor: Cursor!
+
+	"The webhook delivery at this edge."
+	node: WebhookDelivery!
+}
+
+extend type Team {
+	"Webhook subscriptions registered for this team."
+	webhooks(
+		"Get the first n items in the connection."
+		first: Int
+
+		"Get items after this cursor."
+		after: Cursor
+
+		"Get the last n items in the connection."
+		last: Int
+
+		"Get items before this cursor."
+		before: Cursor
+	): WebhookSubscriptionConnection!
 }
 
 extend type Query {
-	"Get the vulnerability summary history for all teams."
-	imageVulnerabilityHistory(
-		"Get vulnerability summary from given date until today."
-		from: Date!
-	): ImageVulnerabilityHistory!
-
-	"Get the vulnerability summary for the tenant."
-	vulnerabilitySummary: TenantVulnerabilitySummary!
-
-	"List per-workload vulnerability summaries across all teams."
-	vulnerabilitySummaries(
-		"Get the first n items in the connection. This can be used in combination with the after parameter."
+	"List all globally registered webhook subscriptions. Only accessible by admins."
+	globalWebhooks(
+		"Get the first n items in the connection."
 		first: Int
 
 		"Get items after this cursor."
 		after: Cursor
 
-		"Get the last n items in the connection. This can be used in combination with the before parameter."
+		"Get the last n items in the connection."
 		last: Int
 
 		"Get items before this cursor."
 		before: Cursor
+	): WebhookSubscriptionConnection!
 
-		"Filter workload vulnerability summaries across all teams."
-		filter: TenantVulnerabilitySummaryFilter
-
-		"Order workload vulnerability summaries across all teams."
-		orderBy: VulnerabilitySummaryOrder
-	): WorkloadVulnerabilitySummaryConnection!
-
-	"Get the mean time to fix history for all teams."
-	vulnerabilityFixHistory(from: Date!): VulnerabilityFixHistory!
-
-	"Get a specific CVE by its identifier."
-	cve(identifier: String!): CVE!
-
-	"List active CVEs for workloads in all environments."
-	cves(
-		"Get the first n items in the connection. This can be used in combination with the after parameter."
-		first: Int
-
-		"Get items after this cursor."
-		after: Cursor
-
-		"Get the last n items in the connection. This can be used in combination with the before parameter."
-		last: Int
-
-		"Get items before this cursor."
-		before: Cursor
-
-		"Ordering options for items returned from the connection."
-		orderBy: CVEOrder
-
-		"Filter CVEs before pagination. Totals cover the entire filtered selection."
-		filter: CVEFilter
-	): CVEConnection!
-}
-
-"Filter active CVEs by their calculated risk assessment."
-input CVEFilter {
-	"Operational priority. URGENT requires workload context and currently returns no CVEs."
-	priority: CVEPriority
-}
-
-"Ordering options when fetching CVEs."
-input CVEOrder {
-	"The field to order items by."
-	field: CVEOrderField!
-
-	"The direction to order items by."
-	direction: OrderDirection!
-}
-
-enum CVEOrderField {
-	"Order by CVE identifier."
-	IDENTIFIER
-	"Order by CVE severity."
-	SEVERITY
-	"Order by CVSS score."
-	CVSS_SCORE
-	"Order by number of affected workloads."
-	AFFECTED_WORKLOADS_COUNT
-	"Order by CVE priority derived from threat intelligence signals."
-	PRIORITY
-}
-
-extend interface Workload {
-	"Get the vulnerability summary history for workload."
-	imageVulnerabilityHistory(
-		"Get vulnerability summary from given date until today."
-		from: Date!
-	): ImageVulnerabilityHistory!
-
-	"Get the mean time to fix history for a workload."
-	vulnerabilityFixHistory(from: Date!): VulnerabilityFixHistory!
-}
-
-extend enum TeamOrderField {
-	"The accumulated risk score of the teams workloads."
-	RISK_SCORE
-	"The accumulated number of critical vulnerabilities of the teams workloads."
-	CRITICAL_VULNERABILITIES
-	"The accumulated number of high vulnerabilities of the teams workloads."
-	HIGH_VULNERABILITIES
-	"The accumulated number of medium vulnerabilities of the teams workloads."
-	MEDIUM_VULNERABILITIES
-	"The accumulated number of low vulnerabilities of the teams workloads."
-	LOW_VULNERABILITIES
-	"The accumulated number of unassigned vulnerabilities of the teams workloads."
-	UNASSIGNED_VULNERABILITIES
-	"The team's software bill of materials (SBOM) coverage."
-	SBOM_COVERAGE
-	"The accumulated number of known exploited vulnerabilities (KEV) of the teams workloads."
-	KNOWN_EXPLOITED_VULNERABILITIES
-}
-
-extend type Application {
-	"Get the vulnerability summary history for application."
-	imageVulnerabilityHistory(
-		"Get vulnerability summary from given date until today."
-		from: Date!
-	): ImageVulnerabilityHistory!
-
-	"Get the mean time to fix history for an application."
-	vulnerabilityFixHistory(from: Date!): VulnerabilityFixHistory!
-}
-
-extend type Job {
-	"Get the vulnerability summary history for job."
-	imageVulnerabilityHistory(
-		"Get vulnerability summary from given date until today."
-		from: Date!
-	): ImageVulnerabilityHistory!
-
-	"Get the mean time to fix history for a job."
-	vulnerabilityFixHistory(from: Date!): VulnerabilityFixHistory!
-}
-
-extend type Team {
-	"Get the vulnerability summary history for team."
-	imageVulnerabilityHistory(
-		"Get vulnerability summary from given date until today."
-		from: Date!
-	): ImageVulnerabilityHistory!
-
-	"Get the mean time to fix history for a team."
-	vulnerabilityFixHistory(from: Date!): VulnerabilityFixHistory!
-}
-
-type ImageVulnerabilityHistory {
-	"Vulnerability summary samples."
-	samples: [ImageVulnerabilitySample!]!
+	"""
+	List all supported webhook event types with human-readable descriptions and grouping.
+	Use the 'type' field value when registering event_types on a webhook subscription.
+	"""
+	webhookEventTypes: [WebhookEventTypeInfo!]!
 }
 
 """
-SBOM metadata for a container image, including pipeline status and processing
-information. This type is accessed through ContainerImage.sbom.
+Metadata about a webhook-subscribable event type.
 """
-type ContainerImageSBOM implements Node {
-	"The globally unique ID of the container image SBOM node."
+type WebhookEventTypeInfo {
+	"The identifier to use in webhook subscription eventTypes (e.g. 'TEAM_MEMBER_ADDED')."
+	type: String!
+
+	"The CloudEvents 1.0 type string that will appear in delivered payloads (e.g. 'io.nais.team.member.added')."
+	cloudEventType: String!
+
+	"A human-readable description of the event (e.g. 'Team member added')."
+	description: String!
+
+	"Logical group for UI display (e.g. 'Team', 'Service Account')."
+	group: String!
+
+	"Indicates if this event type is subscribable by team-scoped webhooks."
+	teamScoped: Boolean!
+}
+
+extend type Mutation {
+	"""
+	Create a new webhook subscription.
+
+	The owning team can select source teams without permission from those teams, or subscribe to all teams.
+	By default, a team-owned webhook receives only its own team's events.
+	If no owner team slug is provided, the webhook is global and receives all events (admin only).
+	Creation does not send an HTTP request; use testWebhook to check the endpoint.
+	"""
+	createWebhook(input: CreateWebhookInput!): CreateWebhookPayload!
+
+	"""
+	Update an existing webhook subscription.
+
+	Can be used to change the name, source teams, URL, secret, event types, or enabled status. Ownership and the subscription ID cannot be changed.
+	"""
+	updateWebhook(input: UpdateWebhookInput!): UpdateWebhookPayload!
+
+	"""
+	Delete a webhook subscription.
+
+	All associated delivery records will also be deleted.
+	"""
+	deleteWebhook(input: DeleteWebhookInput!): DeleteWebhookPayload!
+
+	"""
+	Send a signed synthetic event to an existing webhook and return the recorded result.
+	Requires permission to update the webhook. Allowed even when the webhook is disabled.
+	Limited to one test per subscription every 30 seconds. Tests are not retried and do not affect automatic disabling.
+	"""
+	testWebhook(input: TestWebhookInput!): TestWebhookPayload!
+}
+
+"Input for sending a webhook test event."
+input TestWebhookInput {
+	"The ID of the webhook subscription to test."
+	id: ID!
+}
+
+"The result of a single manual webhook test."
+type TestWebhookPayload {
+	"The recorded attempt, including failures."
+	delivery: WebhookDelivery!
+}
+
+"Choose exactly one way to select webhook events."
+input WebhookEventSelection @oneOf {
+	"Receive all available event types within the webhook's scope. Must be true."
+	allEvents: Boolean
+
+	"The event types to receive. Must contain at least one event type."
+	eventTypes: [String!]
+}
+
+"Input for creating a new webhook subscription."
+input CreateWebhookInput {
+	"The required display name of the webhook, unique within the owning team. Leading and trailing whitespace is removed; blank names are not allowed."
+	name: String!
+
+	"The team that owns and manages this webhook. Omit for an admin-only global webhook."
+	teamSlug: Slug
+
+	"The teams whose events to receive. Omit or pass null to receive only the owner's events. An empty list selects all teams, excluding global events for team-owned webhooks."
+	sourceTeamSlugs: [Slug!]
+
+	"The HTTPS URL that will receive webhook HTTP POST requests. Credentials and fragments are not allowed."
+	url: String!
+
+	"The required secret used for HMAC-SHA256 signing of webhook payloads. Must contain at least 8 characters."
+	secret: String!
+
+	"The events this webhook receives. Select all events or a non-empty list of event types."
+	events: WebhookEventSelection!
+}
+
+"Payload returned after creating a webhook."
+type CreateWebhookPayload {
+	"The created webhook subscription."
+	webhook: WebhookSubscription!
+}
+
+"Input for updating an existing webhook subscription."
+input UpdateWebhookInput {
+	"The ID of the webhook subscription to update."
 	id: ID!
 
-	"The SBOM pipeline status."
-	status: SBOMStatus!
+	"The replacement display name, unique within the owning team. Omit or pass null to keep the current name. Leading and trailing whitespace is removed; blank names are not allowed."
+	name: String
 
-	"""
-	The timestamp when SBOM processing started for this image.
-	Useful as a progress indicator when status is PROCESSING.
-	"""
-	processingStartedAt: Time
+	"The teams whose events to receive. Omit or pass null to keep the current selection. An empty list selects all teams, excluding global events for team-owned webhooks."
+	sourceTeamSlugs: [Slug!]
+
+	"The new HTTPS URL for the webhook, without credentials or a fragment. Null to keep the current value."
+	url: String
+
+	"The replacement signing secret, containing at least 8 characters. Omit or pass null to keep the current secret. The stored secret is never returned."
+	secret: String
+
+	"The replacement event selection. Omit or pass null to keep the current selection."
+	events: WebhookEventSelection
+
+	"Whether the webhook should be enabled. Null to keep the current value."
+	enabled: Boolean
 }
 
-extend type ContainerImage {
-	"SBOM pipeline status and processing information for this image."
-	sbom: ContainerImageSBOM!
-
-	"""
-	Whether the image has a software bill of materials (SBOM) attached to it.
-	"""
-	hasSBOM: Boolean!
-		@deprecated(reason: "Use sbom { status } == READY to check if an SBOM is attached.")
-
-	"Get the vulnerabilities of the image."
-	vulnerabilities(
-		"Get the first n items in the connection. This can be used in combination with the after parameter."
-		first: Int
-
-		"Get items after this cursor."
-		after: Cursor
-
-		"Get the last n items in the connection. This can be used in combination with the before parameter."
-		last: Int
-
-		"Get items before this cursor."
-		before: Cursor
-
-		"Filter the vulnerabilities."
-		filter: ImageVulnerabilityFilter
-
-		"Ordering options for items returned from the connection."
-		orderBy: ImageVulnerabilityOrder
-	): ImageVulnerabilityConnection!
-
-	"Get the summary of the vulnerabilities of the image."
-	vulnerabilitySummary: ImageVulnerabilitySummary
-
-	"Workloads using this container image."
-	workloadReferences(
-		"Get the first n items in the connection. This can be used in combination with the after parameter."
-		first: Int
-
-		"Get items after this cursor."
-		after: Cursor
-
-		"Get the last n items in the connection. This can be used in combination with the before parameter."
-		last: Int
-
-		"Get items before this cursor."
-		before: Cursor
-	): ContainerImageWorkloadReferenceConnection!
+"Payload returned after updating a webhook."
+type UpdateWebhookPayload {
+	"The updated webhook subscription."
+	webhook: WebhookSubscription!
 }
 
-extend type Team {
-	vulnerabilitySummary(filter: TeamVulnerabilitySummaryFilter): TeamVulnerabilitySummary!
-
-	"Fetch vulnerability summaries for workloads in the team."
-	vulnerabilitySummaries(
-		"Filter vulnerability summaries by environment."
-		filter: TeamVulnerabilitySummaryFilter
-
-		"Get the first n items in the connection. This can be used in combination with the after parameter."
-		first: Int
-
-		"Get items after this cursor."
-		after: Cursor
-
-		"Get the last n items in the connection. This can be used in combination with the before parameter."
-		last: Int
-
-		"Get items before this cursor."
-		before: Cursor
-
-		"Ordering options for items returned from the connection."
-		orderBy: VulnerabilitySummaryOrder
-	): WorkloadVulnerabilitySummaryConnection!
+"Input for deleting a webhook subscription."
+input DeleteWebhookInput {
+	"The ID of the webhook subscription to delete."
+	id: ID!
 }
 
-type WorkloadVulnerabilitySummaryConnection {
-	"Information to aid in pagination."
-	pageInfo: PageInfo!
-
-	"List of edges."
-	edges: [WorkloadVulnerabilitySummaryEdge!]!
-
-	"List of nodes."
-	nodes: [WorkloadVulnerabilitySummary!]!
-}
-
-type WorkloadVulnerabilitySummaryEdge {
-	"A cursor for use in pagination."
-	cursor: Cursor!
-
-	"The workload vulnerability summary."
-	node: WorkloadVulnerabilitySummary!
+"Payload returned after deleting a webhook."
+type DeleteWebhookPayload {
+	"The ID of the deleted webhook subscription."
+	webhookID: ID!
 }
 
 extend enum ActivityLogEntryResourceType {
-	"All activity log entries related to vulnerabilities will use this resource type."
-	VULNERABILITY
-}
-
-"""
-Input for filtering team vulnerability summaries.
-"""
-input TeamVulnerabilitySummaryFilter {
-	"""
-	Only return vulnerability summaries for the given environment.
-	"""
-	environmentName: String
-
-	"""
-	Only return vulnerability summaries whose highest priority is exactly one of
-	the given values. URGENT is workload-contextual and cannot be resolved at
-	summary scope, so including it in this set is rejected as an error.
-	"""
-	priorities: [CVEPriority!]
-
-	"""
-	Deprecated. Use priorities instead. When set, this is treated as a
-	single-element priorities list. Ignored if priorities is also set.
-	"""
-	priority: CVEPriority @deprecated(reason: "Use priorities instead, which accepts a list.")
-
-	"""
-	Only return vulnerability summaries with (true) or without (false) at least
-	one CISA Known Exploited Vulnerabilities (KEV) catalog entry.
-	"""
-	hasKevEntry: Boolean
-}
-
-"""
-Input for filtering vulnerability summaries across all teams.
-"""
-input TenantVulnerabilitySummaryFilter {
-	"""
-	Only return vulnerability summaries whose highest priority is exactly one of
-	the given values. URGENT is workload-contextual and cannot be resolved at
-	summary scope, so including it in this set is rejected as an error.
-	"""
-	priorities: [CVEPriority!]
-
-	"""
-	Only return vulnerability summaries with (true) or without (false) at least
-	one CISA Known Exploited Vulnerabilities (KEV) catalog entry.
-	"""
-	hasKevEntry: Boolean
-}
-
-"""
-Input for filtering image vulnerabilities.
-"""
-input ImageVulnerabilityFilter {
-	"""
-	Only return vulnerabilities with the given severity.
-	"""
-	severity: ImageVulnerabilitySeverity
-	severitySince: Time
-
-	"""
-	Only return vulnerabilities whose priority is exactly one of the given values.
-	URGENT is workload-contextual and cannot be resolved at image scope, so
-	including it in this set is rejected as an error.
-	"""
-	priorities: [CVEPriority!]
-
-	"""
-	Only return vulnerabilities with (true) or without (false) a CISA Known
-	Exploited Vulnerabilities (KEV) catalog entry.
-	"""
-	hasKevEntry: Boolean
-}
-
-type ImageVulnerabilitySummary {
-	"Total number of vulnerabilities."
-	total: Int!
-
-	"Risk score of the image."
-	riskScore: Int!
-
-	"Vulnerability counts grouped by severity."
-	countsBySeverity: ImageVulnerabilitySummaryCountsBySeverity!
-
-	"Vulnerability counts grouped by operational priority."
-	countsByPriority: ImageVulnerabilitySummaryCountsByPriority!
-
-	"Number of vulnerabilities with severity LOW."
-	low: Int! @deprecated(reason: "Use countsBySeverity.low instead.")
-
-	"Number of vulnerabilities with severity MEDIUM."
-	medium: Int! @deprecated(reason: "Use countsBySeverity.medium instead.")
-
-	"Number of vulnerabilities with severity HIGH."
-	high: Int! @deprecated(reason: "Use countsBySeverity.high instead.")
-
-	"Number of vulnerabilities with severity CRITICAL."
-	critical: Int! @deprecated(reason: "Use countsBySeverity.critical instead.")
-
-	"Number of vulnerabilities with severity UNASSIGNED."
-	unassigned: Int! @deprecated(reason: "Use countsBySeverity.unassigned instead.")
-
-	"Timestamp of the last update of the vulnerability summary."
-	lastUpdated: Time
-
-	"""
-	When set, the vulnerability counts are sourced from this older image tag because
-	no summary exists yet for the requested tag (e.g. a newly deployed image that is
-	still being scanned). The value is the tag the stale data originates from.
-	"""
-	staleImageTag: String
-}
-
-"Vulnerability counts grouped by severity."
-type ImageVulnerabilitySummaryCountsBySeverity {
-	"Number of vulnerabilities with severity CRITICAL."
-	critical: Int!
-
-	"Number of vulnerabilities with severity HIGH."
-	high: Int!
-
-	"Number of vulnerabilities with severity MEDIUM."
-	medium: Int!
-
-	"Number of vulnerabilities with severity LOW."
-	low: Int!
-
-	"Number of vulnerabilities with severity UNASSIGNED."
-	unassigned: Int!
-}
-
-"Vulnerability counts grouped by operational priority."
-type ImageVulnerabilitySummaryCountsByPriority {
-	"Deprecated. Always 0 at image and summary scope; use knownExploited for the KEV count."
-	urgent: Int!
-		@deprecated(
-			reason: "Always 0 at image and summary scope. Use knownExploited for the KEV count."
-		)
-
-	"Number of vulnerabilities with a CISA Known Exploited Vulnerabilities (KEV) entry."
-	knownExploited: Int!
-
-	"Vulnerabilities with strong exploitation indicators."
-	highRisk: Int!
-
-	"Vulnerabilities with elevated exploitation risk."
-	elevatedRisk: Int!
-
-	"Vulnerabilities that should be monitored."
-	monitor: Int!
-}
-
-type ImageVulnerabilityConnection {
-	"Information to aid in pagination."
-	pageInfo: PageInfo!
-
-	"List of edges."
-	edges: [ImageVulnerabilityEdge!]!
-
-	"List of nodes."
-	nodes: [ImageVulnerability!]!
-}
-
-type ImageVulnerabilitySample {
-	"The historic image vulnerability summary"
-	summary: ImageVulnerabilitySummary!
-
-	"Timestamp of the vulnerability summary."
-	date: Time!
-}
-
-type ContainerImageWorkloadReferenceConnection {
-	"Information to aid in pagination."
-	pageInfo: PageInfo!
-
-	"List of edges."
-	edges: [ContainerImageWorkloadReferenceEdge!]!
-
-	"List of nodes."
-	nodes: [ContainerImageWorkloadReference!]!
-}
-
-type ImageVulnerabilityEdge {
-	"A cursor for use in pagination."
-	cursor: Cursor!
-
-	"The image vulnerability."
-	node: ImageVulnerability!
-}
-
-"""
-Threat intelligence and scoring signals used to prioritize a vulnerability.
-"""
-type VulnerabilityRiskAssessment {
-	"Operational priority derived from the available risk signals."
-	priority: CVEPriority!
-
-	"CVSS score of the vulnerability."
-	cvssScore: Float
-
-	"EPSS score, representing the estimated probability of exploitation."
-	epssScore: Float
-
-	"EPSS percentile of the vulnerability as a percentage (0-100)."
-	epssPercentile: Float
-
-	"Whether the vulnerability has a CISA Known Exploited Vulnerabilities (KEV) entry."
-	hasKevEntry: Boolean!
-
-	"Whether the vulnerability is known to be used in ransomware attacks."
-	knownRansomwareUse: Boolean!
-}
-
-"""
-Package version information that helps remediate an image vulnerability.
-"""
-type VulnerabilityRemediation {
-	"First known package version that contains a fix."
-	fixVersion: String
-
-	"Latest available version of the package, which may include changes beyond the fix."
-	latestVersion: String
-}
-
-type ContainerImageWorkloadReferenceEdge {
-	"A cursor for use in pagination."
-	cursor: Cursor!
-
-	"The workload reference."
-	node: ContainerImageWorkloadReference!
-}
-
-type ContainerImageWorkloadReference {
-	"The workload using the container image."
-	workload: Workload!
-}
-
-type ImageVulnerability implements Node {
-	"The globally unique ID of the image vulnerability node."
-	id: ID!
-
-	"The unique identifier of the vulnerability. E.g. CVE-****-****."
-	identifier: String!
-
-	"Severity of the vulnerability."
-	severity: ImageVulnerabilitySeverity!
-
-	"Priority of the vulnerability based on threat intelligence signals."
-	priority: CVEPriority! @deprecated(reason: "Use riskAssessment.priority instead.")
-
-	"Risk and threat intelligence signals used to prioritize the image vulnerability."
-	riskAssessment: VulnerabilityRiskAssessment!
-
-	"Description of the vulnerability."
-	description: String!
-
-	"Package name of the vulnerability."
-	package: String!
-
-	"CVSS score of the vulnerability."
-	cvssScore: Float @deprecated(reason: "Use riskAssessment.cvssScore instead.")
-
-	"EPSS score of the vulnerability."
-	epssScore: Float @deprecated(reason: "Use riskAssessment.epssScore instead.")
-
-	"EPSS percentile of the vulnerability (0-1)."
-	epssPercentile: Float @deprecated(reason: "Use riskAssessment.epssPercentile instead.")
-
-	"Whether the vulnerability has a CISA KEV entry."
-	hasKevEntry: Boolean! @deprecated(reason: "Use riskAssessment.hasKevEntry instead.")
-
-	"Whether the vulnerability has known ransomware use."
-	knownRansomwareUse: Boolean! @deprecated(reason: "Use riskAssessment.knownRansomwareUse instead.")
-
-	"Package version information used to remediate the image vulnerability."
-	remediation: VulnerabilityRemediation!
-
-	"First known package version that contains a fix."
-	fixVersion: String @deprecated(reason: "Use remediation.fixVersion instead.")
-
-	"Latest available version of the package."
-	latestVersion: String @deprecated(reason: "Use remediation.latestVersion instead.")
-
-	suppression: ImageVulnerabilitySuppression
-
-	"Timestamp of when the vulnerability got its current severity."
-	severitySince: Time
-
-	"Link to the vulnerability details."
-	vulnerabilityDetailsLink: String!
-}
-
-"Operational priority levels for vulnerabilities and CVEs."
-enum CVEPriority {
-	"Requires immediate action based on workload context, including internet exposure. Not assigned to CVEs at global scope; a KEV entry alone does not imply URGENT."
-	URGENT
-	"Vulnerability is associated with ransomware or has a high EPSS percentile."
-	HIGH
-	"Vulnerability has a critical or high severity and elevated EPSS percentile."
-	ELEVATED
-	"Vulnerability requires monitoring but no immediate action."
-	MONITOR
-}
-
-type CVE implements Node {
-	"The globally unique ID of the CVE."
-	id: ID!
-
-	"The unique identifier of the CVE. E.g. CVE-****-****."
-	identifier: String!
-
-	"Severity of the CVE."
-	severity: ImageVulnerabilitySeverity!
-
-	"Title of the CVE"
-	title: String!
-
-	"Description of the CVE."
-	description: String!
-
-	"Link to the CVE details."
-	detailsLink: String!
-
-	"CVSS score of the CVE."
-	cvssScore: Float @deprecated(reason: "Use riskAssessment.cvssScore instead.")
-
-	"Priority of the CVE based on threat intelligence signals."
-	priority: CVEPriority! @deprecated(reason: "Use riskAssessment.priority instead.")
-
-	"EPSS score of the CVE (probability of exploitation)."
-	epssScore: Float @deprecated(reason: "Use riskAssessment.epssScore instead.")
-
-	"EPSS percentile of the CVE (0-1)."
-	epssPercentile: Float @deprecated(reason: "Use riskAssessment.epssPercentile instead.")
-
-	"Whether the CVE has a Known Exploited Vulnerability (KEV) entry."
-	hasKevEntry: Boolean! @deprecated(reason: "Use riskAssessment.hasKevEntry instead.")
-
-	"Whether the CVE is known to be used in ransomware attacks."
-	knownRansomwareUse: Boolean! @deprecated(reason: "Use riskAssessment.knownRansomwareUse instead.")
-
-	"Risk and threat intelligence signals used to prioritize the CVE."
-	riskAssessment: VulnerabilityRiskAssessment!
-
-	"Affected workloads"
-	workloads(
-		"Get the first n items in the connection. This can be used in combination with the after parameter."
-		first: Int
-
-		"Get items after this cursor."
-		after: Cursor
-
-		"Get the last n items in the connection. This can be used in combination with the before parameter."
-		last: Int
-
-		"Get items before this cursor."
-		before: Cursor
-
-		"Filter workloads. When teamSlugs is set only workloads belonging to those teams are returned."
-		filter: CVEWorkloadsFilter
-
-		"Order all matching findings before pagination. Defaults to team ascending."
-		orderBy: CVEWorkloadOrder
-	): WorkloadWithVulnerabilityConnection!
-}
-
-"Ordering options for workloads affected by a CVE."
-input CVEWorkloadOrder {
-	"The field to order findings by."
-	field: CVEWorkloadOrderField!
-	"The direction to order findings by."
-	direction: OrderDirection!
-}
-
-"Fields available for ordering workloads affected by a CVE."
-enum CVEWorkloadOrderField {
-	"Workload name."
-	WORKLOAD
-	"Container image name and tag."
-	IMAGE
-	"Affected package name."
-	PACKAGE
-	"Owning team."
-	TEAM
-	"Workload environment."
-	ENVIRONMENT
-	"Whether the finding is suppressed."
-	SUPPRESSED
-}
-
-"Distinct affected resources across the entire filtered selection, including suppressed findings."
-type CVEImpact {
-	"Number of distinct workloads, regardless of how many packages are affected."
-	workloadCount: Int!
-	"Number of distinct container image references, identified by name and tag."
-	imageCount: Int!
-	"Number of distinct affected package identifiers."
-	packageCount: Int!
-}
-
-"Filter for workloads affected by a CVE. When teamSlugs is provided only workloads belonging to those teams are returned."
-input CVEWorkloadsFilter {
-	"Team identifiers used to limit results to workloads owned by those teams."
-	teamSlugs: [Slug!]
-}
-
-type WorkloadWithVulnerabilityConnection {
-	"Distinct affected resource counts across all matching findings, not just this page. Null when the counts are unavailable, such as on a page past the last finding."
-	impact: CVEImpact
-
-	"Information to aid in pagination."
-	pageInfo: PageInfo!
-
-	"List of edges."
-	edges: [WorkloadWithVulnerabilityEdge!]!
-
-	"List of nodes."
-	nodes: [WorkloadWithVulnerability!]!
-}
-
-type WorkloadWithVulnerabilityEdge {
-	"A cursor for use in pagination."
-	cursor: Cursor!
-
-	"The vulnerability."
-	node: WorkloadWithVulnerability!
-}
-
-"A workload affected by a specific vulnerability."
-type WorkloadWithVulnerability implements Node {
-	"The globally unique ID of the workload vulnerability node."
-	id: ID!
-
-	"The vulnerability affecting the workload."
-	vulnerability: ImageVulnerability!
-
-	"The workload affected by the vulnerability."
-	workload: Workload!
-}
-
-type CVEConnection {
-	"Information to aid in pagination."
-	pageInfo: PageInfo!
-
-	"List of edges."
-	edges: [CVEEdge!]!
-
-	"List of nodes."
-	nodes: [CVE!]!
-}
-
-type CVEEdge {
-	"A cursor for use in pagination."
-	cursor: Cursor!
-
-	"The CVE."
-	node: CVE!
-}
-
-enum ImageVulnerabilitySeverity {
-	LOW
-	MEDIUM
-	HIGH
-	CRITICAL
-	UNASSIGNED
-}
-
-enum ImageVulnerabilitySuppressionState {
-	"Vulnerability is in triage."
-	IN_TRIAGE
-	"Vulnerability is resolved."
-	RESOLVED
-	"Vulnerability is marked as false positive."
-	FALSE_POSITIVE
-	"Vulnerability is marked as not affected."
-	NOT_AFFECTED
-}
-
-"Ordering options when fetching teams."
-input ImageVulnerabilityOrder {
-	"The field to order items by."
-	field: ImageVulnerabilityOrderField!
-
-	"The direction to order items by."
-	direction: OrderDirection!
-}
-
-enum ImageVulnerabilityOrderField {
-	"Order by vulnerability identifier."
-	IDENTIFIER
-	"Order by vulnerability severity."
-	SEVERITY
-	"Order by when the vulnerability received its current severity."
-	SEVERITY_SINCE
-	"Order by affected package name."
-	PACKAGE
-	"Order by suppression state."
-	STATE
-	"Order by whether the vulnerability is suppressed."
-	SUPPRESSED
-	"Order by vulnerability priority derived from threat intelligence signals."
-	PRIORITY
-}
-
-type WorkloadVulnerabilitySummary implements Node {
-	"The globally unique ID of the workload vulnerability summary node."
-	id: ID!
-
-	"The workload"
-	workload: Workload!
-
-	"True if the workload has a software bill of materials (SBOM) attached."
-	hasSBOM: Boolean!
-		@deprecated(reason: "Use workload { image { sbom { status } } } to check SBOM status.")
-
-	"The vulnerability summary for the workload."
-	summary: ImageVulnerabilitySummary!
-}
-
-"""
-Ordering options when fetching vulnerability summaries for workloads.
-"""
-input VulnerabilitySummaryOrder {
-	"""
-	The field to order items by.
-	"""
-	field: VulnerabilitySummaryOrderByField!
-
-	"""
-	The direction to order items by.
-	"""
-	direction: OrderDirection!
-}
-
-enum VulnerabilitySummaryOrderByField {
-	"""
-	Order by name.
-	"""
-	NAME
-	"""
-	Order by the name of the environment the workload is deployed in.
-	"""
-	ENVIRONMENT
-	"""
-	Order by risk score.
-	"""
-	VULNERABILITY_RISK_SCORE
-	"""
-	Order by vulnerability severity critical.
-	"""
-	VULNERABILITY_SEVERITY_CRITICAL
-	"""
-	Order by vulnerability severity high.
-	"""
-	VULNERABILITY_SEVERITY_HIGH
-	"""
-	Order by vulnerability severity medium.
-	"""
-	VULNERABILITY_SEVERITY_MEDIUM
-	"""
-	Order by vulnerability severity low.
-	"""
-	VULNERABILITY_SEVERITY_LOW
-	"""
-	Order by vulnerability severity unassigned.
-	"""
-	VULNERABILITY_SEVERITY_UNASSIGNED
-	"Deprecated. URGENT requires workload internet exposure and cannot be ordered at summary scope."
-	VULNERABILITY_PRIORITY_URGENT
-		@deprecated(
-			reason: "Backed by a count that is always 0. URGENT requires workload internet exposure, so ordering by this value has no effect and falls back to a stable name sort."
-		)
-	"""
-	Order by the number of high-risk vulnerabilities.
-
-	High-risk vulnerabilities are not known exploited, but have strong
-	exploitation indicators such as known ransomware use or very high EPSS.
-	"""
-	VULNERABILITY_PRIORITY_HIGH_RISK
-	"""
-	Order by the number of elevated-risk vulnerabilities.
-
-	Elevated-risk vulnerabilities are lower priority than high-risk, but still
-	have meaningful exploitation risk signals.
-	"""
-	VULNERABILITY_PRIORITY_ELEVATED_RISK
-	"""
-	Order by the number of monitor vulnerabilities.
-
-	Monitor vulnerabilities should be tracked, but do not currently indicate the
-	same operational urgency as the higher priority buckets.
-	"""
-	VULNERABILITY_PRIORITY_MONITOR
-}
-
-extend input TeamFilter {
-	"""
-	Filter by the team's highest operational vulnerability priority across all environments.
-	Groups are mutually exclusive. Without orderBy, teams are ordered by the group's
-	finding count descending, then slug ascending. Missing summaries produce an error.
-	"""
-	vulnerabilityPriorityGroup: TeamVulnerabilityPriorityGroup
-}
-
-"Mutually exclusive groups based on the highest operational vulnerability priority."
-enum TeamVulnerabilityPriorityGroup {
-	"At least one high-risk finding."
-	HIGH
-	"No high-risk findings and at least one elevated-risk finding."
-	ELEVATED
-	"No high-risk or elevated-risk findings and at least one monitor finding."
-	MONITOR
-	"A valid summary confirms no high-risk, elevated-risk or monitor findings."
-	NONE
-}
-
-type TenantVulnerabilitySummary {
-	"Risk score of the tenant."
-	riskScore: Int!
-
-	"Vulnerability counts grouped by severity."
-	countsBySeverity: ImageVulnerabilitySummaryCountsBySeverity!
-
-	"Vulnerability counts grouped by operational priority."
-	countsByPriority: ImageVulnerabilitySummaryCountsByPriority!
-
-	"Number of vulnerabilities with severity CRITICAL."
-	critical: Int! @deprecated(reason: "Use countsBySeverity.critical instead.")
-
-	"Number of vulnerabilities with severity HIGH."
-	high: Int! @deprecated(reason: "Use countsBySeverity.high instead.")
-
-	"Number of vulnerabilities with severity MEDIUM."
-	medium: Int! @deprecated(reason: "Use countsBySeverity.medium instead.")
-
-	"Number of vulnerabilities with severity LOW."
-	low: Int! @deprecated(reason: "Use countsBySeverity.low instead.")
-
-	"Number of vulnerabilities with severity UNASSIGNED."
-	unassigned: Int! @deprecated(reason: "Use countsBySeverity.unassigned instead.")
-
-	"Number of workloads with a software bill of materials (SBOM) attached."
-	sbomCount: Int!
-
-	"SBOM Coverage of the tenant."
-	coverage: Float!
-
-	"Timestamp of the last update of the vulnerability summary."
-	lastUpdated: Time
-}
-
-type TeamVulnerabilitySummary {
-	"Risk score of the team."
-	riskScore: Int!
-
-	"Vulnerability counts grouped by severity."
-	countsBySeverity: ImageVulnerabilitySummaryCountsBySeverity!
-
-	"Vulnerability counts grouped by operational priority."
-	countsByPriority: ImageVulnerabilitySummaryCountsByPriority!
-
-	"""
-	Number of workloads whose highest vulnerability priority is HIGH.
-
-	Counts workloads, not findings. Use countsByPriority.highRisk for the number
-	of findings. Each workload is counted under exactly one priority, and
-	workloads without unsuppressed findings are not counted at all, so these
-	counts do not necessarily sum to the total number of workloads.
-	"""
-	highWorkloadCount: Int!
-
-	"""
-	Number of workloads whose highest vulnerability priority is ELEVATED.
-
-	Counts workloads, not findings. Use countsByPriority.elevatedRisk for the
-	number of findings. Each workload is counted under exactly one priority, and
-	workloads without unsuppressed findings are not counted at all, so these
-	counts do not necessarily sum to the total number of workloads.
-	"""
-	elevatedWorkloadCount: Int!
-
-	"""
-	Number of workloads whose highest vulnerability priority is MONITOR.
-
-	Counts workloads, not findings. Use countsByPriority.monitor for the number
-	of findings. Each workload is counted under exactly one priority, and
-	workloads without unsuppressed findings are not counted at all, so these
-	counts do not necessarily sum to the total number of workloads.
-	"""
-	monitorWorkloadCount: Int!
-
-	"Number of vulnerabilities with severity CRITICAL."
-	critical: Int! @deprecated(reason: "Use countsBySeverity.critical instead.")
-
-	"Number of vulnerabilities with severity HIGH."
-	high: Int! @deprecated(reason: "Use countsBySeverity.high instead.")
-
-	"Number of vulnerabilities with severity MEDIUM."
-	medium: Int! @deprecated(reason: "Use countsBySeverity.medium instead.")
-
-	"Number of vulnerabilities with severity LOW."
-	low: Int! @deprecated(reason: "Use countsBySeverity.low instead.")
-
-	"Number of vulnerabilities with severity UNASSIGNED."
-	unassigned: Int! @deprecated(reason: "Use countsBySeverity.unassigned instead.")
-
-	"Number of workloads with a software bill of materials (SBOM) attached."
-	sbomCount: Int!
-
-	"Coverage of the team."
-	coverage: Float!
-
-	"Timestamp of the last update of the vulnerability summary."
-	lastUpdated: Time
-
-	"Trend of vulnerability status for the team."
-	riskScoreTrend: TeamVulnerabilityRiskScoreTrend!
-}
-
-enum TeamVulnerabilityRiskScoreTrend {
-	"Risk score is increasing."
-	UP
-	"Risk score is decreasing."
-	DOWN
-	"Risk score is not changing."
-	FLAT
-}
-
-extend enum WorkloadOrderField {
-	"Order by risk score"
-	VULNERABILITY_RISK_SCORE
-	"Order apps by vulnerability severity critical"
-	VULNERABILITY_SEVERITY_CRITICAL
-	"Order apps by vulnerability severity high"
-	VULNERABILITY_SEVERITY_HIGH
-	"Order apps by vulnerability severity medium"
-	VULNERABILITY_SEVERITY_MEDIUM
-	"Order apps by vulnerability severity low"
-	VULNERABILITY_SEVERITY_LOW
-	"Order apps by vulnerability severity unassigned"
-	VULNERABILITY_SEVERITY_UNASSIGNED
-	"Order by whether the workload has a software bill of materials (SBOM)"
-	HAS_SBOM
-	"Order by the last time the vulnerabilities were scanned."
-	VULNERABILITY_LAST_SCANNED
-}
-
-type ImageVulnerabilitySuppression {
-	"Suppression state of the vulnerability."
-	state: ImageVulnerabilitySuppressionState!
-	"The reason for the suppression of the vulnerability."
-	reason: String!
-}
-
-input UpdateImageVulnerabilityInput {
-	"The id of the vulnerability to suppress."
-	vulnerabilityID: ID!
-	"The reason for suppressing the vulnerability."
-	reason: String!
-	"Should the vulnerability be suppressed."
-	suppress: Boolean!
-	"New state of the vulnerability."
-	state: ImageVulnerabilitySuppressionState
-}
-
-type UpdateImageVulnerabilityPayload {
-	"The vulnerability updated."
-	vulnerability: ImageVulnerability
-}
-
-type VulnerabilityActivityLogEntryData {
-	"The unique identifier of the vulnerability. E.g. CVE-****-****."
-	identifier: String!
-	"The severity of the vulnerability."
-	severity: ImageVulnerabilitySeverity!
-	"The package affected by the vulnerability."
-	package: String!
-	"The previous suppression state of the vulnerability."
-	previousSuppression: ImageVulnerabilitySuppression
-	"The new suppression state of the vulnerability."
-	newSuppression: ImageVulnerabilitySuppression
-}
-
-type VulnerabilityUpdatedActivityLogEntry implements ActivityLogEntry & Node {
-	"""
-	ID of the entry.
-	"""
-	id: ID!
-
-	"""
-	The identity of the actor who performed the action. The value is either the name of a service account, or the email address of a user.
-	"""
-	actor: String!
-
-	"GitHub Actions OIDC claims when authenticated by a GitHub repository."
-	gitHubActorClaims: GitHubActorClaims
-
-	"""
-	Creation time of the entry.
-	"""
-	createdAt: Time!
-
-	"""
-	Message that summarizes the entry.
-	"""
-	message: String!
-
-	"""
-	Type of the resource that was affected by the action.
-	"""
-	resourceType: ActivityLogEntryResourceType!
-
-	"""
-	Name of the resource that was affected by the action.
-	"""
-	resourceName: String!
-
-	"""
-	The team slug that the entry belongs to.
-	"""
-	teamSlug: Slug
-
-	"""
-	The environment name that the entry belongs to.
-	"""
-	environmentName: String
-
-	"Data associated with the update."
-	data: VulnerabilityActivityLogEntryData!
+	"A webhook subscription."
+	WEBHOOK
 }
 
 extend enum ActivityLogActivityType {
-	"Activity log entry for when a vulnerability is updated."
-	VULNERABILITY_UPDATED
+	"A webhook subscription was created."
+	WEBHOOK_CREATED
+
+	"A webhook subscription was updated."
+	WEBHOOK_UPDATED
+
+	"A webhook subscription was deleted."
+	WEBHOOK_DELETED
+
+	"A webhook subscription was automatically disabled after repeated delivery failures."
+	WEBHOOK_AUTO_DISABLED
 }
 
-"Trend of mean time to fix vulnerabilities grouped by severity."
-type VulnerabilityFixHistory {
-	"Mean time to fix samples."
-	samples: [VulnerabilityFixSample!]!
+"An activity log entry for creating a webhook subscription."
+type WebhookCreatedActivityLogEntry implements ActivityLogEntry & Node {
+	"The ID of the entry."
+	id: ID!
+	"The identity of the actor who created the webhook."
+	actor: String!
+	"GitHub Actions identity claims captured when the action was authenticated by a repository."
+	gitHubActorClaims: GitHubActorClaims
+	"When the entry was created."
+	createdAt: Time!
+	"A summary of the activity."
+	message: String!
+	"The type of resource affected."
+	resourceType: ActivityLogEntryResourceType!
+	"The unique identifier of the webhook subscription."
+	resourceName: String!
+	"The owning team. Null for a global webhook."
+	teamSlug: Slug
+	"The environment associated with the activity, if any."
+	environmentName: String
+	"The webhook name captured when it was created."
+	data: WebhookActivityLogEntryData!
 }
 
-"One MTTR sample for a severity at a point in time."
-type VulnerabilityFixSample {
-	"Severity of vulnerabilities in this sample."
-	severity: ImageVulnerabilitySeverity!
-
-	"Snapshot date of the sample."
-	date: Time!
-
-	"Mean time to fix in days."
-	days: Int!
-
-	"Number of vulnerabilities fixed in this sample."
-	fixedCount: Int!
-
-	"Earliest time a vulnerability was fixed in this sample."
-	firstFixedAt: Time
-
-	"Latest time a vulnerability was fixed in this sample."
-	lastFixedAt: Time
-
-	"Total number of workloads with this severity of vulnerabilities."
-	totalWorkloads: Int!
+"Display information captured at the time of a webhook activity. Later renames or deletion do not change it."
+type WebhookActivityLogEntryData {
+	"The display name of the webhook at the time of the activity."
+	name: String!
 }
 
-"The SBOM pipeline status for an image or workload."
-enum SBOMStatus {
-	"SBOM generation is in progress."
-	PROCESSING
+"An activity log entry for updating a webhook subscription."
+type WebhookUpdatedActivityLogEntry implements ActivityLogEntry & Node {
+	"The ID of the entry."
+	id: ID!
+	"The identity of the actor who updated the webhook."
+	actor: String!
+	"GitHub Actions identity claims captured when the action was authenticated by a repository."
+	gitHubActorClaims: GitHubActorClaims
+	"When the entry was created."
+	createdAt: Time!
+	"A summary of the activity."
+	message: String!
+	"The type of resource affected."
+	resourceType: ActivityLogEntryResourceType!
+	"The unique identifier of the webhook subscription."
+	resourceName: String!
+	"The owning team. Null for a global webhook."
+	teamSlug: Slug
+	"The environment associated with the activity, if any."
+	environmentName: String
+	"The fields changed by the update. Signing secrets and endpoint URL values are never included."
+	data: WebhookUpdatedActivityLogEntryData!
+}
 
-	"SBOM data is available."
-	READY
+"Details of a webhook subscription update."
+type WebhookUpdatedActivityLogEntryData {
+	"The display name after this update, captured independently of later renames or deletion."
+	name: String!
 
-	"No SBOM is available for this image or workload."
-	NO_SBOM
+	"The fields whose values changed. Empty when the update made no changes."
+	updatedFields: [WebhookUpdatedActivityLogEntryDataUpdatedField!]!
+}
 
-	"SBOM generation failed."
-	FAILED
+"A changed webhook subscription field."
+type WebhookUpdatedActivityLogEntryDataUpdatedField {
+	"The name of the field."
+	field: String!
+	"The previous value. Null for signing secrets and endpoint URLs."
+	oldValue: String
+	"The replacement value. Null for signing secrets and endpoint URLs."
+	newValue: String
+}
+
+"An activity log entry for deleting a webhook subscription."
+type WebhookDeletedActivityLogEntry implements ActivityLogEntry & Node {
+	"The ID of the entry."
+	id: ID!
+	"The identity of the actor who deleted the webhook."
+	actor: String!
+	"GitHub Actions identity claims captured when the action was authenticated by a repository."
+	gitHubActorClaims: GitHubActorClaims
+	"When the entry was created."
+	createdAt: Time!
+	"A summary of the activity."
+	message: String!
+	"The type of resource affected."
+	resourceType: ActivityLogEntryResourceType!
+	"The unique identifier of the webhook subscription."
+	resourceName: String!
+	"The owning team. Null for a global webhook."
+	teamSlug: Slug
+	"The environment associated with the activity, if any."
+	environmentName: String
+	"The webhook name captured when it was deleted."
+	data: WebhookActivityLogEntryData!
+}
+
+"An activity log entry for automatically disabling a webhook subscription after repeated delivery failures."
+type WebhookAutoDisabledActivityLogEntry implements ActivityLogEntry & Node {
+	"The ID of the entry."
+	id: ID!
+	"The system identity that disabled the webhook."
+	actor: String!
+	"GitHub Actions identity claims captured when the action was authenticated by a repository."
+	gitHubActorClaims: GitHubActorClaims
+	"When the entry was created."
+	createdAt: Time!
+	"A summary of the activity."
+	message: String!
+	"The type of resource affected."
+	resourceType: ActivityLogEntryResourceType!
+	"The unique identifier of the webhook subscription."
+	resourceName: String!
+	"The owning team. Null for a global webhook."
+	teamSlug: Slug
+	"The environment associated with the activity, if any."
+	environmentName: String
+	"The webhook name captured when it was automatically disabled."
+	data: WebhookActivityLogEntryData!
 }
 `, BuiltIn: false},
 	{Name: "../schema/workload_events.graphqls", Input: `extend interface Workload {
@@ -36868,6 +39093,51 @@ type WorkloadKillingEvent implements WorkloadEvent & Node {
 	container: String!
 	"Restart reason."
 	reason: String!
+}
+
+"""
+A problem detected while running the workload.
+Repeated occurrences of the same problem are combined into a single event.
+"""
+type WorkloadWarningEvent implements WorkloadEvent & Node {
+	"Unique event identifier."
+	id: ID!
+	"When the problem was last observed."
+	triggeredAt: Time!
+	"Description of the problem."
+	message: String!
+	"The kind of problem."
+	kind: WorkloadWarningEventKind!
+	"Name of the affected instance, if the problem concerns a single instance."
+	instance: String
+	"Number of times the problem has been observed."
+	count: Int!
+	"When the problem was first observed."
+	firstSeenAt: Time!
+}
+
+"The kind of problem reported by a warning event."
+enum WorkloadWarningEventKind {
+	"No server with enough available resources was found to run the instance."
+	PLACEMENT_FAILED
+	"Files or storage could not be mounted into the instance."
+	MOUNT_FAILED
+	"The container image could not be downloaded."
+	IMAGE_PULL_FAILED
+	"The instance could not be started, for example because of missing configuration."
+	START_FAILED
+	"The instance keeps crashing and is restarted with increasing delay."
+	CRASH_LOOP
+	"A readiness, liveness or startup check failed."
+	HEALTH_CHECK_FAILED
+	"The instance was stopped by the platform, for example to free up resources."
+	INSTANCE_STOPPED
+	"New instances could not be created, for example because of a quota or a platform policy."
+	INSTANCE_CREATION_FAILED
+	"Automatic scaling is unable to adjust the number of instances."
+	SCALING_FAILED
+	"A job run failed permanently."
+	RUN_FAILED
 }
 
 "A paginated collection of events."
@@ -37244,6 +39514,14 @@ type WorkloadConnection {
 	List of edges.
 	"""
 	edges: [WorkloadEdge!]!
+	"Counts over the full workload selection, regardless of pagination."
+	facets: WorkloadFacets!
+}
+
+"Facets for a workload selection."
+type WorkloadFacets {
+	"Vulnerability scan coverage of the selected workloads."
+	vulnerabilityCoverage: VulnerabilityCoverageCounts!
 }
 
 """
@@ -37280,6 +39558,16 @@ input WorkloadOrder {
 Fields to order workloads by.
 """
 enum WorkloadOrderField {
+	"Order by unique critical vulnerabilities in the current scan, using filter.vulnerabilityFilter. Incomplete scans are first in both directions; ties use name, environment and workload type ascending."
+	VULNERABILITY_UNIQUE_CRITICAL
+	"Order by unique high-severity vulnerabilities in the current scan, using filter.vulnerabilityFilter. Incomplete scans are first in both directions; ties use name, environment and workload type ascending."
+	VULNERABILITY_UNIQUE_HIGH
+	"Order by unique medium-severity vulnerabilities in the current scan, using filter.vulnerabilityFilter. Incomplete scans are first in both directions; ties use name, environment and workload type ascending."
+	VULNERABILITY_UNIQUE_MEDIUM
+	"Order by unique low-severity vulnerabilities in the current scan, using filter.vulnerabilityFilter. Incomplete scans are first in both directions; ties use name, environment and workload type ascending."
+	VULNERABILITY_UNIQUE_LOW
+	"Order by unique vulnerabilities with unknown severity in the current scan, using filter.vulnerabilityFilter. Incomplete scans are first in both directions; ties use name, environment and workload type ascending."
+	VULNERABILITY_UNIQUE_UNKNOWN
 	"""
 	Order by name.
 	"""
@@ -37357,6 +39645,9 @@ enum ValueEncoding {
 Input for filtering team workloads.
 """
 input TeamWorkloadsFilter {
+	"Filter findings used by unique-vulnerability workload ordering, without changing workload membership or coverage. Use the same filter on each workload's vulnerabilityOverview. Requires a VULNERABILITY_UNIQUE order field on Team.workloads; not supported in Team.vulnerabilityFindings.workloadFilter."
+	vulnerabilityFilter: VulnerabilityFindingFilter
+
 	"""
 	Only return workloads from the given named environments.
 	"""
@@ -37367,10 +39658,8 @@ input TeamWorkloadsFilter {
 	"""
 	labels: [LabelFilter!]
 
-	"""
-	Only return workloads with the given SBOM pipeline status.
-	"""
-	sbomStatus: SBOMStatus
+	"Only return workloads with one of these vulnerability scan statuses."
+	vulnerabilityCoverageStatuses: [VulnerabilityCoverageStatus!]
 }
 
 """
@@ -37394,14 +39683,6 @@ var parsedSchema = gqlparser.MustLoadSchema(sources...)
 // childFields_* functions provide shared child field context lookups.
 // Each function is generated once per unique object type, deduplicating the
 // switch statements that were previously inlined in every fieldContext_* function.
-
-func (ec *executionContext) childFields_ActivatePostgresBranchPayload(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-	switch field.Name {
-	case "postgres":
-		return ec.fieldContext_ActivatePostgresBranchPayload_postgres(ctx, field)
-	}
-	return nil, fmt.Errorf("no field named %q was found under type ActivatePostgresBranchPayload", field.Name)
-}
 
 func (ec *executionContext) childFields_ActivityLogActivityTypeFacetItem(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 	switch field.Name {
@@ -37617,12 +39898,14 @@ func (ec *executionContext) childFields_Application(ctx context.Context, field g
 		return ec.fieldContext_Application_sqlInstances(ctx, field)
 	case "utilization":
 		return ec.fieldContext_Application_utilization(ctx, field)
+	case "vulnerabilityFindings":
+		return ec.fieldContext_Application_vulnerabilityFindings(ctx, field)
+	case "vulnerabilityCoverage":
+		return ec.fieldContext_Application_vulnerabilityCoverage(ctx, field)
+	case "vulnerabilityOverview":
+		return ec.fieldContext_Application_vulnerabilityOverview(ctx, field)
 	case "valkeys":
 		return ec.fieldContext_Application_valkeys(ctx, field)
-	case "imageVulnerabilityHistory":
-		return ec.fieldContext_Application_imageVulnerabilityHistory(ctx, field)
-	case "vulnerabilityFixHistory":
-		return ec.fieldContext_Application_vulnerabilityFixHistory(ctx, field)
 	case "events":
 		return ec.fieldContext_Application_events(ctx, field)
 	}
@@ -37781,8 +40064,24 @@ func (ec *executionContext) childFields_ApplicationScaling(ctx context.Context, 
 		return ec.fieldContext_ApplicationScaling_maxInstances(ctx, field)
 	case "strategies":
 		return ec.fieldContext_ApplicationScaling_strategies(ctx, field)
+	case "status":
+		return ec.fieldContext_ApplicationScaling_status(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type ApplicationScaling", field.Name)
+}
+
+func (ec *executionContext) childFields_ApplicationScalingStatus(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "currentInstances":
+		return ec.fieldContext_ApplicationScalingStatus_currentInstances(ctx, field)
+	case "desiredInstances":
+		return ec.fieldContext_ApplicationScalingStatus_desiredInstances(ctx, field)
+	case "state":
+		return ec.fieldContext_ApplicationScalingStatus_state(ctx, field)
+	case "message":
+		return ec.fieldContext_ApplicationScalingStatus_message(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type ApplicationScalingStatus", field.Name)
 }
 
 func (ec *executionContext) childFields_ApplicationStateFacetItem(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
@@ -38025,74 +40324,6 @@ func (ec *executionContext) childFields_BucketFacets(ctx context.Context, field 
 	return nil, fmt.Errorf("no field named %q was found under type BucketFacets", field.Name)
 }
 
-func (ec *executionContext) childFields_CVE(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-	switch field.Name {
-	case "id":
-		return ec.fieldContext_CVE_id(ctx, field)
-	case "identifier":
-		return ec.fieldContext_CVE_identifier(ctx, field)
-	case "severity":
-		return ec.fieldContext_CVE_severity(ctx, field)
-	case "title":
-		return ec.fieldContext_CVE_title(ctx, field)
-	case "description":
-		return ec.fieldContext_CVE_description(ctx, field)
-	case "detailsLink":
-		return ec.fieldContext_CVE_detailsLink(ctx, field)
-	case "cvssScore":
-		return ec.fieldContext_CVE_cvssScore(ctx, field)
-	case "priority":
-		return ec.fieldContext_CVE_priority(ctx, field)
-	case "epssScore":
-		return ec.fieldContext_CVE_epssScore(ctx, field)
-	case "epssPercentile":
-		return ec.fieldContext_CVE_epssPercentile(ctx, field)
-	case "hasKevEntry":
-		return ec.fieldContext_CVE_hasKevEntry(ctx, field)
-	case "knownRansomwareUse":
-		return ec.fieldContext_CVE_knownRansomwareUse(ctx, field)
-	case "riskAssessment":
-		return ec.fieldContext_CVE_riskAssessment(ctx, field)
-	case "workloads":
-		return ec.fieldContext_CVE_workloads(ctx, field)
-	}
-	return nil, fmt.Errorf("no field named %q was found under type CVE", field.Name)
-}
-
-func (ec *executionContext) childFields_CVEConnection(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-	switch field.Name {
-	case "pageInfo":
-		return ec.fieldContext_CVEConnection_pageInfo(ctx, field)
-	case "edges":
-		return ec.fieldContext_CVEConnection_edges(ctx, field)
-	case "nodes":
-		return ec.fieldContext_CVEConnection_nodes(ctx, field)
-	}
-	return nil, fmt.Errorf("no field named %q was found under type CVEConnection", field.Name)
-}
-
-func (ec *executionContext) childFields_CVEEdge(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-	switch field.Name {
-	case "cursor":
-		return ec.fieldContext_CVEEdge_cursor(ctx, field)
-	case "node":
-		return ec.fieldContext_CVEEdge_node(ctx, field)
-	}
-	return nil, fmt.Errorf("no field named %q was found under type CVEEdge", field.Name)
-}
-
-func (ec *executionContext) childFields_CVEImpact(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-	switch field.Name {
-	case "workloadCount":
-		return ec.fieldContext_CVEImpact_workloadCount(ctx, field)
-	case "imageCount":
-		return ec.fieldContext_CVEImpact_imageCount(ctx, field)
-	case "packageCount":
-		return ec.fieldContext_CVEImpact_packageCount(ctx, field)
-	}
-	return nil, fmt.Errorf("no field named %q was found under type CVEImpact", field.Name)
-}
-
 func (ec *executionContext) childFields_ChangeDeploymentKeyPayload(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 	switch field.Name {
 	case "deploymentKey":
@@ -38229,60 +40460,8 @@ func (ec *executionContext) childFields_ContainerImage(ctx context.Context, fiel
 		return ec.fieldContext_ContainerImage_digest(ctx, field)
 	case "activityLog":
 		return ec.fieldContext_ContainerImage_activityLog(ctx, field)
-	case "sbom":
-		return ec.fieldContext_ContainerImage_sbom(ctx, field)
-	case "hasSBOM":
-		return ec.fieldContext_ContainerImage_hasSBOM(ctx, field)
-	case "vulnerabilities":
-		return ec.fieldContext_ContainerImage_vulnerabilities(ctx, field)
-	case "vulnerabilitySummary":
-		return ec.fieldContext_ContainerImage_vulnerabilitySummary(ctx, field)
-	case "workloadReferences":
-		return ec.fieldContext_ContainerImage_workloadReferences(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type ContainerImage", field.Name)
-}
-
-func (ec *executionContext) childFields_ContainerImageSBOM(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-	switch field.Name {
-	case "id":
-		return ec.fieldContext_ContainerImageSBOM_id(ctx, field)
-	case "status":
-		return ec.fieldContext_ContainerImageSBOM_status(ctx, field)
-	case "processingStartedAt":
-		return ec.fieldContext_ContainerImageSBOM_processingStartedAt(ctx, field)
-	}
-	return nil, fmt.Errorf("no field named %q was found under type ContainerImageSBOM", field.Name)
-}
-
-func (ec *executionContext) childFields_ContainerImageWorkloadReference(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-	switch field.Name {
-	case "workload":
-		return ec.fieldContext_ContainerImageWorkloadReference_workload(ctx, field)
-	}
-	return nil, fmt.Errorf("no field named %q was found under type ContainerImageWorkloadReference", field.Name)
-}
-
-func (ec *executionContext) childFields_ContainerImageWorkloadReferenceConnection(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-	switch field.Name {
-	case "pageInfo":
-		return ec.fieldContext_ContainerImageWorkloadReferenceConnection_pageInfo(ctx, field)
-	case "edges":
-		return ec.fieldContext_ContainerImageWorkloadReferenceConnection_edges(ctx, field)
-	case "nodes":
-		return ec.fieldContext_ContainerImageWorkloadReferenceConnection_nodes(ctx, field)
-	}
-	return nil, fmt.Errorf("no field named %q was found under type ContainerImageWorkloadReferenceConnection", field.Name)
-}
-
-func (ec *executionContext) childFields_ContainerImageWorkloadReferenceEdge(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-	switch field.Name {
-	case "cursor":
-		return ec.fieldContext_ContainerImageWorkloadReferenceEdge_cursor(ctx, field)
-	case "node":
-		return ec.fieldContext_ContainerImageWorkloadReferenceEdge_node(ctx, field)
-	}
-	return nil, fmt.Errorf("no field named %q was found under type ContainerImageWorkloadReferenceEdge", field.Name)
 }
 
 func (ec *executionContext) childFields_CostMonthlySummary(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
@@ -38305,6 +40484,8 @@ func (ec *executionContext) childFields_CreateKafkaCredentialsPayload(ctx contex
 	switch field.Name {
 	case "credentials":
 		return ec.fieldContext_CreateKafkaCredentialsPayload_credentials(ctx, field)
+	case "environmentName":
+		return ec.fieldContext_CreateKafkaCredentialsPayload_environmentName(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type CreateKafkaCredentialsPayload", field.Name)
 }
@@ -38335,12 +40516,24 @@ func (ec *executionContext) childFields_CreatePostgresAccessPayload(ctx context.
 	return nil, fmt.Errorf("no field named %q was found under type CreatePostgresAccessPayload", field.Name)
 }
 
-func (ec *executionContext) childFields_CreatePostgresBranchPayload(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+func (ec *executionContext) childFields_CreatePostgresBackupDownloadPayload(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 	switch field.Name {
-	case "postgresBranch":
-		return ec.fieldContext_CreatePostgresBranchPayload_postgresBranch(ctx, field)
+	case "backup":
+		return ec.fieldContext_CreatePostgresBackupDownloadPayload_backup(ctx, field)
+	case "expiresAt":
+		return ec.fieldContext_CreatePostgresBackupDownloadPayload_expiresAt(ctx, field)
+	case "files":
+		return ec.fieldContext_CreatePostgresBackupDownloadPayload_files(ctx, field)
 	}
-	return nil, fmt.Errorf("no field named %q was found under type CreatePostgresBranchPayload", field.Name)
+	return nil, fmt.Errorf("no field named %q was found under type CreatePostgresBackupDownloadPayload", field.Name)
+}
+
+func (ec *executionContext) childFields_CreatePostgresBackupPayload(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "backup":
+		return ec.fieldContext_CreatePostgresBackupPayload_backup(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type CreatePostgresBackupPayload", field.Name)
 }
 
 func (ec *executionContext) childFields_CreatePostgresPayload(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
@@ -38387,14 +40580,6 @@ func (ec *executionContext) childFields_CreateTeamPayload(ctx context.Context, f
 	return nil, fmt.Errorf("no field named %q was found under type CreateTeamPayload", field.Name)
 }
 
-func (ec *executionContext) childFields_CreateTunnelPayload(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-	switch field.Name {
-	case "tunnel":
-		return ec.fieldContext_CreateTunnelPayload_tunnel(ctx, field)
-	}
-	return nil, fmt.Errorf("no field named %q was found under type CreateTunnelPayload", field.Name)
-}
-
 func (ec *executionContext) childFields_CreateUnleashForTeamPayload(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 	switch field.Name {
 	case "unleash":
@@ -38417,6 +40602,14 @@ func (ec *executionContext) childFields_CreateValkeyPayload(ctx context.Context,
 		return ec.fieldContext_CreateValkeyPayload_valkey(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type CreateValkeyPayload", field.Name)
+}
+
+func (ec *executionContext) childFields_CreateWebhookPayload(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "webhook":
+		return ec.fieldContext_CreateWebhookPayload_webhook(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type CreateWebhookPayload", field.Name)
 }
 
 func (ec *executionContext) childFields_CurrentUnitPrices(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
@@ -38475,12 +40668,12 @@ func (ec *executionContext) childFields_DeleteOpenSearchPayload(ctx context.Cont
 	return nil, fmt.Errorf("no field named %q was found under type DeleteOpenSearchPayload", field.Name)
 }
 
-func (ec *executionContext) childFields_DeletePostgresBranchPayload(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+func (ec *executionContext) childFields_DeletePostgresBackupPayload(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 	switch field.Name {
-	case "postgresBranchDeleted":
-		return ec.fieldContext_DeletePostgresBranchPayload_postgresBranchDeleted(ctx, field)
+	case "deletionRequested":
+		return ec.fieldContext_DeletePostgresBackupPayload_deletionRequested(ctx, field)
 	}
-	return nil, fmt.Errorf("no field named %q was found under type DeletePostgresBranchPayload", field.Name)
+	return nil, fmt.Errorf("no field named %q was found under type DeletePostgresBackupPayload", field.Name)
 }
 
 func (ec *executionContext) childFields_DeletePostgresPayload(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
@@ -38517,14 +40710,6 @@ func (ec *executionContext) childFields_DeleteServiceAccountTokenPayload(ctx con
 	return nil, fmt.Errorf("no field named %q was found under type DeleteServiceAccountTokenPayload", field.Name)
 }
 
-func (ec *executionContext) childFields_DeleteTunnelPayload(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-	switch field.Name {
-	case "success":
-		return ec.fieldContext_DeleteTunnelPayload_success(ctx, field)
-	}
-	return nil, fmt.Errorf("no field named %q was found under type DeleteTunnelPayload", field.Name)
-}
-
 func (ec *executionContext) childFields_DeleteUnleashInstancePayload(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 	switch field.Name {
 	case "unleashDeleted":
@@ -38539,6 +40724,22 @@ func (ec *executionContext) childFields_DeleteValkeyPayload(ctx context.Context,
 		return ec.fieldContext_DeleteValkeyPayload_valkeyDeleted(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type DeleteValkeyPayload", field.Name)
+}
+
+func (ec *executionContext) childFields_DeleteVulnerabilitySuppressionsPayload(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "deleted":
+		return ec.fieldContext_DeleteVulnerabilitySuppressionsPayload_deleted(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type DeleteVulnerabilitySuppressionsPayload", field.Name)
+}
+
+func (ec *executionContext) childFields_DeleteWebhookPayload(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "webhookID":
+		return ec.fieldContext_DeleteWebhookPayload_webhookID(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type DeleteWebhookPayload", field.Name)
 }
 
 func (ec *executionContext) childFields_Deployment(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
@@ -38843,146 +41044,12 @@ func (ec *executionContext) childFields_GitHubActorClaims(ctx context.Context, f
 	return nil, fmt.Errorf("no field named %q was found under type GitHubActorClaims", field.Name)
 }
 
-func (ec *executionContext) childFields_ImageVulnerability(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+func (ec *executionContext) childFields_GrantUserAdminPayload(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 	switch field.Name {
-	case "id":
-		return ec.fieldContext_ImageVulnerability_id(ctx, field)
-	case "identifier":
-		return ec.fieldContext_ImageVulnerability_identifier(ctx, field)
-	case "severity":
-		return ec.fieldContext_ImageVulnerability_severity(ctx, field)
-	case "priority":
-		return ec.fieldContext_ImageVulnerability_priority(ctx, field)
-	case "riskAssessment":
-		return ec.fieldContext_ImageVulnerability_riskAssessment(ctx, field)
-	case "description":
-		return ec.fieldContext_ImageVulnerability_description(ctx, field)
-	case "package":
-		return ec.fieldContext_ImageVulnerability_package(ctx, field)
-	case "cvssScore":
-		return ec.fieldContext_ImageVulnerability_cvssScore(ctx, field)
-	case "epssScore":
-		return ec.fieldContext_ImageVulnerability_epssScore(ctx, field)
-	case "epssPercentile":
-		return ec.fieldContext_ImageVulnerability_epssPercentile(ctx, field)
-	case "hasKevEntry":
-		return ec.fieldContext_ImageVulnerability_hasKevEntry(ctx, field)
-	case "knownRansomwareUse":
-		return ec.fieldContext_ImageVulnerability_knownRansomwareUse(ctx, field)
-	case "remediation":
-		return ec.fieldContext_ImageVulnerability_remediation(ctx, field)
-	case "fixVersion":
-		return ec.fieldContext_ImageVulnerability_fixVersion(ctx, field)
-	case "latestVersion":
-		return ec.fieldContext_ImageVulnerability_latestVersion(ctx, field)
-	case "suppression":
-		return ec.fieldContext_ImageVulnerability_suppression(ctx, field)
-	case "severitySince":
-		return ec.fieldContext_ImageVulnerability_severitySince(ctx, field)
-	case "vulnerabilityDetailsLink":
-		return ec.fieldContext_ImageVulnerability_vulnerabilityDetailsLink(ctx, field)
+	case "user":
+		return ec.fieldContext_GrantUserAdminPayload_user(ctx, field)
 	}
-	return nil, fmt.Errorf("no field named %q was found under type ImageVulnerability", field.Name)
-}
-
-func (ec *executionContext) childFields_ImageVulnerabilityConnection(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-	switch field.Name {
-	case "pageInfo":
-		return ec.fieldContext_ImageVulnerabilityConnection_pageInfo(ctx, field)
-	case "edges":
-		return ec.fieldContext_ImageVulnerabilityConnection_edges(ctx, field)
-	case "nodes":
-		return ec.fieldContext_ImageVulnerabilityConnection_nodes(ctx, field)
-	}
-	return nil, fmt.Errorf("no field named %q was found under type ImageVulnerabilityConnection", field.Name)
-}
-
-func (ec *executionContext) childFields_ImageVulnerabilityEdge(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-	switch field.Name {
-	case "cursor":
-		return ec.fieldContext_ImageVulnerabilityEdge_cursor(ctx, field)
-	case "node":
-		return ec.fieldContext_ImageVulnerabilityEdge_node(ctx, field)
-	}
-	return nil, fmt.Errorf("no field named %q was found under type ImageVulnerabilityEdge", field.Name)
-}
-
-func (ec *executionContext) childFields_ImageVulnerabilityHistory(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-	switch field.Name {
-	case "samples":
-		return ec.fieldContext_ImageVulnerabilityHistory_samples(ctx, field)
-	}
-	return nil, fmt.Errorf("no field named %q was found under type ImageVulnerabilityHistory", field.Name)
-}
-
-func (ec *executionContext) childFields_ImageVulnerabilitySample(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-	switch field.Name {
-	case "summary":
-		return ec.fieldContext_ImageVulnerabilitySample_summary(ctx, field)
-	case "date":
-		return ec.fieldContext_ImageVulnerabilitySample_date(ctx, field)
-	}
-	return nil, fmt.Errorf("no field named %q was found under type ImageVulnerabilitySample", field.Name)
-}
-
-func (ec *executionContext) childFields_ImageVulnerabilitySummary(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-	switch field.Name {
-	case "total":
-		return ec.fieldContext_ImageVulnerabilitySummary_total(ctx, field)
-	case "riskScore":
-		return ec.fieldContext_ImageVulnerabilitySummary_riskScore(ctx, field)
-	case "countsBySeverity":
-		return ec.fieldContext_ImageVulnerabilitySummary_countsBySeverity(ctx, field)
-	case "countsByPriority":
-		return ec.fieldContext_ImageVulnerabilitySummary_countsByPriority(ctx, field)
-	case "low":
-		return ec.fieldContext_ImageVulnerabilitySummary_low(ctx, field)
-	case "medium":
-		return ec.fieldContext_ImageVulnerabilitySummary_medium(ctx, field)
-	case "high":
-		return ec.fieldContext_ImageVulnerabilitySummary_high(ctx, field)
-	case "critical":
-		return ec.fieldContext_ImageVulnerabilitySummary_critical(ctx, field)
-	case "unassigned":
-		return ec.fieldContext_ImageVulnerabilitySummary_unassigned(ctx, field)
-	case "lastUpdated":
-		return ec.fieldContext_ImageVulnerabilitySummary_lastUpdated(ctx, field)
-	case "staleImageTag":
-		return ec.fieldContext_ImageVulnerabilitySummary_staleImageTag(ctx, field)
-	}
-	return nil, fmt.Errorf("no field named %q was found under type ImageVulnerabilitySummary", field.Name)
-}
-
-func (ec *executionContext) childFields_ImageVulnerabilitySummaryCountsByPriority(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-	switch field.Name {
-	case "urgent":
-		return ec.fieldContext_ImageVulnerabilitySummaryCountsByPriority_urgent(ctx, field)
-	case "knownExploited":
-		return ec.fieldContext_ImageVulnerabilitySummaryCountsByPriority_knownExploited(ctx, field)
-	case "highRisk":
-		return ec.fieldContext_ImageVulnerabilitySummaryCountsByPriority_highRisk(ctx, field)
-	case "elevatedRisk":
-		return ec.fieldContext_ImageVulnerabilitySummaryCountsByPriority_elevatedRisk(ctx, field)
-	case "monitor":
-		return ec.fieldContext_ImageVulnerabilitySummaryCountsByPriority_monitor(ctx, field)
-	}
-	return nil, fmt.Errorf("no field named %q was found under type ImageVulnerabilitySummaryCountsByPriority", field.Name)
-}
-
-func (ec *executionContext) childFields_ImageVulnerabilitySummaryCountsBySeverity(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-	switch field.Name {
-	case "critical":
-		return ec.fieldContext_ImageVulnerabilitySummaryCountsBySeverity_critical(ctx, field)
-	case "high":
-		return ec.fieldContext_ImageVulnerabilitySummaryCountsBySeverity_high(ctx, field)
-	case "medium":
-		return ec.fieldContext_ImageVulnerabilitySummaryCountsBySeverity_medium(ctx, field)
-	case "low":
-		return ec.fieldContext_ImageVulnerabilitySummaryCountsBySeverity_low(ctx, field)
-	case "unassigned":
-		return ec.fieldContext_ImageVulnerabilitySummaryCountsBySeverity_unassigned(ctx, field)
-	}
-	return nil, fmt.Errorf("no field named %q was found under type ImageVulnerabilitySummaryCountsBySeverity", field.Name)
+	return nil, fmt.Errorf("no field named %q was found under type GrantUserAdminPayload", field.Name)
 }
 
 func (ec *executionContext) childFields_ImageVulnerabilitySuppression(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
@@ -39103,6 +41170,8 @@ func (ec *executionContext) childFields_IssueEdge(ctx context.Context, field gra
 
 func (ec *executionContext) childFields_IssueFacets(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 	switch field.Name {
+	case "teams":
+		return ec.fieldContext_IssueFacets_teams(ctx, field)
 	case "environments":
 		return ec.fieldContext_IssueFacets_environments(ctx, field)
 	case "severities":
@@ -39133,6 +41202,16 @@ func (ec *executionContext) childFields_IssueSeverityFacetItem(ctx context.Conte
 		return ec.fieldContext_IssueSeverityFacetItem_count(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type IssueSeverityFacetItem", field.Name)
+}
+
+func (ec *executionContext) childFields_IssueTeamFacetItem(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "team":
+		return ec.fieldContext_IssueTeamFacetItem_team(ctx, field)
+	case "count":
+		return ec.fieldContext_IssueTeamFacetItem_count(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type IssueTeamFacetItem", field.Name)
 }
 
 func (ec *executionContext) childFields_IssueTypeFacetItem(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
@@ -39203,12 +41282,14 @@ func (ec *executionContext) childFields_Job(ctx context.Context, field graphql.C
 		return ec.fieldContext_Job_serviceAccount(ctx, field)
 	case "sqlInstances":
 		return ec.fieldContext_Job_sqlInstances(ctx, field)
+	case "vulnerabilityFindings":
+		return ec.fieldContext_Job_vulnerabilityFindings(ctx, field)
+	case "vulnerabilityCoverage":
+		return ec.fieldContext_Job_vulnerabilityCoverage(ctx, field)
+	case "vulnerabilityOverview":
+		return ec.fieldContext_Job_vulnerabilityOverview(ctx, field)
 	case "valkeys":
 		return ec.fieldContext_Job_valkeys(ctx, field)
-	case "imageVulnerabilityHistory":
-		return ec.fieldContext_Job_imageVulnerabilityHistory(ctx, field)
-	case "vulnerabilityFixHistory":
-		return ec.fieldContext_Job_vulnerabilityFixHistory(ctx, field)
 	case "events":
 		return ec.fieldContext_Job_events(ctx, field)
 	}
@@ -39329,6 +41410,14 @@ func (ec *executionContext) childFields_JobRunInstance(ctx context.Context, fiel
 		return ec.fieldContext_JobRunInstance_id(ctx, field)
 	case "name":
 		return ec.fieldContext_JobRunInstance_name(ctx, field)
+	case "image":
+		return ec.fieldContext_JobRunInstance_image(ctx, field)
+	case "restarts":
+		return ec.fieldContext_JobRunInstance_restarts(ctx, field)
+	case "created":
+		return ec.fieldContext_JobRunInstance_created(ctx, field)
+	case "status":
+		return ec.fieldContext_JobRunInstance_status(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type JobRunInstance", field.Name)
 }
@@ -39353,6 +41442,22 @@ func (ec *executionContext) childFields_JobRunInstanceEdge(ctx context.Context, 
 		return ec.fieldContext_JobRunInstanceEdge_node(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type JobRunInstanceEdge", field.Name)
+}
+
+func (ec *executionContext) childFields_JobRunInstanceStatus(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "state":
+		return ec.fieldContext_JobRunInstanceStatus_state(ctx, field)
+	case "message":
+		return ec.fieldContext_JobRunInstanceStatus_message(ctx, field)
+	case "lastExitReason":
+		return ec.fieldContext_JobRunInstanceStatus_lastExitReason(ctx, field)
+	case "lastExitCode":
+		return ec.fieldContext_JobRunInstanceStatus_lastExitCode(ctx, field)
+	case "lastExitTimestamp":
+		return ec.fieldContext_JobRunInstanceStatus_lastExitTimestamp(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type JobRunInstanceStatus", field.Name)
 }
 
 func (ec *executionContext) childFields_JobRunStatus(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
@@ -39961,28 +42066,38 @@ func (ec *executionContext) childFields_Postgres(ctx context.Context, field grap
 		return ec.fieldContext_Postgres_teamEnvironment(ctx, field)
 	case "name":
 		return ec.fieldContext_Postgres_name(ctx, field)
+	case "createdAt":
+		return ec.fieldContext_Postgres_createdAt(ctx, field)
+	case "state":
+		return ec.fieldContext_Postgres_state(ctx, field)
+	case "configuration":
+		return ec.fieldContext_Postgres_configuration(ctx, field)
+	case "earliestRestoreTime":
+		return ec.fieldContext_Postgres_earliestRestoreTime(ctx, field)
+	case "backupRetentionDays":
+		return ec.fieldContext_Postgres_backupRetentionDays(ctx, field)
+	case "recovery":
+		return ec.fieldContext_Postgres_recovery(ctx, field)
+	case "issues":
+		return ec.fieldContext_Postgres_issues(ctx, field)
 	case "majorVersion":
 		return ec.fieldContext_Postgres_majorVersion(ctx, field)
 	case "extensions":
 		return ec.fieldContext_Postgres_extensions(ctx, field)
 	case "highAvailability":
 		return ec.fieldContext_Postgres_highAvailability(ctx, field)
+	case "autoExplain":
+		return ec.fieldContext_Postgres_autoExplain(ctx, field)
 	case "resources":
 		return ec.fieldContext_Postgres_resources(ctx, field)
-	case "desiredActiveBranch":
-		return ec.fieldContext_Postgres_desiredActiveBranch(ctx, field)
-	case "activeBranch":
-		return ec.fieldContext_Postgres_activeBranch(ctx, field)
 	case "workloads":
 		return ec.fieldContext_Postgres_workloads(ctx, field)
-	case "branch":
-		return ec.fieldContext_Postgres_branch(ctx, field)
-	case "branches":
-		return ec.fieldContext_Postgres_branches(ctx, field)
 	case "labels":
 		return ec.fieldContext_Postgres_labels(ctx, field)
 	case "activityLog":
 		return ec.fieldContext_Postgres_activityLog(ctx, field)
+	case "cost":
+		return ec.fieldContext_Postgres_cost(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type Postgres", field.Name)
 }
@@ -39997,8 +42112,8 @@ func (ec *executionContext) childFields_PostgresAccess(ctx context.Context, fiel
 		return ec.fieldContext_PostgresAccess_team(ctx, field)
 	case "teamEnvironment":
 		return ec.fieldContext_PostgresAccess_teamEnvironment(ctx, field)
-	case "postgresBranch":
-		return ec.fieldContext_PostgresAccess_postgresBranch(ctx, field)
+	case "postgres":
+		return ec.fieldContext_PostgresAccess_postgres(ctx, field)
 	case "accessLevel":
 		return ec.fieldContext_PostgresAccess_accessLevel(ctx, field)
 	case "expiresAt":
@@ -40035,92 +42150,78 @@ func (ec *executionContext) childFields_PostgresAccessConnectionDetails(ctx cont
 	return nil, fmt.Errorf("no field named %q was found under type PostgresAccessConnectionDetails", field.Name)
 }
 
-func (ec *executionContext) childFields_PostgresBranch(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+func (ec *executionContext) childFields_PostgresBackup(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 	switch field.Name {
 	case "id":
-		return ec.fieldContext_PostgresBranch_id(ctx, field)
-	case "name":
-		return ec.fieldContext_PostgresBranch_name(ctx, field)
-	case "createdAt":
-		return ec.fieldContext_PostgresBranch_createdAt(ctx, field)
-	case "earliestRestoreTime":
-		return ec.fieldContext_PostgresBranch_earliestRestoreTime(ctx, field)
-	case "configuration":
-		return ec.fieldContext_PostgresBranch_configuration(ctx, field)
+		return ec.fieldContext_PostgresBackup_id(ctx, field)
 	case "team":
-		return ec.fieldContext_PostgresBranch_team(ctx, field)
+		return ec.fieldContext_PostgresBackup_team(ctx, field)
 	case "teamEnvironment":
-		return ec.fieldContext_PostgresBranch_teamEnvironment(ctx, field)
-	case "postgres":
-		return ec.fieldContext_PostgresBranch_postgres(ctx, field)
-	case "workloads":
-		return ec.fieldContext_PostgresBranch_workloads(ctx, field)
-	case "state":
-		return ec.fieldContext_PostgresBranch_state(ctx, field)
-	case "issues":
-		return ec.fieldContext_PostgresBranch_issues(ctx, field)
-	case "labels":
-		return ec.fieldContext_PostgresBranch_labels(ctx, field)
+		return ec.fieldContext_PostgresBackup_teamEnvironment(ctx, field)
+	case "name":
+		return ec.fieldContext_PostgresBackup_name(ctx, field)
+	case "sourcePostgres":
+		return ec.fieldContext_PostgresBackup_sourcePostgres(ctx, field)
+	case "retentionDays":
+		return ec.fieldContext_PostgresBackup_retentionDays(ctx, field)
+	case "phase":
+		return ec.fieldContext_PostgresBackup_phase(ctx, field)
+	case "createdAt":
+		return ec.fieldContext_PostgresBackup_createdAt(ctx, field)
+	case "startedAt":
+		return ec.fieldContext_PostgresBackup_startedAt(ctx, field)
+	case "completedAt":
+		return ec.fieldContext_PostgresBackup_completedAt(ctx, field)
+	case "expiresAt":
+		return ec.fieldContext_PostgresBackup_expiresAt(ctx, field)
+	case "sizeBytes":
+		return ec.fieldContext_PostgresBackup_sizeBytes(ctx, field)
+	case "majorVersion":
+		return ec.fieldContext_PostgresBackup_majorVersion(ctx, field)
+	case "diskSize":
+		return ec.fieldContext_PostgresBackup_diskSize(ctx, field)
+	case "extensions":
+		return ec.fieldContext_PostgresBackup_extensions(ctx, field)
+	case "errorMessage":
+		return ec.fieldContext_PostgresBackup_errorMessage(ctx, field)
 	}
-	return nil, fmt.Errorf("no field named %q was found under type PostgresBranch", field.Name)
+	return nil, fmt.Errorf("no field named %q was found under type PostgresBackup", field.Name)
 }
 
-func (ec *executionContext) childFields_PostgresBranchActivityLogEntryData(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-	switch field.Name {
-	case "branch":
-		return ec.fieldContext_PostgresBranchActivityLogEntryData_branch(ctx, field)
-	case "sourceBranch":
-		return ec.fieldContext_PostgresBranchActivityLogEntryData_sourceBranch(ctx, field)
-	case "targetTime":
-		return ec.fieldContext_PostgresBranchActivityLogEntryData_targetTime(ctx, field)
-	}
-	return nil, fmt.Errorf("no field named %q was found under type PostgresBranchActivityLogEntryData", field.Name)
-}
-
-func (ec *executionContext) childFields_PostgresBranchConnection(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+func (ec *executionContext) childFields_PostgresBackupConnection(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 	switch field.Name {
 	case "pageInfo":
-		return ec.fieldContext_PostgresBranchConnection_pageInfo(ctx, field)
+		return ec.fieldContext_PostgresBackupConnection_pageInfo(ctx, field)
 	case "nodes":
-		return ec.fieldContext_PostgresBranchConnection_nodes(ctx, field)
+		return ec.fieldContext_PostgresBackupConnection_nodes(ctx, field)
 	case "edges":
-		return ec.fieldContext_PostgresBranchConnection_edges(ctx, field)
-	case "facets":
-		return ec.fieldContext_PostgresBranchConnection_facets(ctx, field)
+		return ec.fieldContext_PostgresBackupConnection_edges(ctx, field)
 	}
-	return nil, fmt.Errorf("no field named %q was found under type PostgresBranchConnection", field.Name)
+	return nil, fmt.Errorf("no field named %q was found under type PostgresBackupConnection", field.Name)
 }
 
-func (ec *executionContext) childFields_PostgresBranchEdge(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+func (ec *executionContext) childFields_PostgresBackupDownloadFile(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "key":
+		return ec.fieldContext_PostgresBackupDownloadFile_key(ctx, field)
+	case "url":
+		return ec.fieldContext_PostgresBackupDownloadFile_url(ctx, field)
+	case "sizeBytes":
+		return ec.fieldContext_PostgresBackupDownloadFile_sizeBytes(ctx, field)
+	case "sha256":
+		return ec.fieldContext_PostgresBackupDownloadFile_sha256(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type PostgresBackupDownloadFile", field.Name)
+}
+
+func (ec *executionContext) childFields_PostgresBackupEdge(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 	switch field.Name {
 	case "cursor":
-		return ec.fieldContext_PostgresBranchEdge_cursor(ctx, field)
+		return ec.fieldContext_PostgresBackupEdge_cursor(ctx, field)
 	case "node":
-		return ec.fieldContext_PostgresBranchEdge_node(ctx, field)
+		return ec.fieldContext_PostgresBackupEdge_node(ctx, field)
 	}
-	return nil, fmt.Errorf("no field named %q was found under type PostgresBranchEdge", field.Name)
-}
-
-func (ec *executionContext) childFields_PostgresBranchFacets(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-	switch field.Name {
-	case "environments":
-		return ec.fieldContext_PostgresBranchFacets_environments(ctx, field)
-	case "states":
-		return ec.fieldContext_PostgresBranchFacets_states(ctx, field)
-	case "labels":
-		return ec.fieldContext_PostgresBranchFacets_labels(ctx, field)
-	}
-	return nil, fmt.Errorf("no field named %q was found under type PostgresBranchFacets", field.Name)
-}
-
-func (ec *executionContext) childFields_PostgresBranchStateFacetItem(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-	switch field.Name {
-	case "state":
-		return ec.fieldContext_PostgresBranchStateFacetItem_state(ctx, field)
-	case "count":
-		return ec.fieldContext_PostgresBranchStateFacetItem_count(ctx, field)
-	}
-	return nil, fmt.Errorf("no field named %q was found under type PostgresBranchStateFacetItem", field.Name)
+	return nil, fmt.Errorf("no field named %q was found under type PostgresBackupEdge", field.Name)
 }
 
 func (ec *executionContext) childFields_PostgresConfiguration(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
@@ -40143,6 +42244,26 @@ func (ec *executionContext) childFields_PostgresConnection(ctx context.Context, 
 		return ec.fieldContext_PostgresConnection_facets(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type PostgresConnection", field.Name)
+}
+
+func (ec *executionContext) childFields_PostgresCost(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "daily":
+		return ec.fieldContext_PostgresCost_daily(ctx, field)
+	case "monthly":
+		return ec.fieldContext_PostgresCost_monthly(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type PostgresCost", field.Name)
+}
+
+func (ec *executionContext) childFields_PostgresCostPeriod(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "sum":
+		return ec.fieldContext_PostgresCostPeriod_sum(ctx, field)
+	case "series":
+		return ec.fieldContext_PostgresCostPeriod_series(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type PostgresCostPeriod", field.Name)
 }
 
 func (ec *executionContext) childFields_PostgresEdge(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
@@ -40197,6 +42318,22 @@ func (ec *executionContext) childFields_PostgresPersonalAccessCreatedActivityLog
 	return nil, fmt.Errorf("no field named %q was found under type PostgresPersonalAccessCreatedActivityLogEntryData", field.Name)
 }
 
+func (ec *executionContext) childFields_PostgresRecovery(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "sourcePostgres":
+		return ec.fieldContext_PostgresRecovery_sourcePostgres(ctx, field)
+	case "targetTime":
+		return ec.fieldContext_PostgresRecovery_targetTime(ctx, field)
+	case "backupName":
+		return ec.fieldContext_PostgresRecovery_backupName(ctx, field)
+	case "completed":
+		return ec.fieldContext_PostgresRecovery_completed(ctx, field)
+	case "failureMessage":
+		return ec.fieldContext_PostgresRecovery_failureMessage(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type PostgresRecovery", field.Name)
+}
+
 func (ec *executionContext) childFields_PostgresResources(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 	switch field.Name {
 	case "cpu":
@@ -40233,8 +42370,8 @@ func (ec *executionContext) childFields_PostgresWorkload(ctx context.Context, fi
 	switch field.Name {
 	case "workload":
 		return ec.fieldContext_PostgresWorkload_workload(ctx, field)
-	case "branch":
-		return ec.fieldContext_PostgresWorkload_branch(ctx, field)
+	case "postgres":
+		return ec.fieldContext_PostgresWorkload_postgres(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type PostgresWorkload", field.Name)
 }
@@ -40527,6 +42664,14 @@ func (ec *executionContext) childFields_RevokeTeamAccessToUnleashPayload(ctx con
 		return ec.fieldContext_RevokeTeamAccessToUnleashPayload_unleash(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type RevokeTeamAccessToUnleashPayload", field.Name)
+}
+
+func (ec *executionContext) childFields_RevokeUserAdminPayload(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "user":
+		return ec.fieldContext_RevokeUserAdminPayload_user(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type RevokeUserAdminPayload", field.Name)
 }
 
 func (ec *executionContext) childFields_Role(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
@@ -40981,6 +43126,14 @@ func (ec *executionContext) childFields_SetTeamMemberRolePayload(ctx context.Con
 	return nil, fmt.Errorf("no field named %q was found under type SetTeamMemberRolePayload", field.Name)
 }
 
+func (ec *executionContext) childFields_SetVulnerabilitySuppressionsPayload(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "suppressions":
+		return ec.fieldContext_SetVulnerabilitySuppressionsPayload_suppressions(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type SetVulnerabilitySuppressionsPayload", field.Name)
+}
+
 func (ec *executionContext) childFields_SqlDatabase(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 	switch field.Name {
 	case "id":
@@ -41323,6 +43476,8 @@ func (ec *executionContext) childFields_Team(ctx context.Context, field graphql.
 		return ec.fieldContext_Team_openSearches(ctx, field)
 	case "postgreses":
 		return ec.fieldContext_Team_postgreses(ctx, field)
+	case "postgresBackups":
+		return ec.fieldContext_Team_postgresBackups(ctx, field)
 	case "repositories":
 		return ec.fieldContext_Team_repositories(ctx, field)
 	case "secrets":
@@ -41337,16 +43492,14 @@ func (ec *executionContext) childFields_Team(ctx context.Context, field graphql.
 		return ec.fieldContext_Team_workloadUtilization(ctx, field)
 	case "serviceUtilization":
 		return ec.fieldContext_Team_serviceUtilization(ctx, field)
+	case "vulnerabilityFindings":
+		return ec.fieldContext_Team_vulnerabilityFindings(ctx, field)
+	case "vulnerabilitySuppressions":
+		return ec.fieldContext_Team_vulnerabilitySuppressions(ctx, field)
 	case "valkeys":
 		return ec.fieldContext_Team_valkeys(ctx, field)
-	case "imageVulnerabilityHistory":
-		return ec.fieldContext_Team_imageVulnerabilityHistory(ctx, field)
-	case "vulnerabilityFixHistory":
-		return ec.fieldContext_Team_vulnerabilityFixHistory(ctx, field)
-	case "vulnerabilitySummary":
-		return ec.fieldContext_Team_vulnerabilitySummary(ctx, field)
-	case "vulnerabilitySummaries":
-		return ec.fieldContext_Team_vulnerabilitySummaries(ctx, field)
+	case "webhooks":
+		return ec.fieldContext_Team_webhooks(ctx, field)
 	case "workloads":
 		return ec.fieldContext_Team_workloads(ctx, field)
 	}
@@ -41483,12 +43636,16 @@ func (ec *executionContext) childFields_TeamEnvironment(ctx context.Context, fie
 		return ec.fieldContext_TeamEnvironment_postgres(ctx, field)
 	case "postgresAccess":
 		return ec.fieldContext_TeamEnvironment_postgresAccess(ctx, field)
+	case "postgresBackup":
+		return ec.fieldContext_TeamEnvironment_postgresBackup(ctx, field)
 	case "secret":
 		return ec.fieldContext_TeamEnvironment_secret(ctx, field)
 	case "sqlInstance":
 		return ec.fieldContext_TeamEnvironment_sqlInstance(ctx, field)
-	case "tunnel":
-		return ec.fieldContext_TeamEnvironment_tunnel(ctx, field)
+	case "vulnerabilityFindings":
+		return ec.fieldContext_TeamEnvironment_vulnerabilityFindings(ctx, field)
+	case "vulnerabilitySuppressions":
+		return ec.fieldContext_TeamEnvironment_vulnerabilitySuppressions(ctx, field)
 	case "valkey":
 		return ec.fieldContext_TeamEnvironment_valkey(ctx, field)
 	case "workload":
@@ -41645,14 +43802,6 @@ func (ec *executionContext) childFields_TeamInventoryCountOpenSearches(ctx conte
 	return nil, fmt.Errorf("no field named %q was found under type TeamInventoryCountOpenSearches", field.Name)
 }
 
-func (ec *executionContext) childFields_TeamInventoryCountPostgresBranches(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-	switch field.Name {
-	case "total":
-		return ec.fieldContext_TeamInventoryCountPostgresBranches_total(ctx, field)
-	}
-	return nil, fmt.Errorf("no field named %q was found under type TeamInventoryCountPostgresBranches", field.Name)
-}
-
 func (ec *executionContext) childFields_TeamInventoryCountSecrets(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 	switch field.Name {
 	case "total":
@@ -41693,8 +43842,6 @@ func (ec *executionContext) childFields_TeamInventoryCounts(ctx context.Context,
 		return ec.fieldContext_TeamInventoryCounts_kafkaTopics(ctx, field)
 	case "openSearches":
 		return ec.fieldContext_TeamInventoryCounts_openSearches(ctx, field)
-	case "postgresBranches":
-		return ec.fieldContext_TeamInventoryCounts_postgresBranches(ctx, field)
 	case "secrets":
 		return ec.fieldContext_TeamInventoryCounts_secrets(ctx, field)
 	case "sqlInstances":
@@ -41863,68 +44010,12 @@ func (ec *executionContext) childFields_TeamUtilizationData(ctx context.Context,
 	return nil, fmt.Errorf("no field named %q was found under type TeamUtilizationData", field.Name)
 }
 
-func (ec *executionContext) childFields_TeamVulnerabilitySummary(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+func (ec *executionContext) childFields_TestWebhookPayload(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 	switch field.Name {
-	case "riskScore":
-		return ec.fieldContext_TeamVulnerabilitySummary_riskScore(ctx, field)
-	case "countsBySeverity":
-		return ec.fieldContext_TeamVulnerabilitySummary_countsBySeverity(ctx, field)
-	case "countsByPriority":
-		return ec.fieldContext_TeamVulnerabilitySummary_countsByPriority(ctx, field)
-	case "highWorkloadCount":
-		return ec.fieldContext_TeamVulnerabilitySummary_highWorkloadCount(ctx, field)
-	case "elevatedWorkloadCount":
-		return ec.fieldContext_TeamVulnerabilitySummary_elevatedWorkloadCount(ctx, field)
-	case "monitorWorkloadCount":
-		return ec.fieldContext_TeamVulnerabilitySummary_monitorWorkloadCount(ctx, field)
-	case "critical":
-		return ec.fieldContext_TeamVulnerabilitySummary_critical(ctx, field)
-	case "high":
-		return ec.fieldContext_TeamVulnerabilitySummary_high(ctx, field)
-	case "medium":
-		return ec.fieldContext_TeamVulnerabilitySummary_medium(ctx, field)
-	case "low":
-		return ec.fieldContext_TeamVulnerabilitySummary_low(ctx, field)
-	case "unassigned":
-		return ec.fieldContext_TeamVulnerabilitySummary_unassigned(ctx, field)
-	case "sbomCount":
-		return ec.fieldContext_TeamVulnerabilitySummary_sbomCount(ctx, field)
-	case "coverage":
-		return ec.fieldContext_TeamVulnerabilitySummary_coverage(ctx, field)
-	case "lastUpdated":
-		return ec.fieldContext_TeamVulnerabilitySummary_lastUpdated(ctx, field)
-	case "riskScoreTrend":
-		return ec.fieldContext_TeamVulnerabilitySummary_riskScoreTrend(ctx, field)
+	case "delivery":
+		return ec.fieldContext_TestWebhookPayload_delivery(ctx, field)
 	}
-	return nil, fmt.Errorf("no field named %q was found under type TeamVulnerabilitySummary", field.Name)
-}
-
-func (ec *executionContext) childFields_TenantVulnerabilitySummary(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-	switch field.Name {
-	case "riskScore":
-		return ec.fieldContext_TenantVulnerabilitySummary_riskScore(ctx, field)
-	case "countsBySeverity":
-		return ec.fieldContext_TenantVulnerabilitySummary_countsBySeverity(ctx, field)
-	case "countsByPriority":
-		return ec.fieldContext_TenantVulnerabilitySummary_countsByPriority(ctx, field)
-	case "critical":
-		return ec.fieldContext_TenantVulnerabilitySummary_critical(ctx, field)
-	case "high":
-		return ec.fieldContext_TenantVulnerabilitySummary_high(ctx, field)
-	case "medium":
-		return ec.fieldContext_TenantVulnerabilitySummary_medium(ctx, field)
-	case "low":
-		return ec.fieldContext_TenantVulnerabilitySummary_low(ctx, field)
-	case "unassigned":
-		return ec.fieldContext_TenantVulnerabilitySummary_unassigned(ctx, field)
-	case "sbomCount":
-		return ec.fieldContext_TenantVulnerabilitySummary_sbomCount(ctx, field)
-	case "coverage":
-		return ec.fieldContext_TenantVulnerabilitySummary_coverage(ctx, field)
-	case "lastUpdated":
-		return ec.fieldContext_TenantVulnerabilitySummary_lastUpdated(ctx, field)
-	}
-	return nil, fmt.Errorf("no field named %q was found under type TenantVulnerabilitySummary", field.Name)
+	return nil, fmt.Errorf("no field named %q was found under type TestWebhookPayload", field.Name)
 }
 
 func (ec *executionContext) childFields_TriggerJobPayload(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
@@ -41935,56 +44026,6 @@ func (ec *executionContext) childFields_TriggerJobPayload(ctx context.Context, f
 		return ec.fieldContext_TriggerJobPayload_jobRun(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type TriggerJobPayload", field.Name)
-}
-
-func (ec *executionContext) childFields_Tunnel(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-	switch field.Name {
-	case "id":
-		return ec.fieldContext_Tunnel_id(ctx, field)
-	case "name":
-		return ec.fieldContext_Tunnel_name(ctx, field)
-	case "phase":
-		return ec.fieldContext_Tunnel_phase(ctx, field)
-	case "gatewayPublicKey":
-		return ec.fieldContext_Tunnel_gatewayPublicKey(ctx, field)
-	case "forwarderEndpoint":
-		return ec.fieldContext_Tunnel_forwarderEndpoint(ctx, field)
-	case "target":
-		return ec.fieldContext_Tunnel_target(ctx, field)
-	case "message":
-		return ec.fieldContext_Tunnel_message(ctx, field)
-	case "createdAt":
-		return ec.fieldContext_Tunnel_createdAt(ctx, field)
-	}
-	return nil, fmt.Errorf("no field named %q was found under type Tunnel", field.Name)
-}
-
-func (ec *executionContext) childFields_TunnelCreatedActivityLogEntryData(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-	switch field.Name {
-	case "tunnelName":
-		return ec.fieldContext_TunnelCreatedActivityLogEntryData_tunnelName(ctx, field)
-	case "targetHost":
-		return ec.fieldContext_TunnelCreatedActivityLogEntryData_targetHost(ctx, field)
-	}
-	return nil, fmt.Errorf("no field named %q was found under type TunnelCreatedActivityLogEntryData", field.Name)
-}
-
-func (ec *executionContext) childFields_TunnelDeletedActivityLogEntryData(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-	switch field.Name {
-	case "tunnelName":
-		return ec.fieldContext_TunnelDeletedActivityLogEntryData_tunnelName(ctx, field)
-	}
-	return nil, fmt.Errorf("no field named %q was found under type TunnelDeletedActivityLogEntryData", field.Name)
-}
-
-func (ec *executionContext) childFields_TunnelTarget(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-	switch field.Name {
-	case "host":
-		return ec.fieldContext_TunnelTarget_host(ctx, field)
-	case "port":
-		return ec.fieldContext_TunnelTarget_port(ctx, field)
-	}
-	return nil, fmt.Errorf("no field named %q was found under type TunnelTarget", field.Name)
 }
 
 func (ec *executionContext) childFields_UnleashInstance(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
@@ -42079,14 +44120,6 @@ func (ec *executionContext) childFields_UpdateConfigValuePayload(ctx context.Con
 		return ec.fieldContext_UpdateConfigValuePayload_config(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type UpdateConfigValuePayload", field.Name)
-}
-
-func (ec *executionContext) childFields_UpdateImageVulnerabilityPayload(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-	switch field.Name {
-	case "vulnerability":
-		return ec.fieldContext_UpdateImageVulnerabilityPayload_vulnerability(ctx, field)
-	}
-	return nil, fmt.Errorf("no field named %q was found under type UpdateImageVulnerabilityPayload", field.Name)
 }
 
 func (ec *executionContext) childFields_UpdateJobPayload(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
@@ -42189,6 +44222,14 @@ func (ec *executionContext) childFields_UpdateValkeyPayload(ctx context.Context,
 	return nil, fmt.Errorf("no field named %q was found under type UpdateValkeyPayload", field.Name)
 }
 
+func (ec *executionContext) childFields_UpdateWebhookPayload(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "webhook":
+		return ec.fieldContext_UpdateWebhookPayload_webhook(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type UpdateWebhookPayload", field.Name)
+}
+
 func (ec *executionContext) childFields_User(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 	switch field.Name {
 	case "id":
@@ -42199,6 +44240,8 @@ func (ec *executionContext) childFields_User(ctx context.Context, field graphql.
 		return ec.fieldContext_User_name(ctx, field)
 	case "externalID":
 		return ec.fieldContext_User_externalID(ctx, field)
+	case "source":
+		return ec.fieldContext_User_source(ctx, field)
 	case "teams":
 		return ec.fieldContext_User_teams(ctx, field)
 	case "isAdmin":
@@ -42215,6 +44258,8 @@ func (ec *executionContext) childFields_UserConnection(ctx context.Context, fiel
 		return ec.fieldContext_UserConnection_nodes(ctx, field)
 	case "edges":
 		return ec.fieldContext_UserConnection_edges(ctx, field)
+	case "facets":
+		return ec.fieldContext_UserConnection_facets(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type UserConnection", field.Name)
 }
@@ -42227,6 +44272,26 @@ func (ec *executionContext) childFields_UserEdge(ctx context.Context, field grap
 		return ec.fieldContext_UserEdge_node(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type UserEdge", field.Name)
+}
+
+func (ec *executionContext) childFields_UserFacets(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "sources":
+		return ec.fieldContext_UserFacets_sources(ctx, field)
+	case "isAdmin":
+		return ec.fieldContext_UserFacets_isAdmin(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type UserFacets", field.Name)
+}
+
+func (ec *executionContext) childFields_UserSourceFacetItem(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "source":
+		return ec.fieldContext_UserSourceFacetItem_source(ctx, field)
+	case "count":
+		return ec.fieldContext_UserSourceFacetItem_count(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type UserSourceFacetItem", field.Name)
 }
 
 func (ec *executionContext) childFields_UserSyncLogEntryConnection(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
@@ -42249,6 +44314,70 @@ func (ec *executionContext) childFields_UserSyncLogEntryEdge(ctx context.Context
 		return ec.fieldContext_UserSyncLogEntryEdge_node(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type UserSyncLogEntryEdge", field.Name)
+}
+
+func (ec *executionContext) childFields_UserSyncRoleAssignedActivityLogEntryData(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "userID":
+		return ec.fieldContext_UserSyncRoleAssignedActivityLogEntryData_userID(ctx, field)
+	case "externalID":
+		return ec.fieldContext_UserSyncRoleAssignedActivityLogEntryData_externalID(ctx, field)
+	case "userName":
+		return ec.fieldContext_UserSyncRoleAssignedActivityLogEntryData_userName(ctx, field)
+	case "userEmail":
+		return ec.fieldContext_UserSyncRoleAssignedActivityLogEntryData_userEmail(ctx, field)
+	case "roleName":
+		return ec.fieldContext_UserSyncRoleAssignedActivityLogEntryData_roleName(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type UserSyncRoleAssignedActivityLogEntryData", field.Name)
+}
+
+func (ec *executionContext) childFields_UserSyncRoleRevokedActivityLogEntryData(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "userID":
+		return ec.fieldContext_UserSyncRoleRevokedActivityLogEntryData_userID(ctx, field)
+	case "externalID":
+		return ec.fieldContext_UserSyncRoleRevokedActivityLogEntryData_externalID(ctx, field)
+	case "userName":
+		return ec.fieldContext_UserSyncRoleRevokedActivityLogEntryData_userName(ctx, field)
+	case "userEmail":
+		return ec.fieldContext_UserSyncRoleRevokedActivityLogEntryData_userEmail(ctx, field)
+	case "roleName":
+		return ec.fieldContext_UserSyncRoleRevokedActivityLogEntryData_roleName(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type UserSyncRoleRevokedActivityLogEntryData", field.Name)
+}
+
+func (ec *executionContext) childFields_UserSyncUserCreatedActivityLogEntryData(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "userID":
+		return ec.fieldContext_UserSyncUserCreatedActivityLogEntryData_userID(ctx, field)
+	case "externalID":
+		return ec.fieldContext_UserSyncUserCreatedActivityLogEntryData_externalID(ctx, field)
+	case "userName":
+		return ec.fieldContext_UserSyncUserCreatedActivityLogEntryData_userName(ctx, field)
+	case "userEmail":
+		return ec.fieldContext_UserSyncUserCreatedActivityLogEntryData_userEmail(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type UserSyncUserCreatedActivityLogEntryData", field.Name)
+}
+
+func (ec *executionContext) childFields_UserSyncUserUpdatedActivityLogEntryData(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "userID":
+		return ec.fieldContext_UserSyncUserUpdatedActivityLogEntryData_userID(ctx, field)
+	case "externalID":
+		return ec.fieldContext_UserSyncUserUpdatedActivityLogEntryData_externalID(ctx, field)
+	case "userName":
+		return ec.fieldContext_UserSyncUserUpdatedActivityLogEntryData_userName(ctx, field)
+	case "userEmail":
+		return ec.fieldContext_UserSyncUserUpdatedActivityLogEntryData_userEmail(ctx, field)
+	case "oldUserName":
+		return ec.fieldContext_UserSyncUserUpdatedActivityLogEntryData_oldUserName(ctx, field)
+	case "oldUserEmail":
+		return ec.fieldContext_UserSyncUserUpdatedActivityLogEntryData_oldUserEmail(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type UserSyncUserUpdatedActivityLogEntryData", field.Name)
 }
 
 func (ec *executionContext) childFields_UtilizationSample(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
@@ -42505,6 +44634,28 @@ func (ec *executionContext) childFields_ViewSecretValuesPayload(ctx context.Cont
 	return nil, fmt.Errorf("no field named %q was found under type ViewSecretValuesPayload", field.Name)
 }
 
+func (ec *executionContext) childFields_Vulnerability(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "id":
+		return ec.fieldContext_Vulnerability_id(ctx, field)
+	case "identifier":
+		return ec.fieldContext_Vulnerability_identifier(ctx, field)
+	case "aliases":
+		return ec.fieldContext_Vulnerability_aliases(ctx, field)
+	case "title":
+		return ec.fieldContext_Vulnerability_title(ctx, field)
+	case "description":
+		return ec.fieldContext_Vulnerability_description(ctx, field)
+	case "references":
+		return ec.fieldContext_Vulnerability_references(ctx, field)
+	case "epss":
+		return ec.fieldContext_Vulnerability_epss(ctx, field)
+	case "knownExploited":
+		return ec.fieldContext_Vulnerability_knownExploited(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type Vulnerability", field.Name)
+}
+
 func (ec *executionContext) childFields_VulnerabilityActivityLogEntryData(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 	switch field.Name {
 	case "identifier":
@@ -42521,60 +44672,518 @@ func (ec *executionContext) childFields_VulnerabilityActivityLogEntryData(ctx co
 	return nil, fmt.Errorf("no field named %q was found under type VulnerabilityActivityLogEntryData", field.Name)
 }
 
-func (ec *executionContext) childFields_VulnerabilityFixHistory(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+func (ec *executionContext) childFields_VulnerabilityAssessmentCounts(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 	switch field.Name {
-	case "samples":
-		return ec.fieldContext_VulnerabilityFixHistory_samples(ctx, field)
+	case "assessed":
+		return ec.fieldContext_VulnerabilityAssessmentCounts_assessed(ctx, field)
+	case "unassessed":
+		return ec.fieldContext_VulnerabilityAssessmentCounts_unassessed(ctx, field)
 	}
-	return nil, fmt.Errorf("no field named %q was found under type VulnerabilityFixHistory", field.Name)
+	return nil, fmt.Errorf("no field named %q was found under type VulnerabilityAssessmentCounts", field.Name)
 }
 
-func (ec *executionContext) childFields_VulnerabilityFixSample(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+func (ec *executionContext) childFields_VulnerabilityCoverage(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 	switch field.Name {
-	case "severity":
-		return ec.fieldContext_VulnerabilityFixSample_severity(ctx, field)
-	case "date":
-		return ec.fieldContext_VulnerabilityFixSample_date(ctx, field)
-	case "days":
-		return ec.fieldContext_VulnerabilityFixSample_days(ctx, field)
-	case "fixedCount":
-		return ec.fieldContext_VulnerabilityFixSample_fixedCount(ctx, field)
-	case "firstFixedAt":
-		return ec.fieldContext_VulnerabilityFixSample_firstFixedAt(ctx, field)
-	case "lastFixedAt":
-		return ec.fieldContext_VulnerabilityFixSample_lastFixedAt(ctx, field)
+	case "status":
+		return ec.fieldContext_VulnerabilityCoverage_status(ctx, field)
+	case "imageName":
+		return ec.fieldContext_VulnerabilityCoverage_imageName(ctx, field)
+	case "imageDigest":
+		return ec.fieldContext_VulnerabilityCoverage_imageDigest(ctx, field)
+	case "scannedAt":
+		return ec.fieldContext_VulnerabilityCoverage_scannedAt(ctx, field)
+	case "error":
+		return ec.fieldContext_VulnerabilityCoverage_error(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type VulnerabilityCoverage", field.Name)
+}
+
+func (ec *executionContext) childFields_VulnerabilityCoverageCounts(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
 	case "totalWorkloads":
-		return ec.fieldContext_VulnerabilityFixSample_totalWorkloads(ctx, field)
+		return ec.fieldContext_VulnerabilityCoverageCounts_totalWorkloads(ctx, field)
+	case "scanned":
+		return ec.fieldContext_VulnerabilityCoverageCounts_scanned(ctx, field)
+	case "pending":
+		return ec.fieldContext_VulnerabilityCoverageCounts_pending(ctx, field)
+	case "noSbom":
+		return ec.fieldContext_VulnerabilityCoverageCounts_noSbom(ctx, field)
+	case "failed":
+		return ec.fieldContext_VulnerabilityCoverageCounts_failed(ctx, field)
+	case "unresolvedImage":
+		return ec.fieldContext_VulnerabilityCoverageCounts_unresolvedImage(ctx, field)
 	}
-	return nil, fmt.Errorf("no field named %q was found under type VulnerabilityFixSample", field.Name)
+	return nil, fmt.Errorf("no field named %q was found under type VulnerabilityCoverageCounts", field.Name)
 }
 
-func (ec *executionContext) childFields_VulnerabilityRemediation(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+func (ec *executionContext) childFields_VulnerabilityEpss(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 	switch field.Name {
-	case "fixVersion":
-		return ec.fieldContext_VulnerabilityRemediation_fixVersion(ctx, field)
-	case "latestVersion":
-		return ec.fieldContext_VulnerabilityRemediation_latestVersion(ctx, field)
+	case "score":
+		return ec.fieldContext_VulnerabilityEpss_score(ctx, field)
+	case "date":
+		return ec.fieldContext_VulnerabilityEpss_date(ctx, field)
 	}
-	return nil, fmt.Errorf("no field named %q was found under type VulnerabilityRemediation", field.Name)
+	return nil, fmt.Errorf("no field named %q was found under type VulnerabilityEpss", field.Name)
 }
 
-func (ec *executionContext) childFields_VulnerabilityRiskAssessment(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+func (ec *executionContext) childFields_VulnerabilityFinding(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 	switch field.Name {
-	case "priority":
-		return ec.fieldContext_VulnerabilityRiskAssessment_priority(ctx, field)
-	case "cvssScore":
-		return ec.fieldContext_VulnerabilityRiskAssessment_cvssScore(ctx, field)
-	case "epssScore":
-		return ec.fieldContext_VulnerabilityRiskAssessment_epssScore(ctx, field)
-	case "epssPercentile":
-		return ec.fieldContext_VulnerabilityRiskAssessment_epssPercentile(ctx, field)
-	case "hasKevEntry":
-		return ec.fieldContext_VulnerabilityRiskAssessment_hasKevEntry(ctx, field)
-	case "knownRansomwareUse":
-		return ec.fieldContext_VulnerabilityRiskAssessment_knownRansomwareUse(ctx, field)
+	case "id":
+		return ec.fieldContext_VulnerabilityFinding_id(ctx, field)
+	case "workload":
+		return ec.fieldContext_VulnerabilityFinding_workload(ctx, field)
+	case "image":
+		return ec.fieldContext_VulnerabilityFinding_image(ctx, field)
+	case "vulnerabilityIdentifier":
+		return ec.fieldContext_VulnerabilityFinding_vulnerabilityIdentifier(ctx, field)
+	case "vulnerability":
+		return ec.fieldContext_VulnerabilityFinding_vulnerability(ctx, field)
+	case "purl":
+		return ec.fieldContext_VulnerabilityFinding_purl(ctx, field)
+	case "packageKey":
+		return ec.fieldContext_VulnerabilityFinding_packageKey(ctx, field)
+	case "installedVersion":
+		return ec.fieldContext_VulnerabilityFinding_installedVersion(ctx, field)
+	case "fixedVersion":
+		return ec.fieldContext_VulnerabilityFinding_fixedVersion(ctx, field)
+	case "severity":
+		return ec.fieldContext_VulnerabilityFinding_severity(ctx, field)
+	case "severitySource":
+		return ec.fieldContext_VulnerabilityFinding_severitySource(ctx, field)
+	case "dataSource":
+		return ec.fieldContext_VulnerabilityFinding_dataSource(ctx, field)
+	case "epss":
+		return ec.fieldContext_VulnerabilityFinding_epss(ctx, field)
+	case "knownExploited":
+		return ec.fieldContext_VulnerabilityFinding_knownExploited(ctx, field)
+	case "suppression":
+		return ec.fieldContext_VulnerabilityFinding_suppression(ctx, field)
 	}
-	return nil, fmt.Errorf("no field named %q was found under type VulnerabilityRiskAssessment", field.Name)
+	return nil, fmt.Errorf("no field named %q was found under type VulnerabilityFinding", field.Name)
+}
+
+func (ec *executionContext) childFields_VulnerabilityFindingConnection(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "edges":
+		return ec.fieldContext_VulnerabilityFindingConnection_edges(ctx, field)
+	case "nodes":
+		return ec.fieldContext_VulnerabilityFindingConnection_nodes(ctx, field)
+	case "pageInfo":
+		return ec.fieldContext_VulnerabilityFindingConnection_pageInfo(ctx, field)
+	case "facets":
+		return ec.fieldContext_VulnerabilityFindingConnection_facets(ctx, field)
+	case "summary":
+		return ec.fieldContext_VulnerabilityFindingConnection_summary(ctx, field)
+	case "affectedWorkloads":
+		return ec.fieldContext_VulnerabilityFindingConnection_affectedWorkloads(ctx, field)
+	case "vulnerabilities":
+		return ec.fieldContext_VulnerabilityFindingConnection_vulnerabilities(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type VulnerabilityFindingConnection", field.Name)
+}
+
+func (ec *executionContext) childFields_VulnerabilityFindingEdge(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "cursor":
+		return ec.fieldContext_VulnerabilityFindingEdge_cursor(ctx, field)
+	case "node":
+		return ec.fieldContext_VulnerabilityFindingEdge_node(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type VulnerabilityFindingEdge", field.Name)
+}
+
+func (ec *executionContext) childFields_VulnerabilityFindingFacets(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "countsBySeverity":
+		return ec.fieldContext_VulnerabilityFindingFacets_countsBySeverity(ctx, field)
+	case "fixableFindings":
+		return ec.fieldContext_VulnerabilityFindingFacets_fixableFindings(ctx, field)
+	case "knownExploitedFindings":
+		return ec.fieldContext_VulnerabilityFindingFacets_knownExploitedFindings(ctx, field)
+	case "packageTypes":
+		return ec.fieldContext_VulnerabilityFindingFacets_packageTypes(ctx, field)
+	case "affectedWorkloadEnvironments":
+		return ec.fieldContext_VulnerabilityFindingFacets_affectedWorkloadEnvironments(ctx, field)
+	case "assessmentStatus":
+		return ec.fieldContext_VulnerabilityFindingFacets_assessmentStatus(ctx, field)
+	case "severityOptions":
+		return ec.fieldContext_VulnerabilityFindingFacets_severityOptions(ctx, field)
+	case "fixAvailability":
+		return ec.fieldContext_VulnerabilityFindingFacets_fixAvailability(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type VulnerabilityFindingFacets", field.Name)
+}
+
+func (ec *executionContext) childFields_VulnerabilityFixAvailabilityCounts(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "withFix":
+		return ec.fieldContext_VulnerabilityFixAvailabilityCounts_withFix(ctx, field)
+	case "withoutFix":
+		return ec.fieldContext_VulnerabilityFixAvailabilityCounts_withoutFix(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type VulnerabilityFixAvailabilityCounts", field.Name)
+}
+
+func (ec *executionContext) childFields_VulnerabilityImage(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "name":
+		return ec.fieldContext_VulnerabilityImage_name(ctx, field)
+	case "digest":
+		return ec.fieldContext_VulnerabilityImage_digest(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type VulnerabilityImage", field.Name)
+}
+
+func (ec *executionContext) childFields_VulnerabilityOverview(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "vulnerabilityIdentifier":
+		return ec.fieldContext_VulnerabilityOverview_vulnerabilityIdentifier(ctx, field)
+	case "vulnerability":
+		return ec.fieldContext_VulnerabilityOverview_vulnerability(ctx, field)
+	case "severity":
+		return ec.fieldContext_VulnerabilityOverview_severity(ctx, field)
+	case "findingCount":
+		return ec.fieldContext_VulnerabilityOverview_findingCount(ctx, field)
+	case "affectedWorkloadCount":
+		return ec.fieldContext_VulnerabilityOverview_affectedWorkloadCount(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type VulnerabilityOverview", field.Name)
+}
+
+func (ec *executionContext) childFields_VulnerabilityOverviewConnection(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "edges":
+		return ec.fieldContext_VulnerabilityOverviewConnection_edges(ctx, field)
+	case "nodes":
+		return ec.fieldContext_VulnerabilityOverviewConnection_nodes(ctx, field)
+	case "pageInfo":
+		return ec.fieldContext_VulnerabilityOverviewConnection_pageInfo(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type VulnerabilityOverviewConnection", field.Name)
+}
+
+func (ec *executionContext) childFields_VulnerabilityOverviewEdge(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "cursor":
+		return ec.fieldContext_VulnerabilityOverviewEdge_cursor(ctx, field)
+	case "node":
+		return ec.fieldContext_VulnerabilityOverviewEdge_node(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type VulnerabilityOverviewEdge", field.Name)
+}
+
+func (ec *executionContext) childFields_VulnerabilitySelectionSummary(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "findingCount":
+		return ec.fieldContext_VulnerabilitySelectionSummary_findingCount(ctx, field)
+	case "uniqueVulnerabilityCount":
+		return ec.fieldContext_VulnerabilitySelectionSummary_uniqueVulnerabilityCount(ctx, field)
+	case "affectedWorkloadCount":
+		return ec.fieldContext_VulnerabilitySelectionSummary_affectedWorkloadCount(ctx, field)
+	case "knownExploitedVulnerabilityCount":
+		return ec.fieldContext_VulnerabilitySelectionSummary_knownExploitedVulnerabilityCount(ctx, field)
+	case "knownExploitedWorkloadCount":
+		return ec.fieldContext_VulnerabilitySelectionSummary_knownExploitedWorkloadCount(ctx, field)
+	case "countsBySeverity":
+		return ec.fieldContext_VulnerabilitySelectionSummary_countsBySeverity(ctx, field)
+	case "coverage":
+		return ec.fieldContext_VulnerabilitySelectionSummary_coverage(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type VulnerabilitySelectionSummary", field.Name)
+}
+
+func (ec *executionContext) childFields_VulnerabilitySeverityCounts(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "unknown":
+		return ec.fieldContext_VulnerabilitySeverityCounts_unknown(ctx, field)
+	case "low":
+		return ec.fieldContext_VulnerabilitySeverityCounts_low(ctx, field)
+	case "medium":
+		return ec.fieldContext_VulnerabilitySeverityCounts_medium(ctx, field)
+	case "high":
+		return ec.fieldContext_VulnerabilitySeverityCounts_high(ctx, field)
+	case "critical":
+		return ec.fieldContext_VulnerabilitySeverityCounts_critical(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type VulnerabilitySeverityCounts", field.Name)
+}
+
+func (ec *executionContext) childFields_VulnerabilitySuppression(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "id":
+		return ec.fieldContext_VulnerabilitySuppression_id(ctx, field)
+	case "workload":
+		return ec.fieldContext_VulnerabilitySuppression_workload(ctx, field)
+	case "imageName":
+		return ec.fieldContext_VulnerabilitySuppression_imageName(ctx, field)
+	case "packageKey":
+		return ec.fieldContext_VulnerabilitySuppression_packageKey(ctx, field)
+	case "vulnerability":
+		return ec.fieldContext_VulnerabilitySuppression_vulnerability(ctx, field)
+	case "state":
+		return ec.fieldContext_VulnerabilitySuppression_state(ctx, field)
+	case "reason":
+		return ec.fieldContext_VulnerabilitySuppression_reason(ctx, field)
+	case "updatedBy":
+		return ec.fieldContext_VulnerabilitySuppression_updatedBy(ctx, field)
+	case "updatedAt":
+		return ec.fieldContext_VulnerabilitySuppression_updatedAt(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type VulnerabilitySuppression", field.Name)
+}
+
+func (ec *executionContext) childFields_VulnerabilitySuppressionActivityLogEntryData(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "assessment":
+		return ec.fieldContext_VulnerabilitySuppressionActivityLogEntryData_assessment(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type VulnerabilitySuppressionActivityLogEntryData", field.Name)
+}
+
+func (ec *executionContext) childFields_VulnerabilitySuppressionConnection(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "edges":
+		return ec.fieldContext_VulnerabilitySuppressionConnection_edges(ctx, field)
+	case "nodes":
+		return ec.fieldContext_VulnerabilitySuppressionConnection_nodes(ctx, field)
+	case "pageInfo":
+		return ec.fieldContext_VulnerabilitySuppressionConnection_pageInfo(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type VulnerabilitySuppressionConnection", field.Name)
+}
+
+func (ec *executionContext) childFields_VulnerabilitySuppressionEdge(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "cursor":
+		return ec.fieldContext_VulnerabilitySuppressionEdge_cursor(ctx, field)
+	case "node":
+		return ec.fieldContext_VulnerabilitySuppressionEdge_node(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type VulnerabilitySuppressionEdge", field.Name)
+}
+
+func (ec *executionContext) childFields_VulnerabilitySuppressionSnapshot(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "teamSlug":
+		return ec.fieldContext_VulnerabilitySuppressionSnapshot_teamSlug(ctx, field)
+	case "environmentName":
+		return ec.fieldContext_VulnerabilitySuppressionSnapshot_environmentName(ctx, field)
+	case "workloadName":
+		return ec.fieldContext_VulnerabilitySuppressionSnapshot_workloadName(ctx, field)
+	case "imageName":
+		return ec.fieldContext_VulnerabilitySuppressionSnapshot_imageName(ctx, field)
+	case "packageKey":
+		return ec.fieldContext_VulnerabilitySuppressionSnapshot_packageKey(ctx, field)
+	case "vulnerabilityIdentifier":
+		return ec.fieldContext_VulnerabilitySuppressionSnapshot_vulnerabilityIdentifier(ctx, field)
+	case "state":
+		return ec.fieldContext_VulnerabilitySuppressionSnapshot_state(ctx, field)
+	case "reason":
+		return ec.fieldContext_VulnerabilitySuppressionSnapshot_reason(ctx, field)
+	case "updatedBy":
+		return ec.fieldContext_VulnerabilitySuppressionSnapshot_updatedBy(ctx, field)
+	case "updatedAt":
+		return ec.fieldContext_VulnerabilitySuppressionSnapshot_updatedAt(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type VulnerabilitySuppressionSnapshot", field.Name)
+}
+
+func (ec *executionContext) childFields_VulnerabilityWorkloadOverview(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "findingCount":
+		return ec.fieldContext_VulnerabilityWorkloadOverview_findingCount(ctx, field)
+	case "uniqueVulnerabilityCount":
+		return ec.fieldContext_VulnerabilityWorkloadOverview_uniqueVulnerabilityCount(ctx, field)
+	case "knownExploitedVulnerabilityCount":
+		return ec.fieldContext_VulnerabilityWorkloadOverview_knownExploitedVulnerabilityCount(ctx, field)
+	case "countsBySeverity":
+		return ec.fieldContext_VulnerabilityWorkloadOverview_countsBySeverity(ctx, field)
+	case "coverage":
+		return ec.fieldContext_VulnerabilityWorkloadOverview_coverage(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type VulnerabilityWorkloadOverview", field.Name)
+}
+
+func (ec *executionContext) childFields_WebhookActivityLogEntryData(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "name":
+		return ec.fieldContext_WebhookActivityLogEntryData_name(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type WebhookActivityLogEntryData", field.Name)
+}
+
+func (ec *executionContext) childFields_WebhookDelivery(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "id":
+		return ec.fieldContext_WebhookDelivery_id(ctx, field)
+	case "eventType":
+		return ec.fieldContext_WebhookDelivery_eventType(ctx, field)
+	case "requestBody":
+		return ec.fieldContext_WebhookDelivery_requestBody(ctx, field)
+	case "requestHeaders":
+		return ec.fieldContext_WebhookDelivery_requestHeaders(ctx, field)
+	case "responseStatus":
+		return ec.fieldContext_WebhookDelivery_responseStatus(ctx, field)
+	case "responseBody":
+		return ec.fieldContext_WebhookDelivery_responseBody(ctx, field)
+	case "responseHeaders":
+		return ec.fieldContext_WebhookDelivery_responseHeaders(ctx, field)
+	case "responseBodyTruncated":
+		return ec.fieldContext_WebhookDelivery_responseBodyTruncated(ctx, field)
+	case "errorMessage":
+		return ec.fieldContext_WebhookDelivery_errorMessage(ctx, field)
+	case "isTest":
+		return ec.fieldContext_WebhookDelivery_isTest(ctx, field)
+	case "deliveryState":
+		return ec.fieldContext_WebhookDelivery_deliveryState(ctx, field)
+	case "durationMs":
+		return ec.fieldContext_WebhookDelivery_durationMs(ctx, field)
+	case "success":
+		return ec.fieldContext_WebhookDelivery_success(ctx, field)
+	case "createdAt":
+		return ec.fieldContext_WebhookDelivery_createdAt(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type WebhookDelivery", field.Name)
+}
+
+func (ec *executionContext) childFields_WebhookDeliveryConnection(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "pageInfo":
+		return ec.fieldContext_WebhookDeliveryConnection_pageInfo(ctx, field)
+	case "nodes":
+		return ec.fieldContext_WebhookDeliveryConnection_nodes(ctx, field)
+	case "edges":
+		return ec.fieldContext_WebhookDeliveryConnection_edges(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type WebhookDeliveryConnection", field.Name)
+}
+
+func (ec *executionContext) childFields_WebhookDeliveryEdge(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "cursor":
+		return ec.fieldContext_WebhookDeliveryEdge_cursor(ctx, field)
+	case "node":
+		return ec.fieldContext_WebhookDeliveryEdge_node(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type WebhookDeliveryEdge", field.Name)
+}
+
+func (ec *executionContext) childFields_WebhookDeliveryState(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "status":
+		return ec.fieldContext_WebhookDeliveryState_status(ctx, field)
+	case "attemptCount":
+		return ec.fieldContext_WebhookDeliveryState_attemptCount(ctx, field)
+	case "nextRetryAt":
+		return ec.fieldContext_WebhookDeliveryState_nextRetryAt(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type WebhookDeliveryState", field.Name)
+}
+
+func (ec *executionContext) childFields_WebhookEventTypeInfo(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "type":
+		return ec.fieldContext_WebhookEventTypeInfo_type(ctx, field)
+	case "cloudEventType":
+		return ec.fieldContext_WebhookEventTypeInfo_cloudEventType(ctx, field)
+	case "description":
+		return ec.fieldContext_WebhookEventTypeInfo_description(ctx, field)
+	case "group":
+		return ec.fieldContext_WebhookEventTypeInfo_group(ctx, field)
+	case "teamScoped":
+		return ec.fieldContext_WebhookEventTypeInfo_teamScoped(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type WebhookEventTypeInfo", field.Name)
+}
+
+func (ec *executionContext) childFields_WebhookHeader(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "name":
+		return ec.fieldContext_WebhookHeader_name(ctx, field)
+	case "values":
+		return ec.fieldContext_WebhookHeader_values(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type WebhookHeader", field.Name)
+}
+
+func (ec *executionContext) childFields_WebhookSubscription(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "id":
+		return ec.fieldContext_WebhookSubscription_id(ctx, field)
+	case "name":
+		return ec.fieldContext_WebhookSubscription_name(ctx, field)
+	case "teamSlug":
+		return ec.fieldContext_WebhookSubscription_teamSlug(ctx, field)
+	case "sourceTeamSlugs":
+		return ec.fieldContext_WebhookSubscription_sourceTeamSlugs(ctx, field)
+	case "url":
+		return ec.fieldContext_WebhookSubscription_url(ctx, field)
+	case "allEvents":
+		return ec.fieldContext_WebhookSubscription_allEvents(ctx, field)
+	case "eventTypes":
+		return ec.fieldContext_WebhookSubscription_eventTypes(ctx, field)
+	case "enabled":
+		return ec.fieldContext_WebhookSubscription_enabled(ctx, field)
+	case "consecutiveFailures":
+		return ec.fieldContext_WebhookSubscription_consecutiveFailures(ctx, field)
+	case "disabledAt":
+		return ec.fieldContext_WebhookSubscription_disabledAt(ctx, field)
+	case "createdAt":
+		return ec.fieldContext_WebhookSubscription_createdAt(ctx, field)
+	case "updatedAt":
+		return ec.fieldContext_WebhookSubscription_updatedAt(ctx, field)
+	case "hasSecret":
+		return ec.fieldContext_WebhookSubscription_hasSecret(ctx, field)
+	case "deliveries":
+		return ec.fieldContext_WebhookSubscription_deliveries(ctx, field)
+	case "activityLog":
+		return ec.fieldContext_WebhookSubscription_activityLog(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type WebhookSubscription", field.Name)
+}
+
+func (ec *executionContext) childFields_WebhookSubscriptionConnection(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "pageInfo":
+		return ec.fieldContext_WebhookSubscriptionConnection_pageInfo(ctx, field)
+	case "nodes":
+		return ec.fieldContext_WebhookSubscriptionConnection_nodes(ctx, field)
+	case "edges":
+		return ec.fieldContext_WebhookSubscriptionConnection_edges(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type WebhookSubscriptionConnection", field.Name)
+}
+
+func (ec *executionContext) childFields_WebhookSubscriptionEdge(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "cursor":
+		return ec.fieldContext_WebhookSubscriptionEdge_cursor(ctx, field)
+	case "node":
+		return ec.fieldContext_WebhookSubscriptionEdge_node(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type WebhookSubscriptionEdge", field.Name)
+}
+
+func (ec *executionContext) childFields_WebhookUpdatedActivityLogEntryData(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "name":
+		return ec.fieldContext_WebhookUpdatedActivityLogEntryData_name(ctx, field)
+	case "updatedFields":
+		return ec.fieldContext_WebhookUpdatedActivityLogEntryData_updatedFields(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type WebhookUpdatedActivityLogEntryData", field.Name)
+}
+
+func (ec *executionContext) childFields_WebhookUpdatedActivityLogEntryDataUpdatedField(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "field":
+		return ec.fieldContext_WebhookUpdatedActivityLogEntryDataUpdatedField_field(ctx, field)
+	case "oldValue":
+		return ec.fieldContext_WebhookUpdatedActivityLogEntryDataUpdatedField_oldValue(ctx, field)
+	case "newValue":
+		return ec.fieldContext_WebhookUpdatedActivityLogEntryDataUpdatedField_newValue(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type WebhookUpdatedActivityLogEntryDataUpdatedField", field.Name)
 }
 
 func (ec *executionContext) childFields_WorkloadConnection(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
@@ -42585,6 +45194,8 @@ func (ec *executionContext) childFields_WorkloadConnection(ctx context.Context, 
 		return ec.fieldContext_WorkloadConnection_nodes(ctx, field)
 	case "edges":
 		return ec.fieldContext_WorkloadConnection_edges(ctx, field)
+	case "facets":
+		return ec.fieldContext_WorkloadConnection_facets(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type WorkloadConnection", field.Name)
 }
@@ -42665,6 +45276,14 @@ func (ec *executionContext) childFields_WorkloadEventEdge(ctx context.Context, f
 	return nil, fmt.Errorf("no field named %q was found under type WorkloadEventEdge", field.Name)
 }
 
+func (ec *executionContext) childFields_WorkloadFacets(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "vulnerabilityCoverage":
+		return ec.fieldContext_WorkloadFacets_vulnerabilityCoverage(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type WorkloadFacets", field.Name)
+}
+
 func (ec *executionContext) childFields_WorkloadLogLine(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 	switch field.Name {
 	case "time":
@@ -42683,8 +45302,6 @@ func (ec *executionContext) childFields_WorkloadPostgres(ctx context.Context, fi
 		return ec.fieldContext_WorkloadPostgres_envPrefix(ctx, field)
 	case "role":
 		return ec.fieldContext_WorkloadPostgres_role(ctx, field)
-	case "branch":
-		return ec.fieldContext_WorkloadPostgres_branch(ctx, field)
 	case "postgres":
 		return ec.fieldContext_WorkloadPostgres_postgres(ctx, field)
 	}
@@ -42765,78 +45382,6 @@ func (ec *executionContext) childFields_WorkloadUtilizationRecommendations(ctx c
 		return ec.fieldContext_WorkloadUtilizationRecommendations_memoryLimitBytes(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type WorkloadUtilizationRecommendations", field.Name)
-}
-
-func (ec *executionContext) childFields_WorkloadVulnerabilitySummary(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-	switch field.Name {
-	case "id":
-		return ec.fieldContext_WorkloadVulnerabilitySummary_id(ctx, field)
-	case "workload":
-		return ec.fieldContext_WorkloadVulnerabilitySummary_workload(ctx, field)
-	case "hasSBOM":
-		return ec.fieldContext_WorkloadVulnerabilitySummary_hasSBOM(ctx, field)
-	case "summary":
-		return ec.fieldContext_WorkloadVulnerabilitySummary_summary(ctx, field)
-	}
-	return nil, fmt.Errorf("no field named %q was found under type WorkloadVulnerabilitySummary", field.Name)
-}
-
-func (ec *executionContext) childFields_WorkloadVulnerabilitySummaryConnection(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-	switch field.Name {
-	case "pageInfo":
-		return ec.fieldContext_WorkloadVulnerabilitySummaryConnection_pageInfo(ctx, field)
-	case "edges":
-		return ec.fieldContext_WorkloadVulnerabilitySummaryConnection_edges(ctx, field)
-	case "nodes":
-		return ec.fieldContext_WorkloadVulnerabilitySummaryConnection_nodes(ctx, field)
-	}
-	return nil, fmt.Errorf("no field named %q was found under type WorkloadVulnerabilitySummaryConnection", field.Name)
-}
-
-func (ec *executionContext) childFields_WorkloadVulnerabilitySummaryEdge(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-	switch field.Name {
-	case "cursor":
-		return ec.fieldContext_WorkloadVulnerabilitySummaryEdge_cursor(ctx, field)
-	case "node":
-		return ec.fieldContext_WorkloadVulnerabilitySummaryEdge_node(ctx, field)
-	}
-	return nil, fmt.Errorf("no field named %q was found under type WorkloadVulnerabilitySummaryEdge", field.Name)
-}
-
-func (ec *executionContext) childFields_WorkloadWithVulnerability(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-	switch field.Name {
-	case "id":
-		return ec.fieldContext_WorkloadWithVulnerability_id(ctx, field)
-	case "vulnerability":
-		return ec.fieldContext_WorkloadWithVulnerability_vulnerability(ctx, field)
-	case "workload":
-		return ec.fieldContext_WorkloadWithVulnerability_workload(ctx, field)
-	}
-	return nil, fmt.Errorf("no field named %q was found under type WorkloadWithVulnerability", field.Name)
-}
-
-func (ec *executionContext) childFields_WorkloadWithVulnerabilityConnection(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-	switch field.Name {
-	case "impact":
-		return ec.fieldContext_WorkloadWithVulnerabilityConnection_impact(ctx, field)
-	case "pageInfo":
-		return ec.fieldContext_WorkloadWithVulnerabilityConnection_pageInfo(ctx, field)
-	case "edges":
-		return ec.fieldContext_WorkloadWithVulnerabilityConnection_edges(ctx, field)
-	case "nodes":
-		return ec.fieldContext_WorkloadWithVulnerabilityConnection_nodes(ctx, field)
-	}
-	return nil, fmt.Errorf("no field named %q was found under type WorkloadWithVulnerabilityConnection", field.Name)
-}
-
-func (ec *executionContext) childFields_WorkloadWithVulnerabilityEdge(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-	switch field.Name {
-	case "cursor":
-		return ec.fieldContext_WorkloadWithVulnerabilityEdge_cursor(ctx, field)
-	case "node":
-		return ec.fieldContext_WorkloadWithVulnerabilityEdge_node(ctx, field)
-	}
-	return nil, fmt.Errorf("no field named %q was found under type WorkloadWithVulnerabilityEdge", field.Name)
 }
 
 func (ec *executionContext) childFields___Directive(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {

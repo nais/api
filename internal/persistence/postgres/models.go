@@ -9,7 +9,6 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/nais/api/internal/graph/ident"
@@ -29,41 +28,6 @@ import (
 	"k8s.io/apimachinery/pkg/util/validation"
 )
 
-type PostgresBranchEdge = pagination.Edge[*PostgresBranch]
-
-type PostgresBranchFilter struct {
-	Name         string                `json:"name"`
-	Environments []string              `json:"environments"`
-	States       []PostgresBranchState `json:"states"`
-	Labels       model.LabelFilters    `json:"labels,omitempty"`
-}
-
-type PostgresBranchConnection = pagination.FacetableConnection[*PostgresBranch, *PostgresBranchFilter]
-
-type PostgresBranchFacets struct {
-	AllInstances      []*PostgresBranch
-	Filter            *PostgresBranchFilter
-	filteredOnce      sync.Once
-	filteredInstances []*PostgresBranch
-}
-
-type PostgresBranchStateFacetItem struct {
-	State PostgresBranchState `json:"state"`
-	Count int                 `json:"count"`
-}
-
-// PostgresBranch represents an independently running database instance.
-type PostgresBranch struct {
-	Name            string                 `json:"name"`
-	CreatedAt       time.Time              `json:"createdAt"`
-	EnvironmentName string                 `json:"-"`
-	TeamSlug        slug.Slug              `json:"-"`
-	PostgresName    string                 `json:"postgres"`
-	State           PostgresBranchState    `json:"state"`
-	Labels          []*model.ResourceLabel `json:"labels"`
-	Configuration   *PostgresConfiguration `json:"configuration,omitempty"`
-}
-
 type TeamPostgresFilter struct {
 	Environments []string           `json:"environments"`
 	Labels       model.LabelFilters `json:"labels,omitempty"`
@@ -79,9 +43,8 @@ type (
 )
 
 type PostgresWorkload struct {
-	Workload     workload.Workload `json:"workload"`
-	PostgresName string            `json:"-"`
-	BranchName   string            `json:"-"`
+	Workload workload.Workload `json:"workload"`
+	Postgres *Postgres         `json:"postgres"`
 }
 
 type PostgresUserRole string
@@ -95,7 +58,6 @@ const (
 type WorkloadPostgres struct {
 	EnvPrefix *string          `json:"envPrefix,omitempty"`
 	Role      PostgresUserRole `json:"role"`
-	Branch    *PostgresBranch  `json:"branch"`
 	Postgres  *Postgres        `json:"postgres"`
 }
 
@@ -104,18 +66,26 @@ type PostgresFacets struct {
 	FilteredInstances []*Postgres
 }
 
-// Postgres selects the instance that workloads use.
+// Postgres represents a database used by workloads.
 type Postgres struct {
-	Name                string                 `json:"name"`
-	EnvironmentName     string                 `json:"-"`
-	TeamSlug            slug.Slug              `json:"-"`
-	ActiveBranch        *string                `json:"activeBranch,omitempty"`
-	DesiredActiveBranch *string                `json:"desiredActiveBranch,omitempty"`
-	MajorVersion        string                 `json:"majorVersion"`
-	Extensions          []string               `json:"extensions"`
-	HighAvailability    bool                   `json:"highAvailability"`
-	Resources           PostgresResources      `json:"resources"`
-	Labels              []*model.ResourceLabel `json:"labels"`
+	Name                 string                 `json:"name"`
+	EnvironmentName      string                 `json:"-"`
+	TeamSlug             slug.Slug              `json:"-"`
+	MajorVersion         string                 `json:"majorVersion"`
+	Extensions           []string               `json:"extensions"`
+	HighAvailability     bool                   `json:"highAvailability"`
+	AutoExplain          bool                   `json:"autoExplain"`
+	Resources            PostgresResources      `json:"resources"`
+	Labels               []*model.ResourceLabel `json:"labels"`
+	CreatedAt            time.Time              `json:"createdAt"`
+	BackupRetentionDays  int                    `json:"backupRetentionDays"`
+	directClusterName    *string
+	physicalState        PostgresState
+	configuration        *PostgresConfiguration
+	inlineRecovery       *PostgresRecovery
+	recoveryResourceName string
+	recoveryCompleted    bool
+	recoveryFailure      *string
 }
 
 // PostgresResources contains only resource requests observed on the Postgres CR.
@@ -136,50 +106,41 @@ func (p *Postgres) GetName() string                  { return p.Name }
 func (p *Postgres) GetNamespace() string             { return p.TeamSlug.String() }
 func (p *Postgres) GetLabels() map[string]string     { return nil }
 
-type PostgresBranchState string
+type PostgresState string
 
 const (
-	PostgresBranchStateAvailable   PostgresBranchState = "AVAILABLE"
-	PostgresBranchStateProgressing PostgresBranchState = "PROGRESSING"
-	PostgresBranchStateDegraded    PostgresBranchState = "DEGRADED"
+	PostgresStateAvailable   PostgresState = "AVAILABLE"
+	PostgresStateProgressing PostgresState = "PROGRESSING"
+	PostgresStateDegraded    PostgresState = "DEGRADED"
 )
 
-var AllPostgresBranchState = []PostgresBranchState{
-	PostgresBranchStateAvailable,
-	PostgresBranchStateProgressing,
-	PostgresBranchStateDegraded,
-}
+var AllPostgresState = []PostgresState{PostgresStateAvailable, PostgresStateProgressing, PostgresStateDegraded}
 
-func (e PostgresBranchState) IsValid() bool {
+func (e PostgresState) IsValid() bool {
 	switch e {
-	case PostgresBranchStateAvailable, PostgresBranchStateProgressing, PostgresBranchStateDegraded:
+	case PostgresStateAvailable, PostgresStateProgressing, PostgresStateDegraded:
 		return true
 	}
 	return false
 }
 
-func (e PostgresBranchState) String() string {
-	return string(e)
-}
+func (e PostgresState) String() string { return string(e) }
 
-func (e *PostgresBranchState) UnmarshalGQL(v any) error {
+func (e *PostgresState) UnmarshalGQL(v any) error {
 	str, ok := v.(string)
 	if !ok {
 		return fmt.Errorf("enums must be strings")
 	}
-
-	*e = PostgresBranchState(str)
+	*e = PostgresState(str)
 	if !e.IsValid() {
-		return fmt.Errorf("%s is not a valid PostgresBranchState", str)
+		return fmt.Errorf("%s is not a valid PostgresState", str)
 	}
 	return nil
 }
 
-func (e PostgresBranchState) MarshalGQL(w io.Writer) {
-	fmt.Fprint(w, strconv.Quote(e.String()))
-}
+func (e PostgresState) MarshalGQL(w io.Writer) { fmt.Fprint(w, strconv.Quote(e.String())) }
 
-func (e *PostgresBranchState) UnmarshalJSON(b []byte) error {
+func (e *PostgresState) UnmarshalJSON(b []byte) error {
 	s, err := strconv.Unquote(string(b))
 	if err != nil {
 		return err
@@ -187,71 +148,10 @@ func (e *PostgresBranchState) UnmarshalJSON(b []byte) error {
 	return e.UnmarshalGQL(s)
 }
 
-func (e PostgresBranchState) MarshalJSON() ([]byte, error) {
+func (e PostgresState) MarshalJSON() ([]byte, error) {
 	var buf bytes.Buffer
 	e.MarshalGQL(&buf)
 	return buf.Bytes(), nil
-}
-
-func (PostgresBranch) IsPersistence() {}
-
-func (PostgresBranch) IsNode() {}
-
-type CreatePostgresBranchInput struct {
-	Postgres        string    `json:"postgres"`
-	Branch          string    `json:"branch"`
-	SourceBranch    string    `json:"sourceBranch"`
-	TargetTime      time.Time `json:"targetTime"`
-	EnvironmentName string    `json:"environmentName"`
-	TeamSlug        slug.Slug `json:"teamSlug"`
-}
-
-type CreatePostgresBranchPayload struct {
-	PostgresBranch *PostgresBranch `json:"postgresBranch"`
-}
-
-type ActivatePostgresBranchInput struct {
-	Postgres        string    `json:"postgres"`
-	Branch          string    `json:"branch"`
-	EnvironmentName string    `json:"environmentName"`
-	TeamSlug        slug.Slug `json:"teamSlug"`
-}
-
-type ActivatePostgresBranchPayload struct {
-	Postgres *Postgres `json:"postgres"`
-}
-
-func (i *ActivatePostgresBranchInput) Validate(ctx context.Context) error {
-	base := DeletePostgresBranchInput{Postgres: i.Postgres, Branch: i.Branch, EnvironmentName: i.EnvironmentName, TeamSlug: i.TeamSlug}
-	verr := base.ValidationErrors(ctx)
-	i.Postgres, i.Branch, i.EnvironmentName = base.Postgres, base.Branch, base.EnvironmentName
-	for field, name := range map[string]string{"postgres": i.Postgres, "branch": i.Branch} {
-		if len(name) > 63 || len(validation.IsDNS1123Label(name)) > 0 {
-			verr.Add(field, "Must be a DNS label of at most 63 lowercase letters, numbers or hyphens.")
-		}
-	}
-	return verr.NilIfEmpty()
-}
-
-func (i *CreatePostgresBranchInput) Validate(ctx context.Context) error {
-	base := DeletePostgresBranchInput{Postgres: i.Postgres, Branch: i.Branch, EnvironmentName: i.EnvironmentName, TeamSlug: i.TeamSlug}
-	verr := base.ValidationErrors(ctx)
-	i.Postgres, i.Branch, i.EnvironmentName = base.Postgres, base.Branch, base.EnvironmentName
-	i.SourceBranch = strings.TrimSpace(i.SourceBranch)
-	for field, name := range map[string]string{"postgres": i.Postgres, "branch": i.Branch, "sourceBranch": i.SourceBranch} {
-		if len(name) > 63 || len(validation.IsDNS1123Label(name)) > 0 {
-			verr.Add(field, "Must be a DNS label of at most 63 lowercase letters, numbers or hyphens.")
-		}
-	}
-	if i.Branch == i.SourceBranch {
-		verr.Add("branch", "Branch must differ from sourceBranch.")
-	}
-	if i.TargetTime.IsZero() || i.TargetTime.After(time.Now()) {
-		verr.Add("targetTime", "Target time must be an explicit instant no later than now.")
-	} else if i.TargetTime.Nanosecond() != 0 {
-		verr.Add("targetTime", "Target time must have whole-second precision.")
-	}
-	return verr.NilIfEmpty()
 }
 
 type DeletePostgresInput struct {
@@ -280,48 +180,10 @@ type DeletePostgresPayload struct {
 	DeletionRequested bool `json:"deletionRequested"`
 }
 
-type DeletePostgresBranchInput struct {
-	Postgres        string    `json:"postgres"`
-	Branch          string    `json:"branch"`
-	EnvironmentName string    `json:"environmentName"`
-	TeamSlug        slug.Slug `json:"teamSlug"`
-}
-
-func (i *DeletePostgresBranchInput) Validate(ctx context.Context) error {
-	return i.ValidationErrors(ctx).NilIfEmpty()
-}
-
-func (i *DeletePostgresBranchInput) ValidationErrors(_ context.Context) *validate.ValidationErrors {
-	verr := validate.New()
-	i.Postgres = strings.TrimSpace(i.Postgres)
-	i.Branch = strings.TrimSpace(i.Branch)
-	i.EnvironmentName = strings.TrimSpace(i.EnvironmentName)
-
-	if i.Postgres == "" {
-		verr.Add("postgres", "Postgres must not be empty.")
-	}
-	if i.Branch == "" {
-		verr.Add("branch", "Branch must not be empty.")
-	}
-	if i.EnvironmentName == "" {
-		verr.Add("environmentName", "Environment name must not be empty.")
-	}
-	if i.TeamSlug == "" {
-		verr.Add("teamSlug", "Team slug must not be empty.")
-	}
-
-	return verr
-}
-
-type DeletePostgresBranchPayload struct {
-	PostgresBranchDeleted *bool `json:"postgresBranchDeleted,omitempty"`
-}
-
 // CreatePostgresAccessInput requests a new, time-limited personal database access.
 // The authenticated actor and final expiry are server-controlled.
 type CreatePostgresAccessInput struct {
 	Postgres        string              `json:"postgres"`
-	Branch          string              `json:"branch"`
 	TeamSlug        slug.Slug           `json:"teamSlug"`
 	EnvironmentName string              `json:"environmentName"`
 	AccessLevel     PostgresAccessLevel `json:"accessLevel"`
@@ -336,16 +198,12 @@ func (i *CreatePostgresAccessInput) Validate(ctx context.Context) error {
 func (i *CreatePostgresAccessInput) ValidationErrors(ctx context.Context) *validate.ValidationErrors {
 	verr := validate.New()
 	i.Postgres = strings.TrimSpace(i.Postgres)
-	i.Branch = strings.TrimSpace(i.Branch)
 	i.EnvironmentName = strings.TrimSpace(i.EnvironmentName)
 	i.Reason = strings.TrimSpace(i.Reason)
 	i.TTL = strings.TrimSpace(i.TTL)
 
 	if i.Postgres == "" {
 		verr.Add("postgres", "Postgres must not be empty.")
-	}
-	if i.Branch == "" {
-		verr.Add("branch", "Branch must not be empty.")
 	}
 	if i.EnvironmentName == "" {
 		verr.Add("environmentName", "Environment name must not be empty.")
@@ -363,19 +221,19 @@ func (i *CreatePostgresAccessInput) ValidationErrors(ctx context.Context) *valid
 		verr.Add("ttl", "%s", err)
 	}
 
-	if i.Postgres == "" || i.Branch == "" || i.EnvironmentName == "" || i.TeamSlug == "" {
+	if i.Postgres == "" || i.EnvironmentName == "" || i.TeamSlug == "" {
 		return verr
 	}
 
-	instance, err := GetReadyPostgresBranch(ctx, i.TeamSlug, i.EnvironmentName, i.Postgres, i.Branch)
+	state, err := readyPostgresState(ctx, i.TeamSlug, i.EnvironmentName, i.Postgres)
 	if err != nil {
 		if k8serrors.IsNotFound(err) || errors.Is(err, &watcher.ErrorNotFound{}) {
-			verr.Add("branch", "Could not find PostgresBranch %q in Postgres %q", i.Branch, i.Postgres)
+			verr.Add("postgres", "Could not find Postgres %q", i.Postgres)
 		} else {
-			verr.Add("branch", "%s", err)
+			verr.Add("postgres", "%s", err)
 		}
-	} else if instance.State != PostgresBranchStateAvailable {
-		verr.Add("branch", "Postgres branch %q is not available.", i.Branch)
+	} else if state != PostgresStateAvailable {
+		verr.Add("postgres", "Postgres %q is not available.", i.Postgres)
 	}
 
 	return verr
@@ -424,55 +282,21 @@ func (e PostgresAccessLevel) MarshalGQL(w io.Writer) {
 	fmt.Fprint(w, strconv.Quote(e.String()))
 }
 
-func (p *PostgresBranch) GetObjectKind() schema.ObjectKind {
-	return schema.EmptyObjectKind
-}
-
-func (p *PostgresBranch) DeepCopyObject() runtime.Object {
-	return p
-}
-
-func (p *PostgresBranch) GetName() string {
-	return nais_io_v1.PostgresBranchObjectName(p.PostgresName, p.Name)
-}
-
-func (p *PostgresBranch) GetNamespace() string {
-	return p.TeamSlug.String()
-}
-
-func (p *PostgresBranch) GetLabels() map[string]string {
-	return nil
-}
-
-func (p *PostgresBranch) ID() ident.Ident {
-	return newIdent(p.TeamSlug, p.EnvironmentName, p.PostgresName, p.Name)
-}
-
-func toPostgresBranch(u *unstructured.Unstructured, environmentName string) (*PostgresBranch, error) {
-	obj := &nais_io_v1.PostgresBranch{}
-	if err := runtime.DefaultUnstructuredConverter.FromUnstructured(u.Object, obj); err != nil {
-		return nil, fmt.Errorf("converting PostgresBranch: %w", err)
-	}
-	if obj.Spec.Postgres == "" || obj.Spec.BranchName == "" || obj.Name != nais_io_v1.PostgresBranchObjectName(obj.Spec.Postgres, obj.Spec.BranchName) {
-		return nil, fmt.Errorf("PostgresBranch %q has invalid postgres or branchName", obj.Name)
-	}
-	state := PostgresBranchStateProgressing
-	var configuration *PostgresConfiguration
-	if obj.Status != nil {
-		state = postgresStateFromConditions(obj.Status.Conditions, obj.Status.ReconcilePhase == "Completed" && obj.Status.ObservedGeneration >= obj.Generation)
-		configuration = toPostgresConfiguration(obj.Status.Configuration)
-	}
-	return &PostgresBranch{Name: obj.Spec.BranchName, CreatedAt: obj.CreationTimestamp.Time, EnvironmentName: environmentName, TeamSlug: slug.Slug(obj.Namespace), PostgresName: obj.Spec.Postgres, State: state, Labels: model.UserLabels(obj.Labels), Configuration: configuration}, nil
-}
-
 func toPostgres(u *unstructured.Unstructured, environmentName string) (*Postgres, error) {
 	obj := &nais_io_v1.Postgres{}
 	if err := runtime.DefaultUnstructuredConverter.FromUnstructured(u.Object, obj); err != nil {
 		return nil, fmt.Errorf("converting Postgres: %w", err)
 	}
-	var active *string
-	if obj.Status != nil && obj.Status.ActiveBranch != "" {
-		active = &obj.Status.ActiveBranch
+	var clusterName *string
+	state := PostgresStateProgressing
+	var configuration *PostgresConfiguration
+	if obj.Status != nil && obj.Status.ClusterName != "" {
+		if len(validation.IsDNS1123Label(obj.Status.ClusterName)) > 0 {
+			return nil, fmt.Errorf("Postgres %q has invalid clusterName %q", obj.Name, obj.Status.ClusterName)
+		}
+		clusterName = new(obj.Status.ClusterName)
+		state = postgresStateFromConditions(obj.Status.Conditions, obj.Status.ReconcilePhase == "Completed" && obj.Status.ObservedGeneration >= obj.Generation)
+		configuration = toPostgresConfiguration(obj.Status.Configuration)
 	}
 	quantity := func(value resource.Quantity) *string {
 		if value.IsZero() {
@@ -485,27 +309,59 @@ func toPostgres(u *unstructured.Unstructured, environmentName string) (*Postgres
 	for _, extension := range obj.Spec.Extensions {
 		extensions = append(extensions, extension.Name)
 	}
+	var recovery *PostgresRecovery
+	var recoveryFailure *string
+	var recoveryCompleted bool
+	if obj.Status != nil {
+		for _, condition := range obj.Status.Conditions {
+			if condition.Type == "RecoveryCompleted" && condition.Status == metav1.ConditionTrue {
+				recoveryCompleted = obj.Status.Ownership != nil && obj.Status.Ownership.ClusterUID != "" && condition.Message == obj.Status.Ownership.ClusterUID
+			}
+			if condition.Type == "RecoveryFailed" && condition.Status == metav1.ConditionTrue {
+				recoveryFailure = new(condition.Message)
+			}
+		}
+	}
+	if obj.Spec.Recovery != nil {
+		targetTime := obj.Spec.Recovery.TargetTime.Time
+		recovery = &PostgresRecovery{
+			SourcePostgres: obj.Spec.Recovery.SourcePostgres,
+			TargetTime:     &targetTime,
+			Completed:      recoveryCompleted,
+			FailureMessage: recoveryFailure,
+		}
+	}
 	return &Postgres{
 		Name: obj.Name, EnvironmentName: environmentName, TeamSlug: slug.Slug(obj.Namespace),
-		ActiveBranch: active, DesiredActiveBranch: strPtr(obj.Spec.ActiveBranch), MajorVersion: obj.Spec.MajorVersion, Extensions: extensions, HighAvailability: obj.Spec.HighAvailability,
+		MajorVersion: obj.Spec.MajorVersion, Extensions: extensions, HighAvailability: obj.Spec.HighAvailability,
+		AutoExplain: obj.Spec.AutoExplain,
 		Resources: PostgresResources{
 			CPU: quantity(obj.Spec.Resources.Cpu), Memory: quantity(obj.Spec.Resources.Memory),
 			DiskSize: quantity(obj.Spec.Resources.DiskSize),
 		},
-		Labels: model.UserLabels(obj.Labels),
+		Labels:               model.UserLabels(obj.Labels),
+		BackupRetentionDays:  int(obj.Spec.BackupRetentionDays()),
+		CreatedAt:            obj.CreationTimestamp.Time,
+		directClusterName:    clusterName,
+		physicalState:        state,
+		configuration:        configuration,
+		inlineRecovery:       recovery,
+		recoveryResourceName: strings.TrimSpace(obj.Annotations[nais_io_v1.PostgresRecoveryAnnotation]),
+		recoveryCompleted:    recoveryCompleted,
+		recoveryFailure:      recoveryFailure,
 	}, nil
 }
 
 // postgresStateFromConditions interprets pgrator and CNPG status conditions.
 // ObservedState=False means no phase has been observed, not a failed cluster.
-func postgresStateFromConditions(conditions []metav1.Condition, reconciled bool) PostgresBranchState {
+func postgresStateFromConditions(conditions []metav1.Condition, reconciled bool) PostgresState {
 	for _, condition := range conditions {
 		if condition.Type == "RecoveryFailed" && condition.Status == metav1.ConditionTrue && condition.Reason == "Unrecoverable" {
-			return PostgresBranchStateDegraded
+			return PostgresStateDegraded
 		}
 	}
 	if !reconciled {
-		return PostgresBranchStateProgressing
+		return PostgresStateProgressing
 	}
 	for _, condition := range conditions {
 		if condition.Type != "cluster.postgresql.cnpg.io/ObservedState" || condition.Status != metav1.ConditionTrue {
@@ -517,95 +373,31 @@ func postgresStateFromConditions(conditions []metav1.Condition, reconciled bool)
 		}
 		switch phase {
 		case "Cluster in healthy state":
-			return PostgresBranchStateAvailable
+			return PostgresStateAvailable
 		case "Cluster is unrecoverable and needs manual intervention",
 			"Cluster cannot proceed to reconciliation due to an unknown plugin being required",
 			"Cluster cannot proceed to reconciliation due to an error while interacting with plugins",
 			"Cluster has incomplete or invalid image catalog":
-			return PostgresBranchStateDegraded
+			return PostgresStateDegraded
 		}
 	}
-	return PostgresBranchStateProgressing
-}
-
-type PostgresBranchOrder struct {
-	Field     PostgresBranchOrderField `json:"field"`
-	Direction model.OrderDirection     `json:"direction"`
-}
-
-type PostgresBranchOrderField string
-
-const (
-	PostgresBranchOrderFieldName        PostgresBranchOrderField = "NAME"
-	PostgresBranchOrderFieldEnvironment PostgresBranchOrderField = "ENVIRONMENT"
-)
-
-var AllPostgresBranchOrderField = []PostgresBranchOrderField{
-	PostgresBranchOrderFieldName,
-	PostgresBranchOrderFieldEnvironment,
-}
-
-func (e PostgresBranchOrderField) IsValid() bool {
-	switch e {
-	case PostgresBranchOrderFieldName, PostgresBranchOrderFieldEnvironment:
-		return true
-	}
-	return false
-}
-
-func (e PostgresBranchOrderField) String() string {
-	return string(e)
-}
-
-func (e *PostgresBranchOrderField) UnmarshalGQL(v any) error {
-	str, ok := v.(string)
-	if !ok {
-		return fmt.Errorf("enums must be strings")
-	}
-
-	*e = PostgresBranchOrderField(str)
-	if !e.IsValid() {
-		return fmt.Errorf("%s is not a valid PostgresBranchOrderField", str)
-	}
-	return nil
-}
-
-func (e PostgresBranchOrderField) MarshalGQL(w io.Writer) {
-	fmt.Fprint(w, strconv.Quote(e.String()))
-}
-
-func (e *PostgresBranchOrderField) UnmarshalJSON(b []byte) error {
-	s, err := strconv.Unquote(string(b))
-	if err != nil {
-		return err
-	}
-	return e.UnmarshalGQL(s)
-}
-
-func (e PostgresBranchOrderField) MarshalJSON() ([]byte, error) {
-	var buf bytes.Buffer
-	e.MarshalGQL(&buf)
-	return buf.Bytes(), nil
-}
-
-type TeamInventoryCountPostgresBranches struct {
-	Total int `json:"total"`
+	return PostgresStateProgressing
 }
 
 // PostgresAccess exposes the API/CLI-facing state of a controller-owned personal
 // database access. Credentials are read from the controller-owned Secret on
 // demand; they are never cached by the watcher.
 type PostgresAccess struct {
-	Name               string              `json:"name"`
-	TeamSlug           slug.Slug           `json:"-"`
-	EnvironmentName    string              `json:"-"`
-	PostgresBranchName string              `json:"postgresBranch"`
-	Username           string              `json:"username"`
-	AccessLevel        PostgresAccessLevel `json:"accessLevel"`
-	ExpiresAt          time.Time           `json:"expiresAt"`
-	State              PostgresAccessState `json:"state"`
-	Message            *string             `json:"message,omitempty"`
-	RelayAccess        *string             `json:"relayAccess,omitempty"`
+	Name            string              `json:"name"`
+	TeamSlug        slug.Slug           `json:"-"`
+	EnvironmentName string              `json:"-"`
+	PostgresName    string              `json:"-"`
+	Username        string              `json:"username"`
+	AccessLevel     PostgresAccessLevel `json:"accessLevel"`
+	ExpiresAt       time.Time           `json:"expiresAt"`
+	State           PostgresAccessState `json:"state"`
+	Message         *string             `json:"message,omitempty"`
+	RelayAccess     *string             `json:"relayAccess,omitempty"`
 }
 
 func (PostgresAccess) IsNode() {}
@@ -710,16 +502,34 @@ type PostgresAccessConnectionDetails struct {
 }
 
 type CreatePostgresInput struct {
-	Name             string                 `json:"name"`
-	EnvironmentName  string                 `json:"environmentName"`
-	TeamSlug         slug.Slug              `json:"teamSlug"`
-	MajorVersion     string                 `json:"majorVersion"`
-	HighAvailability *bool                  `json:"highAvailability,omitempty"`
-	CPU              *string                `json:"cpu,omitempty"`
-	Memory           *string                `json:"memory,omitempty"`
-	DiskSize         *string                `json:"diskSize,omitempty"`
-	Extensions       []string               `json:"extensions,omitempty"`
-	Labels           []*model.ResourceLabel `json:"labels,omitempty"`
+	Name                string                 `json:"name"`
+	EnvironmentName     string                 `json:"environmentName"`
+	TeamSlug            slug.Slug              `json:"teamSlug"`
+	MajorVersion        string                 `json:"majorVersion"`
+	HighAvailability    *bool                  `json:"highAvailability,omitempty"`
+	CPU                 *string                `json:"cpu,omitempty"`
+	Memory              *string                `json:"memory,omitempty"`
+	DiskSize            *string                `json:"diskSize,omitempty"`
+	Extensions          []string               `json:"extensions,omitempty"`
+	Labels              []*model.ResourceLabel `json:"labels,omitempty"`
+	Recovery            *PostgresRecoveryInput `json:"recovery,omitempty"`
+	BackupName          *string                `json:"backupName,omitempty"`
+	BackupRetentionDays *int                   `json:"backupRetentionDays,omitempty"`
+}
+
+// PostgresRecoveryInput can only select a source in the new database's team
+// and environment. Physical archive identifiers are resolved by the API.
+type PostgresRecoveryInput struct {
+	SourcePostgres string    `json:"sourcePostgres"`
+	TargetTime     time.Time `json:"targetTime"`
+}
+
+type PostgresRecovery struct {
+	SourcePostgres string     `json:"sourcePostgres"`
+	TargetTime     *time.Time `json:"targetTime,omitempty"`
+	BackupName     *string    `json:"backupName,omitempty"`
+	Completed      bool       `json:"completed"`
+	FailureMessage *string    `json:"failureMessage,omitempty"`
 }
 
 type CreatePostgresPayload struct {
@@ -727,15 +537,17 @@ type CreatePostgresPayload struct {
 }
 
 type UpdatePostgresInput struct {
-	Name             string                 `json:"name"`
-	EnvironmentName  string                 `json:"environmentName"`
-	TeamSlug         slug.Slug              `json:"teamSlug"`
-	HighAvailability *bool                  `json:"highAvailability,omitempty"`
-	CPU              *string                `json:"cpu,omitempty"`
-	Memory           *string                `json:"memory,omitempty"`
-	DiskSize         *string                `json:"diskSize,omitempty"`
-	Extensions       []string               `json:"extensions,omitempty"`
-	Labels           []*model.ResourceLabel `json:"labels,omitempty"`
+	Name                string                 `json:"name"`
+	EnvironmentName     string                 `json:"environmentName"`
+	TeamSlug            slug.Slug              `json:"teamSlug"`
+	HighAvailability    *bool                  `json:"highAvailability,omitempty"`
+	AutoExplain         *bool                  `json:"autoExplain,omitempty"`
+	CPU                 *string                `json:"cpu,omitempty"`
+	Memory              *string                `json:"memory,omitempty"`
+	DiskSize            *string                `json:"diskSize,omitempty"`
+	Extensions          []string               `json:"extensions,omitempty"`
+	Labels              []*model.ResourceLabel `json:"labels,omitempty"`
+	BackupRetentionDays *int                   `json:"backupRetentionDays,omitempty"`
 }
 
 type UpdatePostgresPayload struct {
@@ -780,6 +592,30 @@ func (i *CreatePostgresInput) ValidationErrors(_ context.Context) *validate.Vali
 	}
 	validateQuantities(verr, i.CPU, i.Memory, i.DiskSize)
 	validatePostgresUserLabels(verr, i.Labels)
+	validateBackupRetentionDays(verr, i.BackupRetentionDays)
+	if i.Recovery != nil && i.BackupName != nil {
+		verr.Add("backupName", "Cannot combine point-in-time recovery and backupName.")
+	}
+	if i.Recovery != nil {
+		i.Recovery.SourcePostgres = strings.TrimSpace(i.Recovery.SourcePostgres)
+		if i.Recovery.SourcePostgres == "" || len(validation.IsDNS1123Subdomain(i.Recovery.SourcePostgres)) > 0 {
+			verr.Add("recovery.sourcePostgres", "Select a valid source database.")
+		} else if i.Recovery.SourcePostgres == i.Name {
+			verr.Add("name", "The recovered database must have a different name from its source.")
+		}
+		if i.Recovery.TargetTime.IsZero() || i.Recovery.TargetTime.After(time.Now()) {
+			verr.Add("recovery.targetTime", "Choose an explicit restore time no later than now.")
+		} else if i.Recovery.TargetTime.Nanosecond() != 0 {
+			verr.Add("recovery.targetTime", "Restore time must have whole-second precision.")
+		}
+	}
+	if i.BackupName != nil {
+		trimmed := strings.TrimSpace(*i.BackupName)
+		*i.BackupName = trimmed
+		if trimmed == "" || len(validation.IsDNS1123Subdomain(trimmed)) > 0 {
+			verr.Add("backupName", "Select a valid standalone backup.")
+		}
+	}
 	return verr
 }
 
@@ -805,6 +641,7 @@ func (i *UpdatePostgresInput) ValidationErrors(_ context.Context) *validate.Vali
 	}
 	validateQuantities(verr, i.CPU, i.Memory, i.DiskSize)
 	validatePostgresUserLabels(verr, i.Labels)
+	validateBackupRetentionDays(verr, i.BackupRetentionDays)
 	return verr
 }
 
@@ -824,7 +661,7 @@ func validateQuantities(verr *validate.ValidationErrors, cpu, memory, diskSize *
 	}{
 		{field: "cpu", value: cpu, max: resource.MustParse("8")},
 		{field: "memory", value: memory, max: resource.MustParse("32Gi")},
-		{field: "diskSize", value: diskSize, min: resource.MustParse("10Gi"), hasMin: true, max: resource.MustParse("1000Gi")},
+		{field: "diskSize", value: diskSize, min: resource.MustParse("5Gi"), hasMin: true, max: resource.MustParse("1000Gi")},
 	}
 	for _, limit := range limits {
 		field, value := limit.field, limit.value
@@ -841,5 +678,20 @@ func validateQuantities(verr *validate.ValidationErrors, cpu, memory, diskSize *
 		} else if quantity.Cmp(limit.max) > 0 {
 			verr.Add(field, "%q must be no greater than %s.", *value, limit.max.String())
 		}
+	}
+}
+
+// Mirrors the bounds of spec.pitr.windowDays in the Postgres CRD.
+const (
+	minBackupRetentionDays = 2
+	maxBackupRetentionDays = 30
+)
+
+func validateBackupRetentionDays(verr *validate.ValidationErrors, days *int) {
+	if days == nil {
+		return
+	}
+	if *days < minBackupRetentionDays || *days > maxBackupRetentionDays {
+		verr.Add("backupRetentionDays", "Backup retention must be between %d and %d days.", minBackupRetentionDays, maxBackupRetentionDays)
 	}
 }

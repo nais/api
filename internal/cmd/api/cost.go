@@ -43,6 +43,10 @@ func runCostUpdater(ctx context.Context, pool *pgxpool.Pool, tenant, bigQueryPro
 	if err != nil {
 		return fmt.Errorf("creating cost updater runs counter: %w", err)
 	}
+	lastSuccess, err := meter.Int64Gauge("nais_api_cost_updater_last_success_timestamp_seconds", metric.WithDescription("Unix timestamp of the last successful cost updater run."))
+	if err != nil {
+		return fmt.Errorf("creating cost updater last success gauge: %w", err)
+	}
 
 	for {
 		func() {
@@ -61,6 +65,9 @@ func runCostUpdater(ctx context.Context, pool *pgxpool.Pool, tenant, bigQueryPro
 
 			success := runCostUpdateJob(ctx, updater, log)
 			runsCounter.Add(ctx, 1, metric.WithAttributes(attribute.Bool("success", success)))
+			if success {
+				lastSuccess.Record(ctx, time.Now().Unix())
+			}
 		}()
 
 		select {
@@ -72,11 +79,20 @@ func runCostUpdater(ctx context.Context, pool *pgxpool.Pool, tenant, bigQueryPro
 }
 
 func runCostUpdateJob(ctx context.Context, updater *costupdater.Updater, log logrus.FieldLogger) (success bool) {
-	log.Infof("start scheduled cost update run")
-	start := time.Now()
-
 	ctx, cancel := context.WithTimeout(ctx, time.Hour)
 	defer cancel()
+
+	teams, err := updater.ListTeamSlugs(ctx)
+	if err != nil {
+		log.WithError(err).Error("unable to list teams for cost import")
+		return false
+	}
+	if len(teams) == 0 {
+		return true
+	}
+
+	log.Infof("start scheduled cost update run")
+	start := time.Now()
 
 	done := make(chan bool)
 	defer close(done)
@@ -93,7 +109,7 @@ func runCostUpdateJob(ctx context.Context, updater *costupdater.Updater, log log
 	}()
 
 	fetchSuccess := true
-	if err := updater.FetchBigQueryData(ctx, ch); err != nil {
+	if err := updater.FetchBigQueryData(ctx, ch, teams); err != nil {
 		log.WithError(err).Errorf("failed to fetch bigquery data")
 		fetchSuccess = false
 	}
@@ -102,6 +118,7 @@ func runCostUpdateJob(ctx context.Context, updater *costupdater.Updater, log log
 
 	if err := updater.RefreshViews(ctx); err != nil {
 		log.WithError(err).Errorf("unable to refresh cost team monthly or cost tenant monthly views")
+		return false
 	}
 
 	log.WithField("duration", time.Since(start)).Infof("cost update run finished")

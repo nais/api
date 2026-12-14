@@ -1,0 +1,71 @@
+apiVersion: nais.io/v1
+kind: Postgres
+metadata:
+  name: orders
+  namespace: pg-selection-team
+spec:
+  majorVersion: "18"
+status:
+  clusterName: pg-orders-main-65648812
+---
+apiVersion: nais.io/v1alpha1
+kind: Application
+metadata:
+  name: first-app
+  namespace: pg-selection-team
+spec:
+  image: ghcr.io/nais/testapp:latest
+  uses:
+    postgres:
+      - name: orders
+---
+apiVersion: nais.io/v1alpha1
+kind: Application
+metadata:
+  name: second-app
+  namespace: pg-selection-team
+spec:
+  image: ghcr.io/nais/testapp:latest
+  uses:
+    postgres:
+      - name: orders
+---
+apiVersion: nais.io/v1
+kind: Naisjob
+metadata:
+  name: scheduled-reader
+  namespace: pg-selection-team
+spec:
+  image: ghcr.io/nais/testapp:latest
+  schedule: "0 0 * * *"
+  uses:
+    postgres:
+      - name: orders
+---
+apiVersion: nais.io/v1
+kind: Naisjob
+metadata:
+  name: no-postgres-uses
+  namespace: pg-selection-team
+spec:
+  image: ghcr.io/nais/testapp:latest
+  schedule: "0 0 * * *"
+---
+apiVersion: nais.io/v1
+kind: Postgres
+metadata:
+  name: provisioning
+  namespace: pg-selection-team
+spec:
+  majorVersion: "18"
+---
+apiVersion: nais.io/v1alpha1
+kind: Application
+metadata:
+  name: provisioning-app
+  namespace: pg-selection-team
+spec:
+  image: ghcr.io/nais/testapp:latest
+  uses:
+    postgres:
+      - name: provisioning

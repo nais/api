@@ -758,9 +758,11 @@ type TeamEnvironmentUpdatedActivityLogEntryDataUpdatedField {
 type TeamExternalResources {
 	"The Entra ID (f.k.a. Azure AD) group for the team."
 	entraIDGroup: TeamEntraIDGroup
+		@deprecated(reason: "This field will soon no longer be managed by Nais.")
 
 	"The teams GitHub team."
 	gitHubTeam: TeamGitHubTeam
+		@deprecated(reason: "This field will soon no longer be managed by Nais.")
 
 	"The Google group for the team."
 	googleGroup: TeamGoogleGroup
@@ -798,9 +800,29 @@ type TeamGoogleArtifactRegistry {
 }
 
 """
+Combine explicit teams and viewer memberships without changing access permissions. Omit both to select any team.
+"""
+input TeamScopeInput {
+	"""
+	Add these teams to the selection. An empty list adds none.
+	"""
+	teamSlugs: [Slug!]
+
+	"""
+	Add the authenticated user's memberships when true. Identities without memberships add none.
+	"""
+	memberOfViewer: Boolean
+}
+
+"""
 Input for filtering teams.
 """
 input TeamFilter {
+	"""
+	Filter by team selection.
+	"""
+	teamScope: TeamScopeInput
+
 	"""
 	Filter teams by the existence of workloads.
 	"""

@@ -1,0 +1,20 @@
+apiVersion: nais.io/v1
+kind: Postgres
+metadata:
+  name: broken
+  namespace: someteamname
+spec:
+  majorVersion: "17"
+status:
+  clusterName: pg-broken-main-preserved
+  configuration:
+    parameters:
+      shared_buffers: 128MB
+  reconcilePhase: Failed
+  conditions:
+    - type: RecoveryFailed
+      status: "True"
+      reason: Unrecoverable
+    - type: Ready
+      status: "False"
+      reason: RecoveryFailed

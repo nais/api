@@ -3,9 +3,11 @@ package api
 import (
 	"context"
 	"reflect"
+	"time"
 
 	"github.com/nais/api/internal/auth/middleware"
 	"github.com/nais/api/internal/kubernetes"
+	"github.com/nais/api/internal/persistence/kafkatopic"
 	"github.com/nais/api/internal/thirdparty/aiven"
 	"github.com/nais/api/internal/workload/logging"
 	"github.com/sethvargo/go-envconfig"
@@ -49,10 +51,15 @@ func (k *k8sConfig) ClusterList() ClusterList {
 type usersyncConfig struct {
 	// Enabled When set to true api will keep the user database in sync with the connected Google
 	// organization. The Google organization will be treated as the master.
-	Enabled bool `env:"USERSYNC_ENABLED"`
+	Enabled      bool          `env:"USERSYNC_ENABLED"`
+	GroupFileDir string        `env:"USERSYNC_GROUP_FILE_DIR"`
+	Interval     time.Duration `env:"USERSYNC_INTERVAL,default=15m"`
 
 	// AdminGroupPrefix The prefix of the admin group email address.
 	AdminGroupPrefix string `env:"USERSYNC_ADMIN_GROUP_PREFIX,default=console-admins"`
+
+	// UserGroupPrefix restricts Google Directory sync to this group when set.
+	UserGroupPrefix string `env:"USERSYNC_USER_GROUP_PREFIX"`
 
 	// Service account to impersonate during user sync
 	ServiceAccount string `env:"USERSYNC_SERVICE_ACCOUNT"`
@@ -66,12 +73,6 @@ type usersyncConfig struct {
 type costConfig struct {
 	ImportEnabled     bool   `env:"COST_DATA_IMPORT_ENABLED"`
 	BigQueryProjectID string `env:"BIGQUERY_PROJECTID,default=*detect-project-id*"`
-}
-
-// vulnerabilitiesConfig is the configuration for the vulnerability manager using the v13s api
-type vulnerabilitiesConfig struct {
-	Endpoint       string `env:"VULNERABILITIES_ENDPOINT,default=fake"`
-	ServiceAccount string `env:"VULNERABILITIES_SERVICE_ACCOUNT,default=service-account"`
 }
 
 // hookdConfig is the configuration for the hookd service
@@ -114,9 +115,8 @@ type UnleashConfig struct {
 }
 
 type loggingConfig struct {
-	LokiDefault        bool   `env:"LOGGING_LOKI_CLUSTER_DEFAULT"`
-	SecureLogsDefault  bool   `env:"LOGGING_SECURE_LOGS_CLUSTER_DEFAULT"`
-	LokiQuerierAddress string `env:"LOKI_QUERIER_ADDRESS,default=http://loki-query-frontend.nais-system.svc:3100"`
+	Destinations       logging.EnvironmentDestinations `env:"LOGGING_DESTINATIONS"`
+	LokiQuerierAddress string                          `env:"LOKI_QUERIER_ADDRESS,default=http://loki-query-frontend.nais-system.svc:3100"`
 }
 
 type zitadelConfig struct {
@@ -137,17 +137,6 @@ type zitadelConfig struct {
 	NaisOrganizationID string `env:"ZITADEL_NAIS_ORGANIZATION_ID"`
 }
 
-func (l loggingConfig) DefaultLogDestinations() []logging.SupportedLogDestination {
-	var destinations []logging.SupportedLogDestination
-	if l.LokiDefault {
-		destinations = append(destinations, logging.Loki)
-	}
-	if l.SecureLogsDefault {
-		destinations = append(destinations, logging.SecureLogs)
-	}
-	return destinations
-}
-
 type Aiven struct {
 	// Aiven token is the token for the aiven token
 	Token string `env:"AIVEN_TOKEN"`
@@ -156,7 +145,8 @@ type Aiven struct {
 }
 
 type Config struct {
-	Aiven Aiven
+	Aiven             Aiven
+	KafkaEnvironments kafkatopic.Environments `env:"KAFKA_ENVIRONMENTS"`
 
 	// Tenant is the active tenant
 	Tenant string `env:"TENANT,default=dev-nais"`
@@ -166,6 +156,9 @@ type Config struct {
 
 	// GoogleManagementProjectID The ID of the Nais management project in the tenant organization in GCP.
 	GoogleManagementProjectID string `env:"GOOGLE_MANAGEMENT_PROJECT_ID"`
+
+	// GoogleServiceAccountEmail is the GCP service account email for nais-api, used when signing GCS download URLs.
+	GoogleServiceAccountEmail string `env:"GOOGLE_SERVICE_ACCOUNT_EMAIL"`
 
 	// DatabaseConnectionString is the database DSN
 	DatabaseConnectionString string `env:"DATABASE_URL,default=postgres://api:api@127.0.0.1:3002/api?sslmode=disable"`
@@ -186,9 +179,6 @@ type Config struct {
 	// RestListenAddress is host:port combination used by the Rest server
 	RestListenAddress string `env:"REST_LISTEN_ADDRESS,default=127.0.0.1:3006"`
 
-	// RestPreSharedKey is a pre shared key for Rest authentication
-	RestPreSharedKey string `env:"REST_PRE_SHARED_KEY"`
-
 	// GRPCListenAddress is host:port combination used by the GRPC server
 	GRPCListenAddress string `env:"GRPC_LISTEN_ADDRESS,default=127.0.0.1:3001"`
 
@@ -202,21 +192,26 @@ type Config struct {
 
 	PubSub pubSubConfig
 
-	K8s                k8sConfig
-	Usersync           usersyncConfig
-	Cost               costConfig
-	VulnerabilitiesAPI vulnerabilitiesConfig
-	Hookd              hookdConfig
-	OAuth              oAuthConfig
-	Unleash            UnleashConfig
-	Logging            loggingConfig
-	Zitadel            zitadelConfig
-	Fakes              Fakes
-	JWT                JWTConfig
-	AuditLog           auditLogConfig
+	K8s      k8sConfig
+	Usersync usersyncConfig
+	Cost     costConfig
+	V0s      v0sConfig
+	Hookd    hookdConfig
+	OAuth    oAuthConfig
+	Unleash  UnleashConfig
+	Logging  loggingConfig
+	Zitadel  zitadelConfig
+	Fakes    Fakes
+	JWT      JWTConfig
+	AuditLog auditLogConfig
+}
+
+type v0sConfig struct {
+	Endpoint string `env:"V0S_ENDPOINT"`
 }
 
 type Fakes struct {
+	WithInsecureWebhookURLs      bool `env:"WITH_INSECURE_WEBHOOK_URLS"`
 	WithInsecureUserHeader       bool `env:"WITH_INSECURE_USER_HEADER"`
 	WithFakeAivenClient          bool `env:"WITH_FAKE_AIVEN_CLIENT"`
 	WithFakeKubernetes           bool `env:"WITH_FAKE_KUBERNETES"`

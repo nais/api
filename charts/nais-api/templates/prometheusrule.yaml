@@ -30,7 +30,9 @@ spec:
             consequence: Users may not be able to see workload information in console.
             action: "Check logs in {{ .Release.Name }}"
         - alert: Cost updater has not updated cost in 24 hours
-          expr: absent_over_time(nais_api_cost_updater_runs_total{container="nais-api",success="true"}[24h])
+          expr: |
+            time() - max(max_over_time(nais_api_cost_updater_last_success_timestamp_seconds{container="nais-api"}[24h])) >= 24 * 60 * 60
+            or max(absent_over_time(nais_api_cost_updater_last_success_timestamp_seconds{container="nais-api"}[24h]))
           for: 4h
           labels:
             namespace: nais-system
@@ -38,4 +40,16 @@ spec:
           annotations:
             consequence: Cost information may be outdated.
             action: "Check logs in {{ .Release.Name }}"
+        - alert: User sync has not succeeded in 45 minutes
+          expr: |
+            time() - max(max_over_time(nais_usersync_last_success_timestamp_seconds{job="nais-system/{{ .Release.Name }}"}[45m])) > 45 * 60
+            or
+            (max(absent_over_time(nais_usersync_last_success_timestamp_seconds{job="nais-system/{{ .Release.Name }}"}[45m]))
+             and max(up{job="nais-system/{{ .Release.Name }}"} offset 45m))
+          labels:
+            namespace: nais-system
+            severity: warning
+          annotations:
+            consequence: User and admin access may be out of date.
+            action: "Check usersync errors in {{ .Release.Name }} logs."
 {{- end }}

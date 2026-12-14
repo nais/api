@@ -1,6 +1,0 @@
-#!/usr/bin/env bash
-#MISE description="Format lua code using luafmt"
-
-set -e
-
-CodeFormat format -w . --ignores-file ".gitignore" -c ./integration_tests/.editorconfig

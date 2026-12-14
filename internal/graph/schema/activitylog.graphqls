@@ -1,6 +1,6 @@
 extend type Query {
 	"""
-	Activity log across all teams in the tenant.
+	Activity log for the tenant, including events that are not associated with a team.
 	"""
 	activityLog(
 		"""
@@ -26,7 +26,7 @@ extend type Query {
 		"""
 		Filter items.
 		"""
-		filter: ActivityLogFilter
+		filter: TenantActivityLogFilter
 	): ActivityLogEntryConnection!
 }
 
@@ -238,6 +238,27 @@ extend type ServiceAccount implements ActivityLogger {
 	): ActivityLogEntryConnection!
 }
 
+extend type WebhookSubscription implements ActivityLogger {
+	"Activity log for this webhook subscription, scoped to its unique identifier."
+	activityLog(
+		"Get the first n items in the connection."
+		first: Int
+
+		"Get items after this cursor."
+		after: Cursor
+
+		"Get the last n items in the connection."
+		last: Int
+
+		"Get items before this cursor."
+		before: Cursor
+
+		"Filter activity log entries for this subscription."
+		filter: ActivityLogFilter
+	): ActivityLogEntryConnection!
+}
+
+"Filtering options for activity log entries."
 input ActivityLogFilter {
 	"""
 	Only include entries whose activity type matches one of these values.
@@ -268,6 +289,27 @@ input ActivityLogFilter {
 	to: Time
 }
 
+"Filtering options for the tenant activity log."
+input TenantActivityLogFilter {
+	"Filter by team selection. Excludes entries without a team."
+	teamScope: TeamScopeInput
+
+	"Only include entries matching these activity types."
+	activityTypes: [ActivityLogActivityType!]
+
+	"Only include entries matching these resource types."
+	resourceTypes: [ActivityLogEntryResourceType!]
+
+	"Only include entries in these environments."
+	environments: [String!]
+
+	"Only include entries created at or after this timestamp."
+	from: Time
+
+	"Only include entries created before this timestamp."
+	to: Time
+}
+
 enum ActivityLogActivityType
 
 """
@@ -280,7 +322,7 @@ interface ActivityLogEntry implements Node {
 	id: ID!
 
 	"""
-	The identity of the actor who performed the action. The value is either the name of a service account, or the email address of a user.
+	The identity of the user, service account, or automated process that performed the action.
 	"""
 	actor: String!
 

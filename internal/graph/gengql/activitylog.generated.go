@@ -12,6 +12,7 @@ import (
 
 	"github.com/99designs/gqlgen/graphql"
 	"github.com/nais/api/internal/activitylog"
+	"github.com/nais/api/internal/activitylog/webhook"
 	"github.com/nais/api/internal/deployment/deploymentactivity"
 	"github.com/nais/api/internal/github/repository"
 	"github.com/nais/api/internal/graph/model"
@@ -25,9 +26,9 @@ import (
 	"github.com/nais/api/internal/serviceaccount"
 	activitylog1 "github.com/nais/api/internal/servicemaintenance/activitylog"
 	"github.com/nais/api/internal/team"
-	"github.com/nais/api/internal/tunnel"
 	"github.com/nais/api/internal/unleash"
-	"github.com/nais/api/internal/vulnerability"
+	"github.com/nais/api/internal/usersync"
+	"github.com/nais/api/internal/v0s"
 	"github.com/nais/api/internal/workload"
 	"github.com/nais/api/internal/workload/application"
 	"github.com/nais/api/internal/workload/config"
@@ -487,6 +488,71 @@ func (ec *executionContext) unmarshalInputActivityLogFilter(ctx context.Context,
 	return it, nil
 }
 
+func (ec *executionContext) unmarshalInputTenantActivityLogFilter(ctx context.Context, obj any) (activitylog.TenantActivityLogFilter, error) {
+	var it activitylog.TenantActivityLogFilter
+	if obj == nil {
+		return it, nil
+	}
+
+	asMap := map[string]any{}
+	for k, v := range obj.(map[string]any) {
+		asMap[k] = v
+	}
+
+	fieldsInOrder := [...]string{"teamScope", "activityTypes", "resourceTypes", "environments", "from", "to"}
+	for _, k := range fieldsInOrder {
+		v, ok := asMap[k]
+		if !ok {
+			continue
+		}
+		switch k {
+		case "teamScope":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("teamScope"))
+			data, err := ec.unmarshalOTeamScopeInput2ᚖgithubᚗcomᚋnaisᚋapiᚋinternalᚋteamᚋteamscopeᚐTeamScopeInput(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.TeamScope = data
+		case "activityTypes":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("activityTypes"))
+			data, err := ec.unmarshalOActivityLogActivityType2ᚕgithubᚗcomᚋnaisᚋapiᚋinternalᚋactivitylogᚐActivityLogActivityTypeᚄ(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.ActivityTypes = data
+		case "resourceTypes":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("resourceTypes"))
+			data, err := ec.unmarshalOActivityLogEntryResourceType2ᚕgithubᚗcomᚋnaisᚋapiᚋinternalᚋactivitylogᚐActivityLogEntryResourceTypeᚄ(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.ResourceTypes = data
+		case "environments":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("environments"))
+			data, err := ec.unmarshalOString2ᚕstringᚄ(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.Environments = data
+		case "from":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("from"))
+			data, err := ec.unmarshalOTime2ᚖtimeᚐTime(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.From = data
+		case "to":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("to"))
+			data, err := ec.unmarshalOTime2ᚖtimeᚐTime(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.To = data
+		}
+	}
+	return it, nil
+}
+
 // endregion **************************** input.gotpl *****************************
 
 // region    ************************** interface.gotpl ***************************
@@ -495,13 +561,48 @@ func (ec *executionContext) _ActivityLogEntry(ctx context.Context, sel ast.Selec
 	switch obj := (obj).(type) {
 	case nil:
 		return graphql.Null
-	case vulnerability.VulnerabilityUpdatedActivityLogEntry:
+	case webhook.WebhookUpdatedActivityLogEntry:
+		return ec._WebhookUpdatedActivityLogEntry(ctx, sel, &obj)
+	case *webhook.WebhookUpdatedActivityLogEntry:
+		if obj == nil {
+			return graphql.Null
+		}
+		return ec._WebhookUpdatedActivityLogEntry(ctx, sel, obj)
+	case webhook.WebhookDeletedActivityLogEntry:
+		return ec._WebhookDeletedActivityLogEntry(ctx, sel, &obj)
+	case *webhook.WebhookDeletedActivityLogEntry:
+		if obj == nil {
+			return graphql.Null
+		}
+		return ec._WebhookDeletedActivityLogEntry(ctx, sel, obj)
+	case webhook.WebhookCreatedActivityLogEntry:
+		return ec._WebhookCreatedActivityLogEntry(ctx, sel, &obj)
+	case *webhook.WebhookCreatedActivityLogEntry:
+		if obj == nil {
+			return graphql.Null
+		}
+		return ec._WebhookCreatedActivityLogEntry(ctx, sel, obj)
+	case webhook.WebhookAutoDisabledActivityLogEntry:
+		return ec._WebhookAutoDisabledActivityLogEntry(ctx, sel, &obj)
+	case *webhook.WebhookAutoDisabledActivityLogEntry:
+		if obj == nil {
+			return graphql.Null
+		}
+		return ec._WebhookAutoDisabledActivityLogEntry(ctx, sel, obj)
+	case v0s.VulnerabilityUpdatedActivityLogEntry:
 		return ec._VulnerabilityUpdatedActivityLogEntry(ctx, sel, &obj)
-	case *vulnerability.VulnerabilityUpdatedActivityLogEntry:
+	case *v0s.VulnerabilityUpdatedActivityLogEntry:
 		if obj == nil {
 			return graphql.Null
 		}
 		return ec._VulnerabilityUpdatedActivityLogEntry(ctx, sel, obj)
+	case v0s.VulnerabilitySuppressionActivityLogEntry:
+		return ec._VulnerabilitySuppressionActivityLogEntry(ctx, sel, &obj)
+	case *v0s.VulnerabilitySuppressionActivityLogEntry:
+		if obj == nil {
+			return graphql.Null
+		}
+		return ec._VulnerabilitySuppressionActivityLogEntry(ctx, sel, obj)
 	case valkey.ValkeyUpdatedActivityLogEntry:
 		return ec._ValkeyUpdatedActivityLogEntry(ctx, sel, &obj)
 	case *valkey.ValkeyUpdatedActivityLogEntry:
@@ -530,6 +631,55 @@ func (ec *executionContext) _ActivityLogEntry(ctx context.Context, sel ast.Selec
 			return graphql.Null
 		}
 		return ec._ValkeyCreatedActivityLogEntry(ctx, sel, obj)
+	case usersync.UserSyncUserUpdatedActivityLogEntry:
+		return ec._UserSyncUserUpdatedActivityLogEntry(ctx, sel, &obj)
+	case *usersync.UserSyncUserUpdatedActivityLogEntry:
+		if obj == nil {
+			return graphql.Null
+		}
+		return ec._UserSyncUserUpdatedActivityLogEntry(ctx, sel, obj)
+	case usersync.UserSyncUserDeletedActivityLogEntry:
+		return ec._UserSyncUserDeletedActivityLogEntry(ctx, sel, &obj)
+	case *usersync.UserSyncUserDeletedActivityLogEntry:
+		if obj == nil {
+			return graphql.Null
+		}
+		return ec._UserSyncUserDeletedActivityLogEntry(ctx, sel, obj)
+	case usersync.UserSyncUserCreatedActivityLogEntry:
+		return ec._UserSyncUserCreatedActivityLogEntry(ctx, sel, &obj)
+	case *usersync.UserSyncUserCreatedActivityLogEntry:
+		if obj == nil {
+			return graphql.Null
+		}
+		return ec._UserSyncUserCreatedActivityLogEntry(ctx, sel, obj)
+	case usersync.UserSyncRoleRevokedActivityLogEntry:
+		return ec._UserSyncRoleRevokedActivityLogEntry(ctx, sel, &obj)
+	case *usersync.UserSyncRoleRevokedActivityLogEntry:
+		if obj == nil {
+			return graphql.Null
+		}
+		return ec._UserSyncRoleRevokedActivityLogEntry(ctx, sel, obj)
+	case usersync.UserSyncRoleAssignedActivityLogEntry:
+		return ec._UserSyncRoleAssignedActivityLogEntry(ctx, sel, &obj)
+	case *usersync.UserSyncRoleAssignedActivityLogEntry:
+		if obj == nil {
+			return graphql.Null
+		}
+		return ec._UserSyncRoleAssignedActivityLogEntry(ctx, sel, obj)
+	case usersync.UserSyncAdminRevokedActivityLogEntry:
+		return ec._UserSyncAdminRevokedActivityLogEntry(ctx, sel, &obj)
+	case *usersync.UserSyncAdminRevokedActivityLogEntry:
+		if obj == nil {
+			return graphql.Null
+		}
+		return ec._UserSyncAdminRevokedActivityLogEntry(ctx, sel, obj)
+	case usersync.UserSyncAdminGrantedActivityLogEntry:
+		return ec._UserSyncAdminGrantedActivityLogEntry(ctx, sel, &obj)
+	case *usersync.UserSyncAdminGrantedActivityLogEntry:
+		if obj == nil {
+			return graphql.Null
+		}
+		return ec._UserSyncAdminGrantedActivityLogEntry(ctx, sel, obj)
 	case unleash.UnleashInstanceUpdatedActivityLogEntry:
 		return ec._UnleashInstanceUpdatedActivityLogEntry(ctx, sel, &obj)
 	case *unleash.UnleashInstanceUpdatedActivityLogEntry:
@@ -551,20 +701,6 @@ func (ec *executionContext) _ActivityLogEntry(ctx context.Context, sel ast.Selec
 			return graphql.Null
 		}
 		return ec._UnleashInstanceCreatedActivityLogEntry(ctx, sel, obj)
-	case tunnel.TunnelDeletedActivityLogEntry:
-		return ec._TunnelDeletedActivityLogEntry(ctx, sel, &obj)
-	case *tunnel.TunnelDeletedActivityLogEntry:
-		if obj == nil {
-			return graphql.Null
-		}
-		return ec._TunnelDeletedActivityLogEntry(ctx, sel, obj)
-	case tunnel.TunnelCreatedActivityLogEntry:
-		return ec._TunnelCreatedActivityLogEntry(ctx, sel, &obj)
-	case *tunnel.TunnelCreatedActivityLogEntry:
-		if obj == nil {
-			return graphql.Null
-		}
-		return ec._TunnelCreatedActivityLogEntry(ctx, sel, obj)
 	case team.TeamUpdatedActivityLogEntry:
 		return ec._TeamUpdatedActivityLogEntry(ctx, sel, &obj)
 	case *team.TeamUpdatedActivityLogEntry:
@@ -831,27 +967,13 @@ func (ec *executionContext) _ActivityLogEntry(ctx context.Context, sel ast.Selec
 			return graphql.Null
 		}
 		return ec._PostgresCreatedActivityLogEntry(ctx, sel, obj)
-	case postgres.PostgresBranchDeletedActivityLogEntry:
-		return ec._PostgresBranchDeletedActivityLogEntry(ctx, sel, &obj)
-	case *postgres.PostgresBranchDeletedActivityLogEntry:
+	case postgres.PostgresBackupActivityLogEntry:
+		return ec._PostgresBackupActivityLogEntry(ctx, sel, &obj)
+	case *postgres.PostgresBackupActivityLogEntry:
 		if obj == nil {
 			return graphql.Null
 		}
-		return ec._PostgresBranchDeletedActivityLogEntry(ctx, sel, obj)
-	case postgres.PostgresBranchCreatedActivityLogEntry:
-		return ec._PostgresBranchCreatedActivityLogEntry(ctx, sel, &obj)
-	case *postgres.PostgresBranchCreatedActivityLogEntry:
-		if obj == nil {
-			return graphql.Null
-		}
-		return ec._PostgresBranchCreatedActivityLogEntry(ctx, sel, obj)
-	case postgres.PostgresBranchActivatedActivityLogEntry:
-		return ec._PostgresBranchActivatedActivityLogEntry(ctx, sel, &obj)
-	case *postgres.PostgresBranchActivatedActivityLogEntry:
-		if obj == nil {
-			return graphql.Null
-		}
-		return ec._PostgresBranchActivatedActivityLogEntry(ctx, sel, obj)
+		return ec._PostgresBackupActivityLogEntry(ctx, sel, obj)
 	case opensearch.OpenSearchUpdatedActivityLogEntry:
 		return ec._OpenSearchUpdatedActivityLogEntry(ctx, sel, &obj)
 	case *opensearch.OpenSearchUpdatedActivityLogEntry:
@@ -1052,6 +1174,13 @@ func (ec *executionContext) _ActivityLogger(ctx context.Context, sel ast.Selecti
 			return graphql.Null
 		}
 		return ec._Workload(ctx, sel, obj)
+	case webhook.WebhookSubscription:
+		return ec._WebhookSubscription(ctx, sel, &obj)
+	case *webhook.WebhookSubscription:
+		if obj == nil {
+			return graphql.Null
+		}
+		return ec._WebhookSubscription(ctx, sel, obj)
 	case team.Team:
 		return ec._Team(ctx, sel, &obj)
 	case *team.Team:
@@ -1594,6 +1723,14 @@ func (ec *executionContext) unmarshalOActivityLogFilter2ᚖgithubᚗcomᚋnais�
 		return nil, nil
 	}
 	res, err := ec.unmarshalInputActivityLogFilter(ctx, v)
+	return &res, graphql.ErrorOnPath(ctx, err)
+}
+
+func (ec *executionContext) unmarshalOTenantActivityLogFilter2ᚖgithubᚗcomᚋnaisᚋapiᚋinternalᚋactivitylogᚐTenantActivityLogFilter(ctx context.Context, v any) (*activitylog.TenantActivityLogFilter, error) {
+	if v == nil {
+		return nil, nil
+	}
+	res, err := ec.unmarshalInputTenantActivityLogFilter(ctx, v)
 	return &res, graphql.ErrorOnPath(ctx, err)
 }
 

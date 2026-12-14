@@ -36,6 +36,17 @@ rules:
       - deployments
     verbs:
       - patch
+      - get
+      - list
+      - watch
+  - apiGroups:
+      - "autoscaling"
+    resources:
+      - horizontalpodautoscalers
+    verbs:
+      - get
+      - list
+      - watch
   - apiGroups:
       - "batch"
     resources:
@@ -143,10 +154,17 @@ rules:
     resources:
       - postgresbindings
       - applications
+    verbs:
+      - get
+      - list
+  - apiGroups:
+      - "nais.io"
+    resources:
       - naisjobs
     verbs:
       - get
       - list
+      - update
   - apiGroups:
       - "nais.io"
     resources:
@@ -158,7 +176,8 @@ rules:
   - apiGroups:
       - "nais.io"
     resources:
-      - postgresbranches
+      - postgresbackups
+      - postgresrecoveries
     verbs:
       - get
       - list
@@ -252,6 +271,17 @@ rules:
       - deployments
     verbs:
       - patch
+      - get
+      - list
+      - watch
+  - apiGroups:
+      - "autoscaling"
+    resources:
+      - horizontalpodautoscalers
+    verbs:
+      - get
+      - list
+      - watch
   - apiGroups:
       - "batch"
     resources:
@@ -279,12 +309,20 @@ rules:
   - apiGroups:
       - "nais.io"
     resources:
-      - naisjobs
       - applications
     verbs:
       - get
       - list
       - watch
+  - apiGroups:
+      - "nais.io"
+    resources:
+      - naisjobs
+    verbs:
+      - get
+      - list
+      - watch
+      - update
   - apiGroups:
       - aiven.io
     resources:
@@ -350,11 +388,13 @@ rules:
   - apiGroups:
       - "nais.io"
     resources:
-      - postgresbranches
+      - postgresbackups
+      - postgresrecoveries
     verbs:
       - get
       - list
       - watch
+      - create
       - delete
   - apiGroups:
       - postgresql.cnpg.io

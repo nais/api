@@ -50,43 +50,18 @@ func TestUpdater_FetchBigQueryData(t *testing.T) {
 	}
 	bigQueryClient.Location = "EU"
 
-	t.Run("no teams in database", func(t *testing.T) {
-		querier := costsql.NewMockQuerier(t)
-		querier.EXPECT().
-			ListTeamSlugsForCostUpdater(ctx).
-			Return([]slug.Slug{}, nil).
-			Once()
-		ch := make(chan costsql.CostUpsertParams, chanSize)
-		defer close(ch)
-		err := costupdater.NewCostUpdater(
-			bigQueryClient,
-			querier,
-			tenant,
-			logger,
-			append(costUpdaterOpts, costupdater.WithBigQueryTable("invalid-table"))...,
-		).FetchBigQueryData(ctx, ch)
-		if contains := "no team slugs"; !strings.Contains(err.Error(), contains) {
-			t.Errorf("expected error to contain %q", contains)
-		}
-	})
-
 	t.Run("unable to get iterator", func(t *testing.T) {
-		querier := costsql.NewMockQuerier(t)
-		querier.EXPECT().
-			ListTeamSlugsForCostUpdater(ctx).
-			Return([]slug.Slug{"team"}, nil).
-			Once()
 		ch := make(chan costsql.CostUpsertParams, chanSize)
 		defer close(ch)
 		err := costupdater.NewCostUpdater(
 			bigQueryClient,
-			querier,
+			nil,
 			tenant,
 			logger,
 			append(costUpdaterOpts, costupdater.WithBigQueryTable("invalid-table"))...,
-		).FetchBigQueryData(ctx, ch)
-		if !strings.Contains(err.Error(), "Table not found") {
-			t.Error("expected error to contain 'Table not found'")
+		).FetchBigQueryData(ctx, ch, []slug.Slug{"team"})
+		if err == nil || !strings.Contains(err.Error(), "Table not found") {
+			t.Errorf("expected error to contain 'Table not found', got %v", err)
 		}
 	})
 
@@ -95,22 +70,16 @@ func TestUpdater_FetchBigQueryData(t *testing.T) {
 		for i := range 14 {
 			slugs = append(slugs, slug.Slug(fmt.Sprintf("team-%d", i+1)))
 		}
-		querier := costsql.NewMockQuerier(t)
-		querier.EXPECT().
-			ListTeamSlugsForCostUpdater(ctx).
-			Return(slugs, nil).
-			Once()
-
 		ch := make(chan costsql.CostUpsertParams, chanSize)
 		defer close(ch)
 
 		err := costupdater.NewCostUpdater(
 			bigQueryClient,
-			querier,
+			nil,
 			tenant,
 			logger,
 			costUpdaterOpts...,
-		).FetchBigQueryData(ctx, ch)
+		).FetchBigQueryData(ctx, ch, slugs)
 		if err != nil {
 			t.Fatal(err)
 		}

@@ -38,14 +38,16 @@ spec:
               value: "{{ .Values.tenant.domain }}"
             - name: GOOGLE_MANAGEMENT_PROJECT_ID
               value: "{{ .Values.google.managementProjectID }}"
+            - name: GOOGLE_SERVICE_ACCOUNT_EMAIL
+              value: {{ .Values.serviceaccount.email | quote }}
             - name: COST_DATA_IMPORT_ENABLED
               value: "true"
             - name: AIVEN_PROJECTS
               value: {{ .Values.aiven.projects | toJson  }}
-            - name: VULNERABILITIES_ENDPOINT
-              value: "{{ .Values.v13s.endpoint }}"
-            - name: VULNERABILITIES_SERVICE_ACCOUNT
-              value: "{{ .Values.serviceaccount.email }}"
+            - name: KAFKA_ENVIRONMENTS
+              value: {{ .Values.kafka.environments | quote }}
+            - name: V0S_ENDPOINT
+              value: {{ .Values.v0s.endpoint | quote }}
             - name: USERSYNC_ENABLED
               value: "true"
             - name: OAUTH_ISSUER
@@ -84,17 +86,17 @@ spec:
             - name: USERSYNC_ADMIN_GROUP_PREFIX
               value: "{{ .Values.usersync.adminGroupPrefix }}"
             {{- end }}
+            {{- if .Values.usersync.userGroupPrefix }}
+            - name: USERSYNC_USER_GROUP_PREFIX
+              value: {{ .Values.usersync.userGroupPrefix | quote }}
+            {{- end }}
             {{- if .Values.replaceEnvironmentNames }}
             - name: REPLACE_ENVIRONMENT_NAMES
               value: {{ .Values.replaceEnvironmentNames | quote }}
             {{- end }}
-            {{- if .Values.logging.loki }}
-            - name: LOGGING_LOKI_CLUSTER_DEFAULT
-              value: "true"
-            {{- end }}
-            {{- if .Values.logging.secure_logs }}
-            - name: LOGGING_LOKI_CLUSTER_DEFAULT
-              value: "true"
+            {{- if .Values.logging.destinations }}
+            - name: LOGGING_DESTINATIONS
+              value: {{ .Values.logging.destinations | quote }}
             {{- end }}
             - name: ZITADEL_IDP_ID
               value: {{ .Values.zitadel.idpID | quote }}

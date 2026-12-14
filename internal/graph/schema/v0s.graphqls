@@ -1,0 +1,939 @@
+extend type Query {
+	"Current vulnerability findings for deployed applications and jobs."
+	vulnerabilityFindings(
+		"Filter the full finding selection."
+		filter: VulnerabilityFindingsFilter
+		"Get the first n findings, between 1 and 200. Defaults to 20."
+		first: Int
+		"Continue after this cursor, using the same filter and ordering."
+		after: Cursor
+		"Get the last n findings before the cursor, between 1 and 200. Requires before."
+		last: Int
+		"Continue before this cursor, using the same filter and ordering."
+		before: Cursor
+		"Sort the full selection before pagination. Omitted: environment, team, workload, identifier and package URL ascending."
+		orderBy: VulnerabilityFindingOrder
+	): VulnerabilityFindingConnection!
+	"Advisory details for a vulnerability identifier or alias. Unknown identifiers return null."
+	vulnerability(
+		"The vulnerability identifier or an alias identifying exactly one vulnerability."
+		identifier: String!
+	): Vulnerability
+	"Current assessments for existing workloads, including assessments without active findings."
+	vulnerabilitySuppressions(
+		"Filter the assessment selection."
+		filter: VulnerabilitySuppressionFilter
+		"Get the first n assessments, between 1 and 200. Defaults to 20."
+		first: Int
+		"Continue after this cursor, using the same filter."
+		after: Cursor
+		"Get the last n assessments before the cursor, between 1 and 200. Requires before."
+		last: Int
+		"Continue before this cursor, using the same filter."
+		before: Cursor
+	): VulnerabilitySuppressionConnection!
+}
+
+extend type Team {
+	"Current vulnerability findings for this team's workloads."
+	vulnerabilityFindings(
+		"Filter the full finding selection."
+		filter: TeamVulnerabilityFindingsFilter
+		"Get the first n findings, between 1 and 200. Defaults to 20."
+		first: Int
+		"Continue after this cursor, using the same filter and ordering."
+		after: Cursor
+		"Get the last n findings before the cursor, between 1 and 200. Requires before."
+		last: Int
+		"Continue before this cursor, using the same filter and ordering."
+		before: Cursor
+		"Sort the full selection before pagination. Omitted: environment, team, workload, identifier and package URL ascending."
+		orderBy: VulnerabilityFindingOrder
+	): VulnerabilityFindingConnection!
+	"Current assessments for existing workloads in this team."
+	vulnerabilitySuppressions(
+		"Filter the assessment selection."
+		filter: TeamVulnerabilitySuppressionsFilter
+		"Get the first n assessments, between 1 and 200. Defaults to 20."
+		first: Int
+		"Continue after this cursor, using the same filter."
+		after: Cursor
+		"Get the last n assessments before the cursor, between 1 and 200. Requires before."
+		last: Int
+		"Continue before this cursor, using the same filter."
+		before: Cursor
+	): VulnerabilitySuppressionConnection!
+}
+
+extend enum TeamOrderField {
+	"Unique known exploited vulnerabilities. Teams without scanned workloads sort last in both directions."
+	UNIQUE_KNOWN_EXPLOITED_VULNERABILITIES
+}
+
+extend type TeamEnvironment {
+	"Current vulnerability findings for this team's workloads in the environment."
+	vulnerabilityFindings(
+		"Filter the full finding selection."
+		filter: TeamEnvironmentVulnerabilityFindingsFilter
+		"Get the first n findings, between 1 and 200. Defaults to 20."
+		first: Int
+		"Continue after this cursor, using the same filter and ordering."
+		after: Cursor
+		"Get the last n findings before the cursor, between 1 and 200. Requires before."
+		last: Int
+		"Continue before this cursor, using the same filter and ordering."
+		before: Cursor
+		"Sort the full selection before pagination. Omitted: environment, team, workload, identifier and package URL ascending."
+		orderBy: VulnerabilityFindingOrder
+	): VulnerabilityFindingConnection!
+	"Current assessments for existing workloads in this team environment."
+	vulnerabilitySuppressions(
+		"Filter the assessment selection."
+		filter: TeamEnvironmentVulnerabilitySuppressionsFilter
+		"Get the first n assessments, between 1 and 200. Defaults to 20."
+		first: Int
+		"Continue after this cursor, using the same filter."
+		after: Cursor
+		"Get the last n assessments before the cursor, between 1 and 200. Requires before."
+		last: Int
+		"Continue before this cursor, using the same filter."
+		before: Cursor
+	): VulnerabilitySuppressionConnection!
+}
+
+extend interface Workload {
+	"Current vulnerability findings in the deployed image."
+	vulnerabilityFindings(
+		"Filter this workload's findings."
+		filter: WorkloadVulnerabilityFindingsFilter
+		"Get the first n findings, between 1 and 200. Defaults to 20."
+		first: Int
+		"Continue after this cursor, using the same filter and ordering."
+		after: Cursor
+		"Get the last n findings before the cursor, between 1 and 200. Requires before."
+		last: Int
+		"Continue before this cursor, using the same filter and ordering."
+		before: Cursor
+		"Sort the full selection before pagination. Omitted: identifier and package URL ascending."
+		orderBy: VulnerabilityFindingOrder
+	): VulnerabilityFindingConnection!
+	"Scan coverage of the currently deployed image."
+	vulnerabilityCoverage: VulnerabilityCoverage!
+	"Server-aggregated counts for this workload's current image. Missing or outdated scan inventory gives zero known findings and PENDING coverage, not a clean result."
+	vulnerabilityOverview(
+		"Filter findings before counting unique vulnerabilities and selecting their highest known severity."
+		filter: WorkloadVulnerabilityOverviewFilter
+	): VulnerabilityWorkloadOverview!
+}
+
+extend type Application {
+	"Current vulnerability findings in the deployed image."
+	vulnerabilityFindings(
+		"Filter this application's findings."
+		filter: WorkloadVulnerabilityFindingsFilter
+		"Get the first n findings, between 1 and 200. Defaults to 20."
+		first: Int
+		"Continue after this cursor, using the same filter and ordering."
+		after: Cursor
+		"Get the last n findings before the cursor, between 1 and 200. Requires before."
+		last: Int
+		"Continue before this cursor, using the same filter and ordering."
+		before: Cursor
+		"Sort the full selection before pagination. Omitted: identifier and package URL ascending."
+		orderBy: VulnerabilityFindingOrder
+	): VulnerabilityFindingConnection!
+	"Scan coverage of the currently deployed image."
+	vulnerabilityCoverage: VulnerabilityCoverage!
+	"Server-aggregated counts for this application's current image. Missing or outdated scan inventory gives zero known findings and PENDING coverage, not a clean result."
+	vulnerabilityOverview(
+		"Filter findings before counting unique vulnerabilities and selecting their highest known severity."
+		filter: WorkloadVulnerabilityOverviewFilter
+	): VulnerabilityWorkloadOverview!
+}
+
+extend type Job {
+	"Current vulnerability findings in the deployed image."
+	vulnerabilityFindings(
+		"Filter this job's findings."
+		filter: WorkloadVulnerabilityFindingsFilter
+		"Get the first n findings, between 1 and 200. Defaults to 20."
+		first: Int
+		"Continue after this cursor, using the same filter and ordering."
+		after: Cursor
+		"Get the last n findings before the cursor, between 1 and 200. Requires before."
+		last: Int
+		"Continue before this cursor, using the same filter and ordering."
+		before: Cursor
+		"Sort the full selection before pagination. Omitted: identifier and package URL ascending."
+		orderBy: VulnerabilityFindingOrder
+	): VulnerabilityFindingConnection!
+	"Scan coverage of the currently deployed image."
+	vulnerabilityCoverage: VulnerabilityCoverage!
+	"Server-aggregated counts for this job's current image. Missing or outdated scan inventory gives zero known findings and PENDING coverage, not a clean result."
+	vulnerabilityOverview(
+		"Filter findings before counting unique vulnerabilities and selecting their highest known severity."
+		filter: WorkloadVulnerabilityOverviewFilter
+	): VulnerabilityWorkloadOverview!
+}
+
+"Select workloads and their findings before pagination, grouping and aggregation. Coverage includes all matching workloads regardless of finding criteria."
+input VulnerabilityFindingsFilter {
+	"Select explicit teams or teams the viewer belongs to, using the existing union semantics."
+	teamScope: TeamScopeInput
+	"Include workloads in any of these environments. Omitted or empty means all environments."
+	environments: [String!]
+	"Match all labels. An omitted value requires the key to exist; an explicit value, including an empty string, matches exactly."
+	labels: [LabelFilter!]
+	"Match any of these vulnerability identifiers or aliases."
+	vulnerabilityIdentifiers: [String!]
+	"Match a full package URL, or a version-independent package key."
+	package: String
+	"Match a package ecosystem, such as npm or maven, case-insensitively. Unknown types match no findings."
+	packageType: String
+	"Include only findings with these severities."
+	severities: [VulnerabilitySeverity!]
+	"Include only findings with a known fixed version."
+	onlyWithFix: Boolean
+	"Include only vulnerabilities listed in CISA KEV."
+	onlyKnownExploited: Boolean
+	"Whether assessed findings are included. Defaults to EXCLUDE."
+	suppressed: SuppressedFilter
+}
+
+"Select this team's workloads and findings before pagination and aggregation. Coverage includes all matching workloads regardless of finding criteria."
+input TeamVulnerabilityFindingsFilter {
+	"Include workloads in any of these environments. Omitted or empty means all environments."
+	environments: [String!]
+	"Match all labels. An omitted value requires the key to exist; an explicit value, including an empty string, matches exactly."
+	labels: [LabelFilter!]
+	"Match any of these vulnerability identifiers or aliases."
+	vulnerabilityIdentifiers: [String!]
+	"Match a full package URL, or a version-independent package key."
+	package: String
+	"Match a package ecosystem, such as npm or maven, case-insensitively. Unknown types match no findings."
+	packageType: String
+	"Include only findings with these severities."
+	severities: [VulnerabilitySeverity!]
+	"Include only findings with a known fixed version."
+	onlyWithFix: Boolean
+	"Include only vulnerabilities listed in CISA KEV."
+	onlyKnownExploited: Boolean
+	"Whether assessed findings are included. Defaults to EXCLUDE."
+	suppressed: SuppressedFilter
+}
+
+"Filter this team's findings in one environment before pagination and aggregation."
+input TeamEnvironmentVulnerabilityFindingsFilter {
+	"Match any of these vulnerability identifiers or aliases."
+	vulnerabilityIdentifiers: [String!]
+	"Match a full package URL, or a version-independent package key."
+	package: String
+	"Match a package ecosystem, such as npm or maven, case-insensitively. Unknown types match no findings."
+	packageType: String
+	"Include only findings with these severities."
+	severities: [VulnerabilitySeverity!]
+	"Include only findings with a known fixed version."
+	onlyWithFix: Boolean
+	"Include only vulnerabilities listed in CISA KEV."
+	onlyKnownExploited: Boolean
+	"Whether assessed findings are included. Defaults to EXCLUDE."
+	suppressed: SuppressedFilter
+}
+
+"Filter findings in a workload's currently deployed image before pagination and aggregation."
+input WorkloadVulnerabilityFindingsFilter {
+	"Match any of these vulnerability identifiers or aliases."
+	vulnerabilityIdentifiers: [String!]
+	"Match a full package URL, or a version-independent package key."
+	package: String
+	"Match a package ecosystem, such as npm or maven, case-insensitively. Unknown types match no findings."
+	packageType: String
+	"Include only findings with these severities."
+	severities: [VulnerabilitySeverity!]
+	"Include only findings with a known fixed version."
+	onlyWithFix: Boolean
+	"Include only vulnerabilities listed in CISA KEV."
+	onlyKnownExploited: Boolean
+	"Whether assessed findings are included. Defaults to EXCLUDE."
+	suppressed: SuppressedFilter
+}
+
+"Filter the findings counted in a workload's overview. Coverage is not narrowed by finding criteria."
+input WorkloadVulnerabilityOverviewFilter {
+	"Match any of these vulnerability identifiers or aliases."
+	vulnerabilityIdentifiers: [String!]
+	"Match a full package URL, or a version-independent package key."
+	package: String
+	"Match a package ecosystem, such as npm or maven, case-insensitively. Unknown types match no findings."
+	packageType: String
+	"Include only findings with these severities."
+	severities: [VulnerabilitySeverity!]
+	"Include only findings with a known fixed version."
+	onlyWithFix: Boolean
+	"Include only vulnerabilities listed in CISA KEV."
+	onlyKnownExploited: Boolean
+	"Whether assessed findings are included. Defaults to EXCLUDE."
+	suppressed: SuppressedFilter
+}
+
+"Filters applied before finding pagination and aggregation."
+input VulnerabilityFindingFilter {
+	"Match any of these vulnerability identifiers or aliases."
+	vulnerabilityIdentifiers: [String!]
+	"Match a full package URL, or a version-independent package key."
+	package: String
+	"Match a package ecosystem, such as npm or maven, case-insensitively. Unknown types match no findings."
+	packageType: String
+	"Include only findings with these severities."
+	severities: [VulnerabilitySeverity!]
+	"Include only findings with a known fixed version."
+	onlyWithFix: Boolean
+	"Include only vulnerabilities listed in CISA KEV."
+	onlyKnownExploited: Boolean
+	"Whether assessed findings are included. Defaults to EXCLUDE."
+	suppressed: SuppressedFilter
+}
+
+"Server-side ordering of vulnerability findings, with stable identity tie-breakers."
+input VulnerabilityFindingOrder {
+	"The value to sort by."
+	field: VulnerabilityFindingOrderField!
+	"The sort direction."
+	direction: OrderDirection!
+}
+
+"Values available for ordering vulnerability findings."
+enum VulnerabilityFindingOrderField {
+	"Severity: DESC is CRITICAL, HIGH, MEDIUM, LOW, UNKNOWN; ASC is UNKNOWN, LOW, MEDIUM, HIGH, CRITICAL. Ties use identifier, environment, team, workload and package URL ascending."
+	SEVERITY
+	"Bytewise, case-sensitive identifier ordering. Ties use environment, team, workload and package URL ascending."
+	IDENTIFIER
+}
+
+"How workload assessments affect the finding selection."
+enum SuppressedFilter {
+	"Exclude findings with an assessment."
+	EXCLUDE
+	"Include both assessed and unassessed findings."
+	INCLUDE
+	"Include only findings with an assessment."
+	ONLY
+}
+
+"Severity selected by the scanner for the finding, not calculated by Nais."
+enum VulnerabilitySeverity {
+	"The source did not provide a recognized severity."
+	UNKNOWN
+	"Low severity."
+	LOW
+	"Medium severity."
+	MEDIUM
+	"High severity."
+	HIGH
+	"Critical severity."
+	CRITICAL
+}
+
+"A bidirectionally paginated selection of vulnerability findings."
+type VulnerabilityFindingConnection {
+	"Findings and their continuation cursors."
+	edges: [VulnerabilityFindingEdge!]!
+	"The findings in the same order as edges."
+	nodes: [VulnerabilityFinding!]!
+	"Pagination information and the full filtered total."
+	pageInfo: PageInfo!
+	"Counts across the full selection, independent of finding and workload pagination. Individual fields describe any filters they ignore."
+	facets: VulnerabilityFindingFacets!
+	"Server-aggregated counts across the full filtered selection, independent of finding pagination and ordering. Coverage includes all workloads in scope, regardless of finding filters."
+	summary: VulnerabilitySelectionSummary!
+	"Current workloads with matching findings, deduplicated before pagination. Independent of the finding page and ordered by name, environment, team and workload type ascending. Coverage includes all selected workloads, not just affected workloads."
+	affectedWorkloads(
+		"Get the first n affected workloads, between 1 and 200. Defaults to 20."
+		first: Int
+		"Continue with the same scope, workload selection and finding filter."
+		after: Cursor
+		"Get the last n affected workloads before the cursor, between 1 and 200. Requires before."
+		last: Int
+		"Continue before this cursor with the same scope, workload selection and finding filter."
+		before: Cursor
+	): WorkloadConnection!
+	"Unique vulnerabilities across the full filtered workload selection, independent of the finding page and ordering."
+	vulnerabilities(
+		"Get the first n vulnerabilities, between 1 and 200. Defaults to 20."
+		first: Int
+		"Continue after this cursor with the same scope, filter and vulnerability ordering."
+		after: Cursor
+		"Get the last n vulnerabilities before the cursor, between 1 and 200. Requires before."
+		last: Int
+		"Continue before this cursor with the same scope, filter and vulnerability ordering."
+		before: Cursor
+		"Order the full vulnerability selection. Defaults to severity descending, with UNKNOWN last and identifier ascending for ties."
+		orderBy: VulnerabilityOverviewOrder
+	): VulnerabilityOverviewConnection!
+}
+
+"Counts across a filtered workload selection. These scoped statistics have no independent identity."
+type VulnerabilitySelectionSummary {
+	"Matching package/vulnerability occurrences, counting shared images once for each workload."
+	findingCount: Int!
+	"Distinct canonical vulnerabilities across the whole selection, not the sum of per-workload unique counts."
+	uniqueVulnerabilityCount: Int!
+	"Distinct workloads with matching findings."
+	affectedWorkloadCount: Int!
+	"Distinct matching vulnerabilities listed in CISA KEV."
+	knownExploitedVulnerabilityCount: Int!
+	"Distinct workloads with at least one matching KEV finding."
+	knownExploitedWorkloadCount: Int!
+	"Unique vulnerabilities at their highest known matching severity across the whole selection. UNKNOWN applies only when all matching findings are UNKNOWN."
+	countsBySeverity: VulnerabilitySeverityCounts!
+	"All current workloads in scope, independent of finding filters. Missing or outdated scan inventory counts as PENDING, not clean."
+	coverage: VulnerabilityCoverageCounts!
+}
+
+"A bidirectionally paginated selection of unique canonical vulnerabilities."
+type VulnerabilityOverviewConnection {
+	"Vulnerability groups and their continuation cursors."
+	edges: [VulnerabilityOverviewEdge!]!
+	"The groups in the same order as edges."
+	nodes: [VulnerabilityOverview!]!
+	"Pagination information. The total counts unique vulnerabilities, not findings or workloads."
+	pageInfo: PageInfo!
+}
+
+"A vulnerability group and its continuation cursor."
+type VulnerabilityOverviewEdge {
+	"The cursor immediately after this group."
+	cursor: Cursor!
+	"The vulnerability group."
+	node: VulnerabilityOverview!
+}
+
+"Counts for one canonical vulnerability in a filtered workload selection."
+type VulnerabilityOverview {
+	"The canonical vulnerability identifier."
+	vulnerabilityIdentifier: String!
+	"Advisory details, if still available."
+	vulnerability: Vulnerability
+	"Highest known severity among matching findings. UNKNOWN only if all matching findings are UNKNOWN."
+	severity: VulnerabilitySeverity!
+	"Matching workload/package occurrences, counting shared images once for each workload."
+	findingCount: Int!
+	"Distinct workloads with matching findings, regardless of how many packages are affected."
+	affectedWorkloadCount: Int!
+}
+
+"Server-side ordering of unique vulnerability groups."
+input VulnerabilityOverviewOrder {
+	"The value to sort by."
+	field: VulnerabilityOverviewOrderField!
+	"The sort direction."
+	direction: OrderDirection!
+}
+
+"Values available for ordering unique vulnerability groups."
+enum VulnerabilityOverviewOrderField {
+	"Severity of the group. UNKNOWN is first in ASC and last in DESC. Ties use identifier ascending."
+	SEVERITY
+	"Bytewise, case-sensitive canonical identifier ordering."
+	IDENTIFIER
+	"Number of distinct affected workloads. Ties use identifier ascending."
+	AFFECTED_WORKLOAD_COUNT
+}
+
+"Counts for one workload's current image after finding filters, with unfiltered scan coverage."
+type VulnerabilityWorkloadOverview {
+	"Matching package/vulnerability occurrences."
+	findingCount: Int!
+	"Distinct canonical vulnerabilities among matching findings."
+	uniqueVulnerabilityCount: Int!
+	"Distinct matching vulnerabilities listed in CISA KEV."
+	knownExploitedVulnerabilityCount: Int!
+	"Unique vulnerabilities grouped at their highest known matching severity. The sum equals uniqueVulnerabilityCount."
+	countsBySeverity: VulnerabilitySeverityCounts!
+	"Coverage of the current image, independent of finding filters. PENDING means zero known findings must not be interpreted as clean."
+	coverage: VulnerabilityCoverage!
+}
+
+"A vulnerability finding and the cursor immediately after it."
+type VulnerabilityFindingEdge {
+	"A cursor for continuing after this finding with the same filter and ordering."
+	cursor: Cursor!
+	"The vulnerability finding."
+	node: VulnerabilityFinding!
+}
+
+"A vulnerability affecting one package in a workload's deployed image."
+type VulnerabilityFinding implements Node {
+	"The globally unique identifier of this finding."
+	id: ID!
+	"The workload affected by the finding."
+	workload: Workload!
+	"The deployed image in which the finding was detected."
+	image: VulnerabilityImage!
+	"The canonical vulnerability identifier."
+	vulnerabilityIdentifier: String!
+	"Advisory details, if the vulnerability is still known."
+	vulnerability: Vulnerability
+	"The full package URL identifying the affected component."
+	purl: String!
+	"The package URL without version, qualifiers or subpath."
+	packageKey: String!
+	"The installed package version."
+	installedVersion: String!
+	"The first known fixed version, if provided by the source."
+	fixedVersion: String
+	"Severity selected by the scanner for this finding."
+	severity: VulnerabilitySeverity!
+	"The source supplying the severity."
+	severitySource: String!
+	"The advisory source supplying the finding."
+	dataSource: String!
+	"The estimated probability of exploitation, if available."
+	epss: VulnerabilityEpss
+	"Known exploited according to CISA KEV. False is not proof of no exploitation."
+	knownExploited: Boolean!
+	"The current assessment for this workload, image repository, package and vulnerability."
+	suppression: VulnerabilitySuppression
+}
+
+"A container image identified by repository name and manifest digest."
+type VulnerabilityImage {
+	"The image repository name."
+	name: String!
+	"The immutable manifest digest."
+	digest: String!
+}
+
+"Counts over the full filtered selection of current findings."
+type VulnerabilityFindingFacets {
+	"Finding counts by severity."
+	countsBySeverity: VulnerabilitySeverityCounts!
+	"The number of findings with a known fixed version."
+	fixableFindings: Int!
+	"The number of findings whose vulnerability is listed in CISA KEV."
+	knownExploitedFindings: Int!
+	"Finding counts by package ecosystem across the full filtered selection, including any selected package type."
+	packageTypes: [StringFacetItem!]!
+	"Environment names and counts of unique workloads with at least one matching package finding. Ignores the environments filter and omits environments without matches."
+	affectedWorkloadEnvironments: [StringFacetItem!]!
+	"Counts of package findings with and without an assessment. Ignores the suppressed filter, including its default."
+	assessmentStatus: VulnerabilityAssessmentCounts!
+	"Package finding counts by severity. Ignores the severities filter."
+	severityOptions: VulnerabilitySeverityCounts!
+	"Counts of package findings with and without a known fixed version. Ignores the onlyWithFix filter."
+	fixAvailability: VulnerabilityFixAvailabilityCounts!
+}
+
+"Counts of matching package findings by assessment status, not counts of workloads."
+type VulnerabilityAssessmentCounts {
+	"Package findings that match suppressed: ONLY."
+	assessed: Int!
+	"Package findings that match suppressed: EXCLUDE."
+	unassessed: Int!
+}
+
+"Counts of matching package findings by availability of a known fixed version."
+type VulnerabilityFixAvailabilityCounts {
+	"Package findings that match onlyWithFix: true."
+	withFix: Int!
+	"Package findings without a known fixed version."
+	withoutFix: Int!
+}
+
+"Counts grouped by severity. The containing field specifies whether findings or unique vulnerabilities are counted."
+type VulnerabilitySeverityCounts {
+	"Items without a recognized severity."
+	unknown: Int!
+	"Low-severity items."
+	low: Int!
+	"Medium-severity items."
+	medium: Int!
+	"High-severity items."
+	high: Int!
+	"Critical-severity items."
+	critical: Int!
+}
+
+"Coverage counts for the selected, currently deployed workloads."
+type VulnerabilityCoverageCounts {
+	"The total number of workloads in the selection."
+	totalWorkloads: Int!
+	"Workloads with a completed scan. This does not mean they have no vulnerabilities."
+	scanned: Int!
+	"Workloads waiting for inventory, a package inventory or a scan."
+	pending: Int!
+	"Workloads whose image has no package inventory."
+	noSbom: Int!
+	"Workloads whose image has not been scanned successfully because of an error."
+	failed: Int!
+	"Workloads whose deployed image could not be resolved."
+	unresolvedImage: Int!
+}
+
+"Scan coverage of one workload's currently deployed image."
+type VulnerabilityCoverage {
+	"How far the deployed image has progressed towards a completed scan."
+	status: VulnerabilityCoverageStatus!
+	"The resolved image repository name, if known."
+	imageName: String
+	"The resolved image manifest digest, if known."
+	imageDigest: String
+	"The last successful scan time, if available."
+	scannedAt: Time
+	"The latest resolution, fetching or scanning error, if any."
+	error: String
+}
+
+"How far a deployed image has progressed towards vulnerability findings."
+enum VulnerabilityCoverageStatus {
+	"Waiting for inventory, a package inventory or a scan."
+	PENDING
+	"A scan completed. Findings from the last successful scan survive a failed rescan."
+	SCANNED
+	"No package inventory was found for the image."
+	NO_SBOM
+	"An error prevented the image's first successful scan."
+	FAILED
+	"The deployed image could not be resolved."
+	UNRESOLVED_IMAGE
+}
+
+"A workload owner's current assessment of a vulnerability finding."
+enum VulnerabilitySuppressionState {
+	"The workload is not affected by the vulnerability."
+	NOT_AFFECTED
+	"The finding is a false positive."
+	FALSE_POSITIVE
+	"The workload owner has accepted the risk."
+	ACCEPTED_RISK
+}
+
+"Advisory information shared by findings for the same vulnerability."
+type Vulnerability implements Node {
+	"The globally unique identifier of the advisory."
+	id: ID!
+	"The canonical vulnerability identifier."
+	identifier: String!
+	"Alternative identifiers for this vulnerability."
+	aliases: [String!]!
+	"The advisory title."
+	title: String!
+	"The advisory description."
+	description: String!
+	"Reference URLs supplied by the advisory sources."
+	references: [String!]!
+	"The estimated probability of exploitation, if available."
+	epss: VulnerabilityEpss
+	"Known exploited according to CISA KEV. False is not proof of no exploitation."
+	knownExploited: Boolean!
+}
+
+"An exploitation probability supplied by FIRST EPSS."
+type VulnerabilityEpss {
+	"The estimated probability of exploitation, between zero and one."
+	score: Float!
+	"The date of the probability estimate."
+	date: Date!
+}
+
+"Filters applied before assessment pagination."
+input VulnerabilitySuppressionFilter {
+	"Match a vulnerability identifier or alias."
+	vulnerabilityIdentifier: String
+	"Match an image repository name."
+	imageName: String
+}
+
+"Filter current assessments belonging to this team."
+input TeamVulnerabilitySuppressionsFilter {
+	"Match a vulnerability identifier or alias."
+	vulnerabilityIdentifier: String
+	"Match an image repository name."
+	imageName: String
+}
+
+"Filter current assessments belonging to this team in one environment."
+input TeamEnvironmentVulnerabilitySuppressionsFilter {
+	"Match a vulnerability identifier or alias."
+	vulnerabilityIdentifier: String
+	"Match an image repository name."
+	imageName: String
+}
+
+"A current assessment for one workload, image repository, package and vulnerability."
+type VulnerabilitySuppression implements Node {
+	"The globally unique identifier of the assessment."
+	id: ID!
+	"The application or job to which the assessment applies."
+	workload: Workload!
+	"The image repository name. The assessment survives image version changes."
+	imageName: String!
+	"The package URL without version, qualifiers or subpath."
+	packageKey: String!
+	"The advisory this assessment applies to."
+	vulnerability: Vulnerability!
+	"The current assessment state."
+	state: VulnerabilitySuppressionState!
+	"The workload owner's reason for the assessment."
+	reason: String!
+	"The identity of the actor who last set the assessment."
+	updatedBy: String!
+	"The time the assessment was last set."
+	updatedAt: Time!
+}
+
+"A bidirectionally paginated selection of workload assessments."
+type VulnerabilitySuppressionConnection {
+	"Assessments and their continuation cursors."
+	edges: [VulnerabilitySuppressionEdge!]!
+	"The assessments in the same order as edges."
+	nodes: [VulnerabilitySuppression!]!
+	"Pagination information and the full filtered total."
+	pageInfo: PageInfo!
+}
+
+"A workload assessment and the cursor immediately after it."
+type VulnerabilitySuppressionEdge {
+	"A cursor for continuing after this assessment with the same filter."
+	cursor: Cursor!
+	"The workload assessment."
+	node: VulnerabilitySuppression!
+}
+
+"Identifies an assessment within the mutation's team."
+input VulnerabilitySuppressionKeyInput {
+	"The environment where the assessment applies."
+	environment: String!
+	"The application or job name."
+	workload: String!
+	"The image repository name, without a tag or digest."
+	imageName: String!
+	"A package key or full package URL. Version, qualifiers and subpath are ignored."
+	packageKey: String!
+	"A vulnerability identifier or an alias identifying exactly one vulnerability."
+	vulnerabilityIdentifier: String!
+}
+
+"An assessment to set for a workload."
+input NewVulnerabilitySuppressionInput {
+	"The workload, image repository, package and vulnerability being assessed."
+	key: VulnerabilitySuppressionKeyInput!
+	"The workload owner's assessment."
+	state: VulnerabilitySuppressionState!
+	"A non-empty explanation for the assessment."
+	reason: String!
+}
+
+"An atomic batch of assessments for one team."
+input SetVulnerabilitySuppressionsInput {
+	"The team owning every assessment in the batch."
+	team: Slug!
+	"The assessments to set. At least one item is required."
+	items: [NewVulnerabilitySuppressionInput!]!
+}
+
+"An atomic batch of assessments to delete for one team."
+input DeleteVulnerabilitySuppressionsInput {
+	"The team owning every assessment in the batch."
+	team: Slug!
+	"The assessments to delete. Missing assessments are ignored."
+	keys: [VulnerabilitySuppressionKeyInput!]!
+}
+
+"The assessments set by the batch, using canonical package and vulnerability identifiers."
+type SetVulnerabilitySuppressionsPayload {
+	"The assessments as stored."
+	suppressions: [VulnerabilitySuppression!]!
+}
+
+"The assessments that existed and were deleted by the batch."
+type DeleteVulnerabilitySuppressionsPayload {
+	"The deleted assessments."
+	deleted: [VulnerabilitySuppressionSnapshot!]!
+}
+
+extend type Mutation {
+	"Set workload assessments atomically. Requires permission to update vulnerability assessments for the team."
+	setVulnerabilitySuppressions(
+		"The team and assessments to update."
+		input: SetVulnerabilitySuppressionsInput!
+	): SetVulnerabilitySuppressionsPayload!
+	"Delete workload assessments atomically. Requires permission to update vulnerability assessments for the team."
+	deleteVulnerabilitySuppressions(
+		"The team and assessments to delete."
+		input: DeleteVulnerabilitySuppressionsInput!
+	): DeleteVulnerabilitySuppressionsPayload!
+}
+
+"An assessment change recorded in the activity log."
+type VulnerabilitySuppressionActivityLogEntry implements ActivityLogEntry & Node {
+	"The globally unique identifier of the entry."
+	id: ID!
+	"The identity of the actor who changed the assessment."
+	actor: String!
+	"GitHub Actions OIDC claims when authenticated by a GitHub repository."
+	gitHubActorClaims: GitHubActorClaims
+	"The time the activity was recorded."
+	createdAt: Time!
+	"A summary of the assessment change."
+	message: String!
+	"The type of resource affected."
+	resourceType: ActivityLogEntryResourceType!
+	"The name of the affected workload."
+	resourceName: String!
+	"The team owning the assessment."
+	teamSlug: Slug
+	"The environment where the assessment applies."
+	environmentName: String
+	"The assessment as set, or as it existed before deletion."
+	data: VulnerabilitySuppressionActivityLogEntryData!
+}
+
+"The assessment associated with an activity log entry."
+type VulnerabilitySuppressionActivityLogEntryData {
+	"The assessment as set, or as it existed before deletion."
+	assessment: VulnerabilitySuppressionSnapshot!
+}
+
+"Stored assessment details, independent of the current workload or advisory."
+type VulnerabilitySuppressionSnapshot {
+	"The team owning the assessment at the time."
+	teamSlug: Slug!
+	"The environment where the assessment applied."
+	environmentName: String!
+	"The name of the affected workload."
+	workloadName: String!
+	"The image repository name."
+	imageName: String!
+	"The package URL without version, qualifiers or subpath."
+	packageKey: String!
+	"The stored vulnerability identifier."
+	vulnerabilityIdentifier: String!
+	"The recorded assessment state."
+	state: VulnerabilitySuppressionState!
+	"The workload owner's reason for the assessment."
+	reason: String!
+	"The identity of the actor who last set the assessment."
+	updatedBy: String!
+	"The time the assessment was last set."
+	updatedAt: Time!
+}
+
+extend enum ActivityLogEntryResourceType {
+	"A workload vulnerability assessment."
+	VULNERABILITY_SUPPRESSION
+}
+
+extend enum ActivityLogActivityType {
+	"A workload vulnerability assessment was set."
+	VULNERABILITY_SUPPRESSION_UPDATED
+	"A workload vulnerability assessment was deleted."
+	VULNERABILITY_SUPPRESSION_DELETED
+}
+
+extend enum ActivityLogEntryResourceType {
+	"All activity log entries related to vulnerabilities will use this resource type."
+	VULNERABILITY
+}
+
+"Severity recorded in a historical image vulnerability activity entry."
+enum ImageVulnerabilitySeverity {
+	"Low severity."
+	LOW
+	"Medium severity."
+	MEDIUM
+	"High severity."
+	HIGH
+	"Critical severity."
+	CRITICAL
+	"No severity was assigned."
+	UNASSIGNED
+}
+
+"Suppression state recorded in a historical image vulnerability activity entry."
+enum ImageVulnerabilitySuppressionState {
+	"Vulnerability is in triage."
+	IN_TRIAGE
+	"Vulnerability is resolved."
+	RESOLVED
+	"Vulnerability is marked as false positive."
+	FALSE_POSITIVE
+	"Vulnerability is marked as not affected."
+	NOT_AFFECTED
+}
+
+"Suppression details recorded in historical image vulnerability activity."
+type ImageVulnerabilitySuppression {
+	"Suppression state of the vulnerability."
+	state: ImageVulnerabilitySuppressionState!
+	"The reason for the suppression of the vulnerability."
+	reason: String!
+}
+
+"Details recorded when an image vulnerability assessment changed."
+type VulnerabilityActivityLogEntryData {
+	"The unique identifier of the vulnerability. E.g. CVE-****-****."
+	identifier: String!
+	"The severity of the vulnerability."
+	severity: ImageVulnerabilitySeverity!
+	"The package affected by the vulnerability."
+	package: String!
+	"The previous suppression state of the vulnerability."
+	previousSuppression: ImageVulnerabilitySuppression
+	"The new suppression state of the vulnerability."
+	newSuppression: ImageVulnerabilitySuppression
+}
+
+"A historical update to an image vulnerability assessment."
+type VulnerabilityUpdatedActivityLogEntry implements ActivityLogEntry & Node {
+	"""
+	ID of the entry.
+	"""
+	id: ID!
+
+	"""
+	The identity of the actor who performed the action. The value is either the name of a service account, or the email address of a user.
+	"""
+	actor: String!
+
+	"GitHub Actions OIDC claims when authenticated by a GitHub repository."
+	gitHubActorClaims: GitHubActorClaims
+
+	"""
+	Creation time of the entry.
+	"""
+	createdAt: Time!
+
+	"""
+	Message that summarizes the entry.
+	"""
+	message: String!
+
+	"""
+	Type of the resource that was affected by the action.
+	"""
+	resourceType: ActivityLogEntryResourceType!
+
+	"""
+	Name of the resource that was affected by the action.
+	"""
+	resourceName: String!
+
+	"""
+	The team slug that the entry belongs to.
+	"""
+	teamSlug: Slug
+
+	"""
+	The environment name that the entry belongs to.
+	"""
+	environmentName: String
+
+	"Data associated with the update."
+	data: VulnerabilityActivityLogEntryData!
+}
+
+extend enum ActivityLogActivityType {
+	"Activity log entry for when a vulnerability is updated."
+	VULNERABILITY_UPDATED
+}

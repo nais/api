@@ -12,15 +12,13 @@ mainTeam:addMember(staleUser)
 
 Helper.readK8sResources("k8s_resources/create_postgres_access")
 
-Test.gql("Postgres branches use local names and stay scoped to their Postgres", function(t)
+Test.gql("Postgres access targets the logical database", function(t)
 	t.addHeader("x-user-email", user:email())
 	t.query [[{ team(slug: "someteamname") { environment(name: "dev") {
-		postgres(name: "foobar") { activeBranch { name } branches { nodes { name postgres { name } } } branch(name: "recovered") { name postgres { name } } }
+		postgres(name: "foobar") { name state }
 	} } }]]
 	t.check { data = { team = { environment = { postgres = {
-		activeBranch = { name = "main" },
-		branches = { nodes = { { name = "main", postgres = { name = "foobar" } }, { name = "recovered", postgres = { name = "foobar" } } } },
-		branch = { name = "recovered", postgres = { name = "foobar" } },
+		name = "foobar", state = "AVAILABLE",
 	} } } } }
 end)
 
@@ -29,7 +27,7 @@ Test.gql("Create personal postgres access without authorization", function(t)
 	t.query [[
 		mutation CreatePostgresAccess {
 			createPostgresAccess(input: {
-				postgres: "foobar", branch: "main"
+				postgres: "foobar"
 				environmentName: "dev"
 				teamSlug: "someteamname"
 				accessLevel: READ
@@ -58,7 +56,7 @@ Test.gql("Create personal postgres access requires an audit reason", function(t)
 	t.query [[
 		mutation CreatePostgresAccess {
 			createPostgresAccess(input: {
-				postgres: "foobar", branch: "main"
+				postgres: "foobar"
 				environmentName: "dev"
 				teamSlug: "someteamname"
 				accessLevel: READ
@@ -86,7 +84,7 @@ Test.gql("Create personal postgres access rejects an unknown instance", function
 	t.query [[
 		mutation CreatePostgresAccess {
 			createPostgresAccess(input: {
-				postgres: "foobar", branch: "unknown"
+				postgres: "unknown"
 				environmentName: "dev"
 				teamSlug: "someteamname"
 				accessLevel: READ
@@ -101,8 +99,8 @@ Test.gql("Create personal postgres access rejects an unknown instance", function
 	t.check {
 		errors = {
 			{
-				extensions = { field = "branch" },
-				message = Contains("Could not find PostgresBranch"),
+				extensions = { field = "postgres" },
+				message = Contains("Could not find Postgres"),
 				path = { "createPostgresAccess" },
 			},
 		},
@@ -114,13 +112,13 @@ Test.gql("Create personal postgres access rejects a logical Postgres without a p
 	t.addHeader("x-user-email", user:email())
 	t.query [[
 		mutation { createPostgresAccess(input: {
-			postgres: "legacy-only", branch: "main", environmentName: "dev",
+			postgres: "legacy-only", environmentName: "dev",
 			teamSlug: "someteamname", accessLevel: READ,
 			reason: "Testing missing physical database instance"
 		}) { name } }
 	]]
 	t.check {
-		errors = { { extensions = { field = "branch" }, message = Contains("Could not find PostgresBranch"), path = { "createPostgresAccess" } } },
+		errors = { { extensions = { field = "postgres" }, message = Contains("is not available"), path = { "createPostgresAccess" } } },
 		data = Null,
 	}
 end)
@@ -130,7 +128,7 @@ Test.gql("Create personal postgres access rejects an unavailable instance", func
 	t.query [[
 		mutation CreatePostgresAccess {
 			createPostgresAccess(input: {
-				postgres: "progressing", branch: "main"
+				postgres: "progressing"
 				environmentName: "dev"
 				teamSlug: "someteamname"
 				accessLevel: READ
@@ -145,7 +143,7 @@ Test.gql("Create personal postgres access rejects an unavailable instance", func
 	t.check {
 		errors = {
 			{
-				extensions = { field = "branch" },
+				extensions = { field = "postgres" },
 				message = Contains("is not available"),
 				path = { "createPostgresAccess" },
 			},
@@ -159,7 +157,7 @@ Test.gql("Create personal postgres access", function(t)
 	t.query [[
 		mutation CreatePostgresAccess {
 			createPostgresAccess(input: {
-				postgres: "foobar", branch: "main"
+				postgres: "foobar"
 				environmentName: "dev"
 				teamSlug: "someteamname"
 				accessLevel: READWRITE
@@ -229,7 +227,7 @@ Test.gql("Requesting access again returns the live access instead of creating an
 	t.addHeader("x-user-email", creatorUser:email())
 	local request = [[
 		mutation { createPostgresAccess(input: {
-			postgres: "foobar", branch: "main", environmentName: "dev", teamSlug: "someteamname",
+			postgres: "foobar", environmentName: "dev", teamSlug: "someteamname",
 			accessLevel: READWRITE, reason: "Testing personal database access"
 		}) { name expiresAt } }
 	]]
@@ -249,7 +247,7 @@ Test.gql("Changing access level revokes and recreates live access", function(t)
 	for _, level in ipairs({ "READ", "READWRITE" }) do
 		t.query(string.format([[
 			mutation { createPostgresAccess(input: {
-				postgres: "foobar", branch: "main", environmentName: "dev", teamSlug: "someteamname",
+				postgres: "foobar", environmentName: "dev", teamSlug: "someteamname",
 				accessLevel: %s, reason: "Testing personal database access"
 			}) { name expiresAt } }
 		]], level))
@@ -268,25 +266,6 @@ Test.gql("Changing access level revokes and recreates live access", function(t)
 		{ message = Contains("Requested READ personal Postgres access for creator@usersen.com") },
 		{ message = Contains("Requested READWRITE personal Postgres access for creator@usersen.com") },
 	} } } } }
-end)
-
-Test.gql("Personal access targets a physical instance, even when its name differs from logical Postgres", function(t)
-	t.addHeader("x-user-email", user:email())
-	t.query [[
-		mutation { createPostgresAccess(input: {
-			postgres: "foobar", branch: "recovered", environmentName: "dev",
-			teamSlug: "someteamname", accessLevel: READ,
-			reason: "Testing access to a recovered instance"
-		}) { name } }
-	]]
-	t.check { data = { createPostgresAccess = { name = NotNull() } } }
-
-	t.query [[
-		query { team(slug: "someteamname") { environment(name: "dev") {
-			postgresAccess(name: "recovered-access") { postgresBranch { name } }
-		} } }
-	]]
-	t.check { data = { team = { environment = { postgresAccess = { postgresBranch = { name = "recovered" } } } } } }
 end)
 
 Test.gql("PostgresAccess status is visible to authorized team members", function(t)
@@ -439,7 +418,7 @@ Test.gql("An expired access is replaced in the same request", function(t)
 	t.addHeader("x-user-email", staleUser:email())
 	local request = [[
 		mutation { createPostgresAccess(input: {
-			postgres: "foobar", branch: "main", environmentName: "dev", teamSlug: "someteamname",
+			postgres: "foobar", environmentName: "dev", teamSlug: "someteamname",
 			accessLevel: READ, reason: "Testing personal database access"
 		}) { name } }
 	]]

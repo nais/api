@@ -2,6 +2,7 @@ package watcher
 
 import (
 	"context"
+	"fmt"
 	"slices"
 	"strings"
 
@@ -32,6 +33,12 @@ func WithTransformer(fn cache.TransformFunc) WatchOption {
 	}
 }
 
+func WithIndexers(indexers cache.Indexers) WatchOption {
+	return func(m *watcherSettings) {
+		m.indexers = indexers
+	}
+}
+
 func WithGVR(gvr schema.GroupVersionResource) WatchOption {
 	return func(m *watcherSettings) {
 		m.gvr = &gvr
@@ -47,6 +54,7 @@ func WithInformerFilter(labelSelector string) WatchOption {
 type watcherSettings struct {
 	converter           func(o *unstructured.Unstructured, environmentName string) (obj any, ok bool)
 	transformer         cache.TransformFunc
+	indexers            cache.Indexers
 	gvr                 *schema.GroupVersionResource
 	filterLabelSelector string
 }
@@ -100,6 +108,11 @@ func (w *Watcher[T]) Enabled() bool {
 	return false
 }
 
+// EnvironmentNames returns the environments this watcher watches.
+func (w *Watcher[T]) EnvironmentNames() []string {
+	return slices.Clone(w.environmentNames)
+}
+
 func (w *Watcher[T]) HasSynced(environmentName string) bool {
 	for _, watcher := range w.watchers {
 		if watcher.cluster == environmentName {
@@ -109,12 +122,24 @@ func (w *Watcher[T]) HasSynced(environmentName string) bool {
 	return false
 }
 
+func (w *Watcher[T]) WaitForCacheSync(ctx context.Context) bool {
+	synced := make([]cache.InformerSynced, 0, len(w.watchers))
+	for _, wat := range w.watchers {
+		synced = append(synced, wat.informer.Informer().HasSynced)
+	}
+	return cache.WaitForCacheSync(ctx.Done(), synced...)
+}
+
 func (w *Watcher[T]) add(cluster string, obj T) {
 	if w.onAdd != nil {
 		w.onAdd(cluster, obj)
 	}
 
-	w.resourceCounter.Add(context.TODO(), 1, metric.WithAttributes(attribute.String("type", w.watchedType), attribute.String("action", "add")))
+	w.resourceCounter.Add(context.TODO(), 1, metric.WithAttributes(
+		attribute.String("type", w.watchedType),
+		attribute.String("action", "add"),
+		attribute.String("cluster", cluster),
+	))
 	w.log.WithFields(logrus.Fields{
 		"cluster":   cluster,
 		"name":      obj.GetName(),
@@ -127,7 +152,11 @@ func (w *Watcher[T]) remove(cluster string, obj T) {
 		w.onRemove(cluster, obj)
 	}
 
-	w.resourceCounter.Add(context.TODO(), 1, metric.WithAttributes(attribute.String("type", w.watchedType), attribute.String("action", "remove")))
+	w.resourceCounter.Add(context.TODO(), 1, metric.WithAttributes(
+		attribute.String("type", w.watchedType),
+		attribute.String("action", "remove"),
+		attribute.String("cluster", cluster),
+	))
 	w.log.WithFields(logrus.Fields{
 		"cluster":   cluster,
 		"name":      obj.GetName(),
@@ -140,7 +169,11 @@ func (w *Watcher[T]) update(cluster string, obj T) {
 	if w.onUpdate != nil {
 		w.onUpdate(cluster, obj)
 	}
-	w.resourceCounter.Add(context.TODO(), 1, metric.WithAttributes(attribute.String("type", w.watchedType), attribute.String("action", "update")))
+	w.resourceCounter.Add(context.TODO(), 1, metric.WithAttributes(
+		attribute.String("type", w.watchedType),
+		attribute.String("action", "update"),
+		attribute.String("cluster", cluster),
+	))
 	w.log.WithFields(logrus.Fields{
 		"cluster":   cluster,
 		"name":      obj.GetName(),
@@ -169,6 +202,26 @@ func (w *Watcher[T]) All() []*EnvironmentWrapper[T] {
 
 	}
 
+	return ret
+}
+
+func (w *Watcher[T]) GetByIndex(indexName, value string) []*EnvironmentWrapper[T] {
+	ret := make([]*EnvironmentWrapper[T], 0)
+	for _, wat := range w.watchers {
+		objs, err := wat.informer.Informer().GetIndexer().ByIndex(indexName, value)
+		if err != nil {
+			w.log.WithError(err).Error("looking up indexed objects")
+			continue
+		}
+		for _, obj := range objs {
+			if o, ok := wat.convert(obj.(*unstructured.Unstructured)); ok {
+				ret = append(ret, &EnvironmentWrapper[T]{Obj: o, Cluster: wat.cluster})
+			}
+		}
+	}
+	slices.SortFunc(ret, func(i, j *EnvironmentWrapper[T]) int {
+		return strings.Compare(i.GetName(), j.GetName())
+	})
 	return ret
 }
 
@@ -252,6 +305,14 @@ func (w *Watcher[T]) GetByCluster(cluster string, filter ...Filter) []*Environme
 }
 
 func (w *Watcher[T]) GetByNamespace(namespace string, filter ...Filter) []*EnvironmentWrapper[T] {
+	return w.getByNamespace(namespace, nil, filter...)
+}
+
+func (w *Watcher[T]) GetByNamespaceWithFields(namespace string, fields ...[]string) []*EnvironmentWrapper[T] {
+	return w.getByNamespace(namespace, fields)
+}
+
+func (w *Watcher[T]) getByNamespace(namespace string, fields [][]string, filter ...Filter) []*EnvironmentWrapper[T] {
 	opts := &filterOptions{
 		labels: labels.Everything(),
 	}
@@ -274,6 +335,14 @@ func (w *Watcher[T]) GetByNamespace(namespace string, filter ...Filter) []*Envir
 
 		for _, obj := range objs {
 			uo := obj.(*unstructured.Unstructured)
+			if len(fields) > 0 {
+				projected, err := projectFields(uo, fields)
+				if err != nil {
+					w.log.WithError(err).WithField("name", uo.GetName()).Error("projecting object fields")
+					continue
+				}
+				uo = projected
+			}
 			if o, ok := wat.convert(uo); ok {
 				if opts.withoutDeleted && uo.GetDeletionTimestamp() != nil {
 					continue
@@ -291,6 +360,25 @@ func (w *Watcher[T]) GetByNamespace(namespace string, filter ...Filter) []*Envir
 	})
 
 	return ret
+}
+
+func projectFields(obj *unstructured.Unstructured, fields [][]string) (*unstructured.Unstructured, error) {
+	projected := &unstructured.Unstructured{Object: map[string]any{}}
+	projected.SetName(obj.GetName())
+	projected.SetNamespace(obj.GetNamespace())
+	for _, field := range fields {
+		value, found, err := unstructured.NestedFieldNoCopy(obj.Object, field...)
+		if err != nil {
+			return nil, fmt.Errorf("read %s: %w", strings.Join(field, "."), err)
+		}
+		if !found {
+			continue
+		}
+		if err := unstructured.SetNestedField(projected.Object, value, field...); err != nil {
+			return nil, fmt.Errorf("copy %s: %w", strings.Join(field, "."), err)
+		}
+	}
+	return projected, nil
 }
 
 // Delete will delete the resource using an imperonated client.

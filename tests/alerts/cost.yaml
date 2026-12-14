@@ -1,0 +1,67 @@
+rule_files:
+  - rules.yaml
+
+evaluation_interval: 1m
+
+tests:
+  - name: No first success alerts after four hours and recovers on success
+    interval: 1h
+    input_series:
+      - series: 'nais_api_cost_updater_last_success_timestamp_seconds{container="nais-api"}'
+        values: "_x5 18000x3"
+    alert_rule_test:
+      - eval_time: 3h59m
+        alertname: Cost updater has not updated cost in 24 hours
+        exp_alerts: []
+      - eval_time: 4h
+        alertname: Cost updater has not updated cost in 24 hours
+        exp_alerts: &cost_alert
+          - exp_labels:
+              namespace: nais-system
+              severity: warning
+            exp_annotations:
+              consequence: Cost information may be outdated.
+              action: Check logs in nais-api
+      - eval_time: 5h
+        alertname: Cost updater has not updated cost in 24 hours
+        exp_alerts: []
+
+  - name: Regular successes keep the alert quiet, but a stalled timestamp alerts
+    interval: 1h
+    input_series:
+      - series: 'nais_api_cost_updater_last_success_timestamp_seconds{container="nais-api"}'
+        values: "0+3600x30 108000x27 212400"
+    alert_rule_test:
+      - eval_time: 30h
+        alertname: Cost updater has not updated cost in 24 hours
+        exp_alerts: []
+      - eval_time: 57h59m
+        alertname: Cost updater has not updated cost in 24 hours
+        exp_alerts: []
+      - eval_time: 58h
+        alertname: Cost updater has not updated cost in 24 hours
+        exp_alerts: *cost_alert
+      - eval_time: 59h
+        alertname: Cost updater has not updated cost in 24 hours
+        exp_alerts: []
+
+  - name: The last success stays valid across a leader restart and expires without a new success
+    interval: 1h
+    input_series:
+      - series: 'nais_api_cost_updater_last_success_timestamp_seconds{container="nais-api",pod="old-leader"}'
+        values: "0 stale"
+      - series: 'nais_api_cost_updater_last_success_timestamp_seconds{container="nais-api",pod="new-leader"}'
+        values: "_x29 104400"
+    alert_rule_test:
+      - eval_time: 5h
+        alertname: Cost updater has not updated cost in 24 hours
+        exp_alerts: []
+      - eval_time: 27h59m
+        alertname: Cost updater has not updated cost in 24 hours
+        exp_alerts: []
+      - eval_time: 28h
+        alertname: Cost updater has not updated cost in 24 hours
+        exp_alerts: *cost_alert
+      - eval_time: 29h
+        alertname: Cost updater has not updated cost in 24 hours
+        exp_alerts: []

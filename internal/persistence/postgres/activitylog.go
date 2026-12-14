@@ -12,9 +12,6 @@ const (
 	activityLogEntryActionGrantAccess                 activitylog.ActivityLogEntryAction = "GRANT_ACCESS"
 	activityLogEntryActionCreatePersonalAccess        activitylog.ActivityLogEntryAction = "CREATE_PERSONAL_ACCESS"
 	activityLogEntryActionGetPersonalAccessConnection activitylog.ActivityLogEntryAction = "GET_PERSONAL_ACCESS_CONNECTION"
-	activityLogEntryActionBranchCreated               activitylog.ActivityLogEntryAction = "BRANCH_CREATED"
-	activityLogEntryActionBranchActivated             activitylog.ActivityLogEntryAction = "BRANCH_ACTIVATED"
-	activityLogEntryActionBranchDeleted               activitylog.ActivityLogEntryAction = "BRANCH_DELETED"
 
 	ActivityLogEntryResourceTypePostgres activitylog.ActivityLogEntryResourceType = "POSTGRES"
 )
@@ -22,23 +19,67 @@ const (
 func init() {
 	activitylog.RegisterTransformer(ActivityLogEntryResourceTypePostgres, transformPostgresActivityLogEntry)
 
-	activitylog.RegisterFilter("POSTGRES_GRANT_ACCESS", activityLogEntryActionGrantAccess, ActivityLogEntryResourceTypePostgres)
-	activitylog.RegisterFilter("POSTGRES_PERSONAL_ACCESS_CREATED", activityLogEntryActionCreatePersonalAccess, ActivityLogEntryResourceTypePostgres)
-	activitylog.RegisterFilter("POSTGRES_PERSONAL_ACCESS_CONNECTION", activityLogEntryActionGetPersonalAccessConnection, ActivityLogEntryResourceTypePostgres)
-	activitylog.RegisterFilter("POSTGRES_CREATED", activitylog.ActivityLogEntryActionCreated, ActivityLogEntryResourceTypePostgres)
-	activitylog.RegisterFilter("POSTGRES_UPDATED", activitylog.ActivityLogEntryActionUpdated, ActivityLogEntryResourceTypePostgres)
-	activitylog.RegisterFilter("POSTGRES_DELETED", activitylog.ActivityLogEntryActionDeleted, ActivityLogEntryResourceTypePostgres)
-	activitylog.RegisterFilter("POSTGRES_DELETION_REQUESTED", activityLogEntryActionDeletionRequested, ActivityLogEntryResourceTypePostgres)
-	activitylog.RegisterFilter("POSTGRES_BRANCH_CREATED", activityLogEntryActionBranchCreated, ActivityLogEntryResourceTypePostgres)
-	activitylog.RegisterFilter("POSTGRES_BRANCH_ACTIVATED", activityLogEntryActionBranchActivated, ActivityLogEntryResourceTypePostgres)
-	activitylog.RegisterFilter("POSTGRES_BRANCH_DELETED", activityLogEntryActionBranchDeleted, ActivityLogEntryResourceTypePostgres)
+	activitylog.RegisterActivityType(
+		"POSTGRES_GRANT_ACCESS",
+		activityLogEntryActionGrantAccess,
+		ActivityLogEntryResourceTypePostgres,
+		"Triggered when temporary access to Postgres is granted.",
+	)
+	activitylog.RegisterActivityType(
+		"POSTGRES_PERSONAL_ACCESS_CREATED",
+		activityLogEntryActionCreatePersonalAccess,
+		ActivityLogEntryResourceTypePostgres,
+		"Triggered when personal access to Postgres is requested.",
+	)
+	activitylog.RegisterActivityType(
+		"POSTGRES_PERSONAL_ACCESS_CONNECTION",
+		activityLogEntryActionGetPersonalAccessConnection,
+		ActivityLogEntryResourceTypePostgres,
+		"Triggered when connection details for personal Postgres access are retrieved.",
+	)
+	activitylog.RegisterActivityType(
+		"POSTGRES_CREATED",
+		activitylog.ActivityLogEntryActionCreated,
+		ActivityLogEntryResourceTypePostgres,
+		"Triggered when a Postgres instance is created.",
+	)
+	activitylog.RegisterActivityType(
+		"POSTGRES_UPDATED",
+		activitylog.ActivityLogEntryActionUpdated,
+		ActivityLogEntryResourceTypePostgres,
+		"Triggered when a Postgres instance is updated.",
+	)
+	activitylog.RegisterActivityType(
+		"POSTGRES_DELETED",
+		activitylog.ActivityLogEntryActionDeleted,
+		ActivityLogEntryResourceTypePostgres,
+		"Triggered when a Postgres is deleted.",
+	)
+	activitylog.RegisterActivityType(
+		"POSTGRES_DELETION_REQUESTED",
+		activityLogEntryActionDeletionRequested,
+		ActivityLogEntryResourceTypePostgres,
+		"Triggered when deletion of a Postgres instance is requested; cleanup is pending.",
+	)
 }
 
 func transformPostgresActivityLogEntry(entry activitylog.GenericActivityLogEntry) (activitylog.ActivityLogEntry, error) {
 	switch entry.Action {
 	case activitylog.ActivityLogEntryActionCreated:
+		message := "Created Postgres"
+		if len(entry.Data) > 0 {
+			data, err := activitylog.UnmarshalData[PostgresCreatedActivityLogEntryData](entry)
+			if err != nil {
+				return nil, fmt.Errorf("transforming Postgres creation data: %w", err)
+			}
+			if data.Recovery != nil {
+				message = fmt.Sprintf("Requested Postgres recovery from %s to %s", data.Recovery.SourcePostgres, data.Recovery.TargetTime.UTC().Format(time.RFC3339))
+			} else if data.BackupName != nil && *data.BackupName != "" {
+				message = fmt.Sprintf("Requested Postgres recovery from backup %s", *data.BackupName)
+			}
+		}
 		return PostgresCreatedActivityLogEntry{
-			GenericActivityLogEntry: entry.WithMessage("Created Postgres"),
+			GenericActivityLogEntry: entry.WithMessage(message),
 		}, nil
 	case activitylog.ActivityLogEntryActionUpdated:
 		data, err := activitylog.UnmarshalData[PostgresUpdatedActivityLogEntryData](entry)
@@ -51,7 +92,7 @@ func transformPostgresActivityLogEntry(entry activitylog.GenericActivityLogEntry
 		}, nil
 	case activitylog.ActivityLogEntryActionDeleted:
 		return PostgresDeletedActivityLogEntry{
-			GenericActivityLogEntry: entry.WithMessage("Deleted Postgres branch (name unavailable)"),
+			GenericActivityLogEntry: entry.WithMessage("Deleted Postgres"),
 		}, nil
 	case activityLogEntryActionDeletionRequested:
 		return PostgresDeletedActivityLogEntry{
@@ -89,52 +130,9 @@ func transformPostgresActivityLogEntry(entry activitylog.GenericActivityLogEntry
 		return PostgresPersonalAccessConnectionActivityLogEntry{
 			GenericActivityLogEntry: entry.WithMessage("Retrieved personal Postgres connection materials"),
 		}, nil
-	case activityLogEntryActionBranchCreated, activityLogEntryActionBranchActivated, activityLogEntryActionBranchDeleted:
-		data, err := activitylog.UnmarshalData[PostgresBranchActivityLogEntryData](entry)
-		if err != nil {
-			return nil, fmt.Errorf("transforming postgres branch activity log entry data: %w", err)
-		}
-		switch entry.Action {
-		case activityLogEntryActionBranchCreated:
-			return PostgresBranchCreatedActivityLogEntry{
-				GenericActivityLogEntry: entry.WithMessage(fmt.Sprintf("Postgres branch created: %s", data.Branch)),
-				Data:                    data,
-			}, nil
-		case activityLogEntryActionBranchActivated:
-			return PostgresBranchActivatedActivityLogEntry{
-				GenericActivityLogEntry: entry.WithMessage(fmt.Sprintf("Postgres branch activated: %s", data.Branch)),
-				Data:                    data,
-			}, nil
-		default:
-			return PostgresBranchDeletedActivityLogEntry{
-				GenericActivityLogEntry: entry.WithMessage(fmt.Sprintf("Postgres branch deleted: %s", data.Branch)),
-				Data:                    data,
-			}, nil
-		}
 	default:
 		return nil, fmt.Errorf("unsupported postgres activity log entry action: %q", entry.Action)
 	}
-}
-
-type PostgresBranchCreatedActivityLogEntry struct {
-	activitylog.GenericActivityLogEntry
-	Data *PostgresBranchActivityLogEntryData `json:"data"`
-}
-
-type PostgresBranchActivatedActivityLogEntry struct {
-	activitylog.GenericActivityLogEntry
-	Data *PostgresBranchActivityLogEntryData `json:"data"`
-}
-
-type PostgresBranchDeletedActivityLogEntry struct {
-	activitylog.GenericActivityLogEntry
-	Data *PostgresBranchActivityLogEntryData `json:"data"`
-}
-
-type PostgresBranchActivityLogEntryData struct {
-	Branch       string     `json:"branch"`
-	SourceBranch *string    `json:"sourceBranch,omitempty"`
-	TargetTime   *time.Time `json:"targetTime,omitempty"`
 }
 
 type PostgresDeletedActivityLogEntry struct {
@@ -143,6 +141,14 @@ type PostgresDeletedActivityLogEntry struct {
 
 type PostgresCreatedActivityLogEntry struct {
 	activitylog.GenericActivityLogEntry
+}
+
+type PostgresCreatedActivityLogEntryData struct {
+	Recovery       *PostgresRecoveryInput `json:"recovery,omitempty"`
+	SourceUID      string                 `json:"sourceUID,omitempty"`
+	BackupName     *string                `json:"backupName,omitempty"`
+	BackupUID      string                 `json:"backupUID,omitempty"`
+	SourcePostgres string                 `json:"sourcePostgres,omitempty"`
 }
 
 type PostgresUpdatedActivityLogEntry struct {

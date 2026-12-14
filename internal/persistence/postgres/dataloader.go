@@ -13,21 +13,35 @@ type ctxKey int
 
 const loadersKey ctxKey = iota
 
+type LoaderOption func(*loaders)
+
+func WithBackupArchiveStore(store BackupArchiveStore) LoaderOption {
+	return func(l *loaders) {
+		l.backupArchiveStore = store
+	}
+}
+
 func NewLoaderContext(
 	ctx context.Context,
-	postgresBranchWatcher *watcher.Watcher[*PostgresBranch],
 	postgresWatcher *watcher.Watcher[*Postgres],
+	postgresBackupWatcher *watcher.Watcher[*PostgresBackup],
 	auditLogProjectID string,
 	auditLogLocation string,
 	tenantName string,
 	clients map[string]dynamic.Interface,
+	opts ...LoaderOption,
 ) context.Context {
-	return context.WithValue(ctx, loadersKey, newLoaders(postgresBranchWatcher, postgresWatcher, auditLogProjectID, auditLogLocation, tenantName, clients))
+	l := newLoaders(postgresWatcher, postgresBackupWatcher, auditLogProjectID, auditLogLocation, tenantName, clients)
+	for _, opt := range opts {
+		opt(l)
+	}
+	return context.WithValue(ctx, loadersKey, l)
 }
 
 type loaders struct {
-	postgresBranchWatcher *watcher.Watcher[*PostgresBranch]
 	postgresWatcher       *watcher.Watcher[*Postgres]
+	postgresBackupWatcher *watcher.Watcher[*PostgresBackup]
+	backupArchiveStore    BackupArchiveStore
 	auditLogProjectID     string
 	auditLogLocation      string
 	tenantName            string
@@ -35,16 +49,16 @@ type loaders struct {
 }
 
 func newLoaders(
-	postgresBranchWatcher *watcher.Watcher[*PostgresBranch],
 	postgresWatcher *watcher.Watcher[*Postgres],
+	postgresBackupWatcher *watcher.Watcher[*PostgresBackup],
 	auditLogProjectID string,
 	auditLogLocation string,
 	tenantName string,
 	clients map[string]dynamic.Interface,
 ) *loaders {
 	return &loaders{
-		postgresBranchWatcher: postgresBranchWatcher,
 		postgresWatcher:       postgresWatcher,
+		postgresBackupWatcher: postgresBackupWatcher,
 		auditLogProjectID:     auditLogProjectID,
 		auditLogLocation:      auditLogLocation,
 		tenantName:            tenantName,
@@ -58,28 +72,26 @@ func GetAuditLogConfig(ctx context.Context) (projectID, location string) {
 	return loaders.auditLogProjectID, loaders.auditLogLocation
 }
 
-func NewPostgresBranchWatcher(ctx context.Context, mgr *watcher.Manager) *watcher.Watcher[*PostgresBranch] {
-	w := watcher.Watch(mgr, &PostgresBranch{}, watcher.WithConverter(func(o *unstructured.Unstructured, environmentName string) (obj any, ok bool) {
-		ret, err := toPostgresBranch(o, environmentName)
-		if err != nil {
-			return nil, false
-		}
-		return ret, true
-	}), watcher.WithGVR(schema.GroupVersionResource{
-		Group:    "nais.io",
-		Version:  "v1",
-		Resource: "postgresbranches",
-	}))
-	w.Start(ctx)
-	return w
-}
-
 func NewPostgresWatcher(ctx context.Context, mgr *watcher.Manager) *watcher.Watcher[*Postgres] {
 	w := watcher.Watch(mgr, &Postgres{}, watcher.WithConverter(func(o *unstructured.Unstructured, environmentName string) (obj any, ok bool) {
 		ret, err := toPostgres(o, environmentName)
 		return ret, err == nil
 	}), watcher.WithGVR(schema.GroupVersionResource{
 		Group: "nais.io", Version: "v1", Resource: "postgres",
+	}))
+	w.Start(ctx)
+	return w
+}
+
+func NewPostgresBackupWatcher(ctx context.Context, mgr *watcher.Manager) *watcher.Watcher[*PostgresBackup] {
+	w := watcher.Watch(mgr, &PostgresBackup{}, watcher.WithConverter(func(o *unstructured.Unstructured, environmentName string) (obj any, ok bool) {
+		if o.GetDeletionTimestamp() != nil {
+			return nil, false
+		}
+		ret, err := toPostgresBackup(o, environmentName)
+		return ret, err == nil
+	}), watcher.WithGVR(schema.GroupVersionResource{
+		Group: "nais.io", Version: "v1", Resource: "postgresbackups",
 	}))
 	w.Start(ctx)
 	return w

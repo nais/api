@@ -14,6 +14,7 @@ import (
 	aiven_service "github.com/aiven/go-client-codegen"
 	"github.com/joho/godotenv"
 	"github.com/nais/api/internal/activitylog"
+	"github.com/nais/api/internal/activitylog/webhook"
 	"github.com/nais/api/internal/apply"
 	"github.com/nais/api/internal/auth/authn"
 	"github.com/nais/api/internal/auth/middleware"
@@ -41,7 +42,6 @@ import (
 	"github.com/nais/api/internal/thirdparty/hookd"
 	fakehookd "github.com/nais/api/internal/thirdparty/hookd/fake"
 	"github.com/nais/api/internal/unleash"
-	"github.com/nais/api/internal/vulnerability"
 	"github.com/sethvargo/go-envconfig"
 	"github.com/sirupsen/logrus"
 	"golang.org/x/sync/errgroup"
@@ -174,11 +174,18 @@ func run(ctx context.Context, cfg *Config, log logrus.FieldLogger) error {
 	}
 	pubsubTopic := pubsubClient.Topic(cfg.PubSub.APITopic)
 
+	usersyncLog := log.WithField("subsystem", "usersync")
+	userSync, err := newUsersyncer(ctx, pool, cfg, usersyncLog)
+	if err != nil {
+		return fmt.Errorf("set up usersyncer: %w", err)
+	}
+
 	graphHandler, err := graph.NewHandler(gengql.Config{
 		Resolvers: graph.NewResolver(
 			cfg.Tenant,
 			&graph.TopicWrapper{Topic: pubsubTopic},
 			graph.WithLogger(log),
+			graph.WithUserSync(userSync),
 		),
 		Complexity: gengql.NewComplexityRoot(),
 	}, log.WithField("subsystem", "graph"))
@@ -210,17 +217,17 @@ func run(ctx context.Context, cfg *Config, log logrus.FieldLogger) error {
 		return err
 	}
 
-	vulnMgr, err := vulnerability.NewManager(
-		ctx,
-		cfg.VulnerabilitiesAPI.Endpoint,
-		cfg.VulnerabilitiesAPI.ServiceAccount,
-		log.WithField("subsystem", "vulnerability"),
-	)
+	var mgmtK8sClient k8s.Interface
+	v0sMgr, err := newV0sManager(cfg, watchers, log)
 	if err != nil {
 		return err
 	}
+	defer func() {
+		if err := v0sMgr.Close(); err != nil {
+			log.WithError(err).Warn("close v0s client")
+		}
+	}()
 
-	var mgmtK8sClient k8s.Interface
 	if cfg.Fakes.WithFakeKubernetes || cfg.Fakes.WithFakeManagementKubernetes {
 		mgmtK8sClient = k8sfake.NewSimpleClientset()
 	} else {
@@ -251,6 +258,19 @@ func run(ctx context.Context, cfg *Config, log logrus.FieldLogger) error {
 	notifier := notify.New(pool, log.WithField("subsystem", "notifier"))
 	go notifier.Run(ctx)
 
+	// Webhook dispatcher — drains the webhook_events outbox table on PG NOTIFY
+	webhookDispatcher, err := webhook.NewDispatcher(pool, notifier, "https://console."+cfg.Tenant+".cloud.nais.io/cloudevents", cfg.Fakes.WithInsecureWebhookURLs, watchers.IngressWatcher, log)
+	if err != nil {
+		return fmt.Errorf("creating webhook dispatcher: %w", err)
+	}
+	wg.Go(func() error {
+		if !watchers.IngressWatcher.WaitForCacheSync(ctx) {
+			return ctx.Err()
+		}
+		webhookDispatcher.Run(ctx)
+		return nil
+	})
+
 	if !cfg.Fakes.WithFakeKubernetes {
 		k8sClients, err := kubernetes.NewClientSets(clusterConfig)
 		if err != nil {
@@ -258,14 +278,14 @@ func run(ctx context.Context, cfg *Config, log logrus.FieldLogger) error {
 		}
 
 		log.WithField("envs", len(k8sClients)).Info("Start event watcher")
-		eventWatcher, err := event.NewWatcher(pool, pubsubClient.Subscription(cfg.PubSub.EventsSubscription), k8sClients, watchers.PodWatcher, watcherMgr.ResourceMappers(), log.WithField("subsystem", "event_watcher"))
+		eventWatcher, err := event.NewWatcher(pool, pubsubClient.Subscription(cfg.PubSub.EventsSubscription), k8sClients, watchers.PodWatcher, watchers.ReplicaSetWatcher, watchers.RunWatcher, watcherMgr.ResourceMappers(), log.WithField("subsystem", "event_watcher"))
 		if err != nil {
 			return fmt.Errorf("creating event watcher: %w", err)
 		}
 		go eventWatcher.Run(ctx)
 	} else {
 		log.Info("Start fake event watcher")
-		eventWatcher, err := event.NewWatcher(pool, pubsubClient.Subscription(cfg.PubSub.EventsSubscription), nil, watchers.PodWatcher, watcherMgr.ResourceMappers(), log.WithField("subsystem", "event_watcher"))
+		eventWatcher, err := event.NewWatcher(pool, pubsubClient.Subscription(cfg.PubSub.EventsSubscription), nil, watchers.PodWatcher, watchers.ReplicaSetWatcher, watchers.RunWatcher, watcherMgr.ResourceMappers(), log.WithField("subsystem", "event_watcher"))
 		if err != nil {
 			return fmt.Errorf("creating event watcher: %w", err)
 		}
@@ -323,17 +343,20 @@ func run(ctx context.Context, cfg *Config, log logrus.FieldLogger) error {
 		serviceMaintenanceManager,
 		aivenClient,
 		cfg.Aiven.Projects,
-		vulnMgr,
+		cfg.KafkaEnvironments,
+		v0sMgr,
 		cfg.Tenant,
 		cfg.K8s.AllClusterNames(),
 		hookdClient,
 		cfg.Unleash,
 		cfg.K8s.AllClusterNames(),
-		cfg.Logging.DefaultLogDestinations(),
+		cfg.Logging.Destinations,
 		notifier,
 		lokiClient,
 		cfg.AuditLog.ProjectID,
 		cfg.AuditLog.Location,
+		cfg.GoogleServiceAccountEmail,
+		webhookDispatcher,
 		log.WithField("subsystem", "http"),
 	)
 	if err != nil {
@@ -384,8 +407,6 @@ func run(ctx context.Context, cfg *Config, log logrus.FieldLogger) error {
 	wg.Go(func() error {
 		return restserver.Run(ctx, restserver.Config{
 			ListenAddress:        cfg.RestListenAddress,
-			Pool:                 pool,
-			PreSharedKey:         cfg.RestPreSharedKey,
 			DynamicClient:        dynamicClientFactory,
 			ContextMiddleware:    contextDependencies,
 			JWTMiddleware:        jwtMiddleware,
@@ -399,16 +420,18 @@ func run(ctx context.Context, cfg *Config, log logrus.FieldLogger) error {
 	})
 
 	wg.Go(func() error {
-		if err := grpc.Run(ctx, cfg.GRPCListenAddress, pool, watchers.SqlDatabaseWatcher, watchers.PostgresBranchWatcher, log.WithField("subsystem", "grpc")); err != nil {
+		if err := grpc.Run(ctx, cfg.GRPCListenAddress, pool, watchers.SqlDatabaseWatcher, watchers.PostgresWatcher, watchers.AppWatcher, watchers.JobWatcher, log.WithField("subsystem", "grpc")); err != nil {
 			log.WithError(err).Errorf("error in GRPC server")
 			return err
 		}
 		return nil
 	})
 
-	wg.Go(func() error {
-		return runUsersync(ctx, pool, cfg, log.WithField("subsystem", "usersync"))
-	})
+	if userSync != nil {
+		wg.Go(func() error {
+			return runUsersync(ctx, userSync, cfg.Usersync.Interval, usersyncLog)
+		})
+	}
 
 	wg.Go(func() error {
 		return costUpdater(ctx, pool, cfg, log.WithField("subsystem", "cost_updater"))
@@ -416,6 +439,16 @@ func run(ctx context.Context, cfg *Config, log logrus.FieldLogger) error {
 
 	wg.Go(func() error {
 		deployment.RunCleaner(ctx, pool, log.WithField("subsystem", "deployment_cleaner"))
+		return nil
+	})
+
+	wg.Go(func() error {
+		webhook.RunCleaner(ctx, pool, log.WithField("subsystem", "webhook_cleaner"))
+		return nil
+	})
+
+	wg.Go(func() error {
+		event.RunCleaner(ctx, pool, log.WithField("subsystem", "workload_event_cleaner"))
 		return nil
 	})
 
@@ -447,14 +480,13 @@ func run(ctx context.Context, cfg *Config, log logrus.FieldLogger) error {
 		checker.Config{
 			AivenClient:    aivenClient,
 			CloudSQLClient: sqlAdminService,
-			V13sClient:     vulnMgr.Client,
+			V0sClient:      v0sMgr.Vulnerabilities,
 			Tenant:         cfg.Tenant,
 			Clusters:       cfg.K8s.AllClusterNames(),
 			BifrostClient:  bifrostClient,
 		},
 		pool,
 		watchers,
-		cfg.VulnerabilitiesAPI.Endpoint == vulnerability.FakeVulnerabilitiesAPIURL,
 		log.WithField("subsystem", "issue_checker"),
 	)
 	if err != nil {
@@ -480,7 +512,7 @@ func run(ctx context.Context, cfg *Config, log logrus.FieldLogger) error {
 	}()
 
 	select {
-	case <-time.After(10 * time.Second):
+	case <-time.After(30 * time.Second):
 		log.Warn("timed out waiting for graceful shutdown")
 	case err := <-ch:
 		return err

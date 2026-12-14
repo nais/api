@@ -27,6 +27,11 @@ extend type Query {
 		Ordering options for items returned from the connection.
 		"""
 		orderBy: UserOrder
+
+		"""
+		Filter the list of users.
+		"""
+		filter: UserFilter
 	): UserConnection!
 
 	"""
@@ -38,6 +43,41 @@ extend type Query {
 	The currently authenticated user.
 	"""
 	me: AuthenticatedUser!
+}
+
+extend type Mutation {
+	"Grants a user global admin access. Requires a global admin."
+	grantUserAdmin("The user to grant access to." input: GrantUserAdminInput!): GrantUserAdminPayload!
+
+	"Revokes a user's global admin access. Requires a global admin."
+	revokeUserAdmin(
+		"The user to revoke access from."
+		input: RevokeUserAdminInput!
+	): RevokeUserAdminPayload!
+}
+
+"Input for granting a user global admin access."
+input GrantUserAdminInput {
+	"The email address of the user."
+	userEmail: String!
+}
+
+"Result of granting global admin access."
+type GrantUserAdminPayload {
+	"The user after the grant."
+	user: User!
+}
+
+"Input for revoking a user's global admin access."
+input RevokeUserAdminInput {
+	"The email address of the user."
+	userEmail: String!
+}
+
+"Result of revoking global admin access."
+type RevokeUserAdminPayload {
+	"The user after the revocation."
+	user: User!
 }
 
 """
@@ -63,6 +103,11 @@ type User implements Node {
 	The external ID of the user. This value is managed by the platform.
 	"""
 	externalID: String!
+
+	"""
+	Whether this is a tenant user or a Nais user. Null if the source has not been recorded yet.
+	"""
+	source: UserSource
 
 	"""
 	List of teams the user is connected to.
@@ -101,6 +146,39 @@ type User implements Node {
 }
 
 """
+The category of a user.
+"""
+enum UserSource {
+	"""
+	A user belonging to the tenant.
+	"""
+	TENANT
+
+	"""
+	A user belonging to Nais.
+	"""
+	NAIS
+}
+
+"""
+Filters for the list of users.
+"""
+input UserFilter {
+	"Match a case-insensitive substring of the user's full name or email address. Blank text is ignored."
+	query: String
+
+	"""
+	Include users from any of these categories. Omit this field to allow any source, including users without a recorded source. An empty list matches no users.
+	"""
+	sources: [UserSource!]
+
+	"""
+	True to include only global admins, false to include only non-admins. Omit this field to include both.
+	"""
+	isAdmin: Boolean
+}
+
+"""
 User connection.
 """
 type UserConnection {
@@ -118,6 +196,27 @@ type UserConnection {
 	List of edges.
 	"""
 	edges: [UserEdge!]!
+
+	"Facet counts for matching users across all pages. Values present in the unfiltered list may have a count of zero."
+	facets: UserFacets
+}
+
+"Distributions of users by filterable fields."
+type UserFacets {
+	"Distribution by recorded user source. Users without a recorded source are omitted from this facet."
+	sources: [UserSourceFacetItem!]!
+
+	"Distribution by global admin status."
+	isAdmin: [BooleanFacetItem!]!
+}
+
+"Number of matching users from a recorded source."
+type UserSourceFacetItem {
+	"The recorded user source."
+	source: UserSource!
+
+	"Number of matching users."
+	count: Int!
 }
 
 """
