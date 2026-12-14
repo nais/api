@@ -10,11 +10,11 @@ checks the rendered rules, and runs each YAML test file in this directory with
 `promtool test rules`. It needs no running API, Docker, cluster, or deployment.
 It also runs as a prerequisite of `mise run test`, including in CI.
 
-| File                                     | Scenarios                                                                                                                                                                           |
-| ---------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| [client_errors.yaml](client_errors.yaml) | Transient errors and counter resets do not page; sustained Hookd or Kubernetes failures page only the affected component after five minutes and resolve when errors stop.           |
-| [cost.yaml](cost.yaml)                   | Failed runs before the first success, recovery, disappearing or stalled success metrics, suppression for fresh empty team checks, and fallback when team status changes or expires. |
-| [usersync.yaml](usersync.yaml)           | Regular successes, failed syncs and recovery, no first success, leader changes with old timestamps on other replicas, and disappearing metrics.                                     |
+| File                                     | Scenarios                                                                                                                                                                 |
+| ---------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [client_errors.yaml](client_errors.yaml) | Transient errors and counter resets do not page; sustained Hookd or Kubernetes failures page only the affected component after five minutes and resolve when errors stop. |
+| [cost.yaml](cost.yaml)                   | No first success, stalled success timestamps, leader restarts, and recovery.                                                                                              |
+| [usersync.yaml](usersync.yaml)           | Regular successes, failed syncs and recovery, no first success, leader changes with old timestamps on other replicas, and disappearing metrics.                           |
 
 These tests check rule behavior, not whether the application emits the metric
 names and scrape labels used by the rules.
@@ -58,13 +58,7 @@ older release that does not expose the metric. Both alert once the target has
 45 minutes of scrape history. The no-first-success scenario also reproduces
 that rollout behavior.
 
-The cost rule checks `absent_over_time(...[24h])`, not an increase in the success
-counter. With no success metric from startup, its four-hour `for` fires at four
-hours. If a previously emitted success metric disappears, it fires 28 hours
-after the last sample: the 24-hour range plus the four-hour `for`.
-
-More importantly, once the API has successfully updated costs, it continues
-exposing that counter even if every subsequent update fails. A constant counter
-is still present, so this rule does **not** alert on that failure. The final cost
-scenario documents this blind spot explicitly; a passing suite does not mean
-the rule detects all stale cost data. The production rules are unchanged.
+The cost rule tracks the latest successful run. A success remains valid for
+24 hours even if the leader restarts. The alert fires
+after a further four hours without a fresh success, or after four hours if the
+metric has never been observed.

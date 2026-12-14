@@ -31,13 +31,8 @@ spec:
             action: "Check logs in {{ .Release.Name }}"
         - alert: Cost updater has not updated cost in 24 hours
           expr: |
-            absent_over_time(nais_api_cost_updater_runs_total{container="nais-api",success="true"}[24h])
-            unless on() (
-              (time() - max(nais_api_cost_updater_team_check_timestamp_seconds{container="nais-api",status="empty"}) < 2 * 60 * 60)
-              and
-              (max(nais_api_cost_updater_team_check_timestamp_seconds{container="nais-api",status="empty"})
-               > (max(max_over_time(nais_api_cost_updater_team_check_timestamp_seconds{container="nais-api",status=~"nonempty|unknown"}[2h])) or vector(0)))
-            )
+            time() - max(max_over_time(nais_api_cost_updater_last_success_timestamp_seconds{container="nais-api"}[24h])) >= 24 * 60 * 60
+            or max(absent_over_time(nais_api_cost_updater_last_success_timestamp_seconds{container="nais-api"}[24h]))
           for: 4h
           labels:
             namespace: nais-system
