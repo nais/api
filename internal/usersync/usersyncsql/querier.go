@@ -17,13 +17,13 @@ type Querier interface {
 	Delete(ctx context.Context, id uuid.UUID) error
 	List(ctx context.Context) ([]*User, error)
 	ListGlobalAdmins(ctx context.Context) ([]*User, error)
-	ListLogEntries(ctx context.Context, arg ListLogEntriesParams) ([]*UsersyncLogEntry, error)
-	ListLogEntriesByIDs(ctx context.Context, ids []uuid.UUID) ([]*UsersyncLogEntry, error)
+	ListLogEntries(ctx context.Context, arg ListLogEntriesParams) ([]*ActivityLogEntry, error)
+	ListLogEntriesByIDs(ctx context.Context, ids []uuid.UUID) ([]*ActivityLogEntry, error)
 	ListRoles(ctx context.Context) ([]*UserRole, error)
 	LockAdminUpdates(ctx context.Context) error
 	RevokeGlobalAdmin(ctx context.Context, id uuid.UUID) error
 	RevokeGlobalRole(ctx context.Context, arg RevokeGlobalRoleParams) error
-	SetGlobalAdmin(ctx context.Context, arg SetGlobalAdminParams) (int64, error)
+	SetGlobalAdmin(ctx context.Context, arg SetGlobalAdminParams) (*SetGlobalAdminRow, error)
 	Update(ctx context.Context, arg UpdateParams) error
 }
 

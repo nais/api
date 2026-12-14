@@ -6993,6 +6993,55 @@ func (ec *executionContext) _Node(ctx context.Context, sel ast.SelectionSet, obj
 			return graphql.Null
 		}
 		return ec._UserUpdatedUserSyncLogEntry(ctx, sel, obj)
+	case usersync.UserSyncUserUpdatedActivityLogEntry:
+		return ec._UserSyncUserUpdatedActivityLogEntry(ctx, sel, &obj)
+	case *usersync.UserSyncUserUpdatedActivityLogEntry:
+		if obj == nil {
+			return graphql.Null
+		}
+		return ec._UserSyncUserUpdatedActivityLogEntry(ctx, sel, obj)
+	case usersync.UserSyncUserDeletedActivityLogEntry:
+		return ec._UserSyncUserDeletedActivityLogEntry(ctx, sel, &obj)
+	case *usersync.UserSyncUserDeletedActivityLogEntry:
+		if obj == nil {
+			return graphql.Null
+		}
+		return ec._UserSyncUserDeletedActivityLogEntry(ctx, sel, obj)
+	case usersync.UserSyncUserCreatedActivityLogEntry:
+		return ec._UserSyncUserCreatedActivityLogEntry(ctx, sel, &obj)
+	case *usersync.UserSyncUserCreatedActivityLogEntry:
+		if obj == nil {
+			return graphql.Null
+		}
+		return ec._UserSyncUserCreatedActivityLogEntry(ctx, sel, obj)
+	case usersync.UserSyncRoleRevokedActivityLogEntry:
+		return ec._UserSyncRoleRevokedActivityLogEntry(ctx, sel, &obj)
+	case *usersync.UserSyncRoleRevokedActivityLogEntry:
+		if obj == nil {
+			return graphql.Null
+		}
+		return ec._UserSyncRoleRevokedActivityLogEntry(ctx, sel, obj)
+	case usersync.UserSyncRoleAssignedActivityLogEntry:
+		return ec._UserSyncRoleAssignedActivityLogEntry(ctx, sel, &obj)
+	case *usersync.UserSyncRoleAssignedActivityLogEntry:
+		if obj == nil {
+			return graphql.Null
+		}
+		return ec._UserSyncRoleAssignedActivityLogEntry(ctx, sel, obj)
+	case usersync.UserSyncAdminRevokedActivityLogEntry:
+		return ec._UserSyncAdminRevokedActivityLogEntry(ctx, sel, &obj)
+	case *usersync.UserSyncAdminRevokedActivityLogEntry:
+		if obj == nil {
+			return graphql.Null
+		}
+		return ec._UserSyncAdminRevokedActivityLogEntry(ctx, sel, obj)
+	case usersync.UserSyncAdminGrantedActivityLogEntry:
+		return ec._UserSyncAdminGrantedActivityLogEntry(ctx, sel, &obj)
+	case *usersync.UserSyncAdminGrantedActivityLogEntry:
+		if obj == nil {
+			return graphql.Null
+		}
+		return ec._UserSyncAdminGrantedActivityLogEntry(ctx, sel, obj)
 	case usersync.UserDeletedUserSyncLogEntry:
 		return ec._UserDeletedUserSyncLogEntry(ctx, sel, &obj)
 	case *usersync.UserDeletedUserSyncLogEntry:

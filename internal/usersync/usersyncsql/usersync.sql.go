@@ -44,7 +44,9 @@ const countLogEntries = `-- name: CountLogEntries :one
 SELECT
 	COUNT(*)
 FROM
-	usersync_log_entries
+	activity_log_entries
+WHERE
+	resource_type = 'USER_SYNC'
 `
 
 func (q *Queries) CountLogEntries(ctx context.Context) (int64, error) {
@@ -97,46 +99,71 @@ func (q *Queries) Create(ctx context.Context, arg CreateParams) (*User, error) {
 
 const createLogEntry = `-- name: CreateLogEntry :exec
 INSERT INTO
-	usersync_log_entries (
+	activity_log_entries (
+		created_at,
+		actor,
 		action,
-		user_id,
-		user_name,
-		user_email,
-		old_user_name,
-		old_user_email,
-		role_name
+		resource_type,
+		resource_name,
+		data
 	)
 VALUES
 	(
+		CLOCK_TIMESTAMP(),
 		$1,
 		$2,
-		$3,
-		$4,
-		$5,
-		$6,
-		$7
+		'USER_SYNC',
+		$3::TEXT,
+		CONVERT_TO(
+			(
+				JSONB_BUILD_OBJECT(
+					'userID',
+					$4::UUID,
+					'userName',
+					$5::TEXT,
+					'userEmail',
+					$3::TEXT,
+					'oldUserName',
+					$6::TEXT,
+					'oldUserEmail',
+					$7::TEXT,
+					'roleName',
+					$8::TEXT
+				) || JSONB_STRIP_NULLS(
+					JSONB_BUILD_OBJECT(
+						'externalID',
+						NULLIF($9::TEXT, '')
+					)
+				)
+			)::TEXT,
+			'UTF8'
+		)
 	)
 `
 
 type CreateLogEntryParams struct {
-	Action       UsersyncLogEntryAction
+	Actor        string
+	Action       string
+	UserEmail    string
 	UserID       uuid.UUID
 	UserName     string
-	UserEmail    string
 	OldUserName  *string
 	OldUserEmail *string
 	RoleName     *string
+	ExternalID   *string
 }
 
 func (q *Queries) CreateLogEntry(ctx context.Context, arg CreateLogEntryParams) error {
 	_, err := q.db.Exec(ctx, createLogEntry,
+		arg.Actor,
 		arg.Action,
+		arg.UserEmail,
 		arg.UserID,
 		arg.UserName,
-		arg.UserEmail,
 		arg.OldUserName,
 		arg.OldUserEmail,
 		arg.RoleName,
+		arg.ExternalID,
 	)
 	return err
 }
@@ -230,11 +257,14 @@ func (q *Queries) ListGlobalAdmins(ctx context.Context) ([]*User, error) {
 
 const listLogEntries = `-- name: ListLogEntries :many
 SELECT
-	id, created_at, action, user_id, user_name, user_email, old_user_name, old_user_email, role_name
+	id, created_at, actor, action, resource_type, resource_name, team_slug, data, environment, github_actor_claims, kubernetes_audit_uid
 FROM
-	usersync_log_entries
+	activity_log_entries
+WHERE
+	resource_type = 'USER_SYNC'
 ORDER BY
-	created_at DESC
+	created_at DESC,
+	id DESC
 LIMIT
 	$2
 OFFSET
@@ -246,25 +276,27 @@ type ListLogEntriesParams struct {
 	Limit  int32
 }
 
-func (q *Queries) ListLogEntries(ctx context.Context, arg ListLogEntriesParams) ([]*UsersyncLogEntry, error) {
+func (q *Queries) ListLogEntries(ctx context.Context, arg ListLogEntriesParams) ([]*ActivityLogEntry, error) {
 	rows, err := q.db.Query(ctx, listLogEntries, arg.Offset, arg.Limit)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	items := []*UsersyncLogEntry{}
+	items := []*ActivityLogEntry{}
 	for rows.Next() {
-		var i UsersyncLogEntry
+		var i ActivityLogEntry
 		if err := rows.Scan(
 			&i.ID,
 			&i.CreatedAt,
+			&i.Actor,
 			&i.Action,
-			&i.UserID,
-			&i.UserName,
-			&i.UserEmail,
-			&i.OldUserName,
-			&i.OldUserEmail,
-			&i.RoleName,
+			&i.ResourceType,
+			&i.ResourceName,
+			&i.TeamSlug,
+			&i.Data,
+			&i.Environment,
+			&i.GithubActorClaims,
+			&i.KubernetesAuditUid,
 		); err != nil {
 			return nil, err
 		}
@@ -278,34 +310,38 @@ func (q *Queries) ListLogEntries(ctx context.Context, arg ListLogEntriesParams) 
 
 const listLogEntriesByIDs = `-- name: ListLogEntriesByIDs :many
 SELECT
-	id, created_at, action, user_id, user_name, user_email, old_user_name, old_user_email, role_name
+	id, created_at, actor, action, resource_type, resource_name, team_slug, data, environment, github_actor_claims, kubernetes_audit_uid
 FROM
-	usersync_log_entries
+	activity_log_entries
 WHERE
-	id = ANY ($1::UUID[])
+	resource_type = 'USER_SYNC'
+	AND id = ANY ($1::UUID[])
 ORDER BY
-	created_at DESC
+	created_at DESC,
+	id DESC
 `
 
-func (q *Queries) ListLogEntriesByIDs(ctx context.Context, ids []uuid.UUID) ([]*UsersyncLogEntry, error) {
+func (q *Queries) ListLogEntriesByIDs(ctx context.Context, ids []uuid.UUID) ([]*ActivityLogEntry, error) {
 	rows, err := q.db.Query(ctx, listLogEntriesByIDs, ids)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	items := []*UsersyncLogEntry{}
+	items := []*ActivityLogEntry{}
 	for rows.Next() {
-		var i UsersyncLogEntry
+		var i ActivityLogEntry
 		if err := rows.Scan(
 			&i.ID,
 			&i.CreatedAt,
+			&i.Actor,
 			&i.Action,
-			&i.UserID,
-			&i.UserName,
-			&i.UserEmail,
-			&i.OldUserName,
-			&i.OldUserEmail,
-			&i.RoleName,
+			&i.ResourceType,
+			&i.ResourceName,
+			&i.TeamSlug,
+			&i.Data,
+			&i.Environment,
+			&i.GithubActorClaims,
+			&i.KubernetesAuditUid,
 		); err != nil {
 			return nil, err
 		}
@@ -395,13 +431,30 @@ func (q *Queries) RevokeGlobalRole(ctx context.Context, arg RevokeGlobalRolePara
 	return err
 }
 
-const setGlobalAdmin = `-- name: SetGlobalAdmin :execrows
+const setGlobalAdmin = `-- name: SetGlobalAdmin :one
+WITH
+	current_user_state AS (
+		SELECT
+			users.id,
+			users.admin
+		FROM
+			users
+		WHERE
+			users.id = $2
+			AND users.external_id = $3
+		FOR UPDATE
+	)
 UPDATE users
 SET
 	admin = $1
+FROM
+	current_user_state
 WHERE
-	id = $2
-	AND external_id = $3
+	users.id = current_user_state.id
+RETURNING
+	users.name,
+	users.email,
+	(current_user_state.admin <> users.admin)::BOOLEAN AS changed
 `
 
 type SetGlobalAdminParams struct {
@@ -410,12 +463,17 @@ type SetGlobalAdminParams struct {
 	ExternalID string
 }
 
-func (q *Queries) SetGlobalAdmin(ctx context.Context, arg SetGlobalAdminParams) (int64, error) {
-	result, err := q.db.Exec(ctx, setGlobalAdmin, arg.Admin, arg.ID, arg.ExternalID)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected(), nil
+type SetGlobalAdminRow struct {
+	Name    string
+	Email   string
+	Changed bool
+}
+
+func (q *Queries) SetGlobalAdmin(ctx context.Context, arg SetGlobalAdminParams) (*SetGlobalAdminRow, error) {
+	row := q.db.QueryRow(ctx, setGlobalAdmin, arg.Admin, arg.ID, arg.ExternalID)
+	var i SetGlobalAdminRow
+	err := row.Scan(&i.Name, &i.Email, &i.Changed)
+	return &i, err
 }
 
 const update = `-- name: Update :exec

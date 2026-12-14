@@ -3625,6 +3625,32 @@ type ComplexityRoot struct {
 		Source func(childComplexity int) int
 	}
 
+	UserSyncAdminGrantedActivityLogEntry struct {
+		ActivityType      func(childComplexity int) int
+		Actor             func(childComplexity int) int
+		CreatedAt         func(childComplexity int) int
+		EnvironmentName   func(childComplexity int) int
+		GitHubActorClaims func(childComplexity int) int
+		ID                func(childComplexity int) int
+		Message           func(childComplexity int) int
+		ResourceName      func(childComplexity int) int
+		ResourceType      func(childComplexity int) int
+		TeamSlug          func(childComplexity int) int
+	}
+
+	UserSyncAdminRevokedActivityLogEntry struct {
+		ActivityType      func(childComplexity int) int
+		Actor             func(childComplexity int) int
+		CreatedAt         func(childComplexity int) int
+		EnvironmentName   func(childComplexity int) int
+		GitHubActorClaims func(childComplexity int) int
+		ID                func(childComplexity int) int
+		Message           func(childComplexity int) int
+		ResourceName      func(childComplexity int) int
+		ResourceType      func(childComplexity int) int
+		TeamSlug          func(childComplexity int) int
+	}
+
 	UserSyncLogEntryConnection struct {
 		Edges    func(childComplexity int) int
 		Nodes    func(childComplexity int) int
@@ -3634,6 +3660,107 @@ type ComplexityRoot struct {
 	UserSyncLogEntryEdge struct {
 		Cursor func(childComplexity int) int
 		Node   func(childComplexity int) int
+	}
+
+	UserSyncRoleAssignedActivityLogEntry struct {
+		ActivityType      func(childComplexity int) int
+		Actor             func(childComplexity int) int
+		CreatedAt         func(childComplexity int) int
+		Data              func(childComplexity int) int
+		EnvironmentName   func(childComplexity int) int
+		GitHubActorClaims func(childComplexity int) int
+		ID                func(childComplexity int) int
+		Message           func(childComplexity int) int
+		ResourceName      func(childComplexity int) int
+		ResourceType      func(childComplexity int) int
+		TeamSlug          func(childComplexity int) int
+	}
+
+	UserSyncRoleAssignedActivityLogEntryData struct {
+		ExternalID func(childComplexity int) int
+		RoleName   func(childComplexity int) int
+		UserEmail  func(childComplexity int) int
+		UserID     func(childComplexity int) int
+		UserName   func(childComplexity int) int
+	}
+
+	UserSyncRoleRevokedActivityLogEntry struct {
+		ActivityType      func(childComplexity int) int
+		Actor             func(childComplexity int) int
+		CreatedAt         func(childComplexity int) int
+		Data              func(childComplexity int) int
+		EnvironmentName   func(childComplexity int) int
+		GitHubActorClaims func(childComplexity int) int
+		ID                func(childComplexity int) int
+		Message           func(childComplexity int) int
+		ResourceName      func(childComplexity int) int
+		ResourceType      func(childComplexity int) int
+		TeamSlug          func(childComplexity int) int
+	}
+
+	UserSyncRoleRevokedActivityLogEntryData struct {
+		ExternalID func(childComplexity int) int
+		RoleName   func(childComplexity int) int
+		UserEmail  func(childComplexity int) int
+		UserID     func(childComplexity int) int
+		UserName   func(childComplexity int) int
+	}
+
+	UserSyncUserCreatedActivityLogEntry struct {
+		ActivityType      func(childComplexity int) int
+		Actor             func(childComplexity int) int
+		CreatedAt         func(childComplexity int) int
+		Data              func(childComplexity int) int
+		EnvironmentName   func(childComplexity int) int
+		GitHubActorClaims func(childComplexity int) int
+		ID                func(childComplexity int) int
+		Message           func(childComplexity int) int
+		ResourceName      func(childComplexity int) int
+		ResourceType      func(childComplexity int) int
+		TeamSlug          func(childComplexity int) int
+	}
+
+	UserSyncUserCreatedActivityLogEntryData struct {
+		ExternalID func(childComplexity int) int
+		UserEmail  func(childComplexity int) int
+		UserID     func(childComplexity int) int
+		UserName   func(childComplexity int) int
+	}
+
+	UserSyncUserDeletedActivityLogEntry struct {
+		ActivityType      func(childComplexity int) int
+		Actor             func(childComplexity int) int
+		CreatedAt         func(childComplexity int) int
+		EnvironmentName   func(childComplexity int) int
+		GitHubActorClaims func(childComplexity int) int
+		ID                func(childComplexity int) int
+		Message           func(childComplexity int) int
+		ResourceName      func(childComplexity int) int
+		ResourceType      func(childComplexity int) int
+		TeamSlug          func(childComplexity int) int
+	}
+
+	UserSyncUserUpdatedActivityLogEntry struct {
+		ActivityType      func(childComplexity int) int
+		Actor             func(childComplexity int) int
+		CreatedAt         func(childComplexity int) int
+		Data              func(childComplexity int) int
+		EnvironmentName   func(childComplexity int) int
+		GitHubActorClaims func(childComplexity int) int
+		ID                func(childComplexity int) int
+		Message           func(childComplexity int) int
+		ResourceName      func(childComplexity int) int
+		ResourceType      func(childComplexity int) int
+		TeamSlug          func(childComplexity int) int
+	}
+
+	UserSyncUserUpdatedActivityLogEntryData struct {
+		ExternalID   func(childComplexity int) int
+		OldUserEmail func(childComplexity int) int
+		OldUserName  func(childComplexity int) int
+		UserEmail    func(childComplexity int) int
+		UserID       func(childComplexity int) int
+		UserName     func(childComplexity int) int
 	}
 
 	UserUpdatedUserSyncLogEntry struct {
@@ -19793,6 +19920,146 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 
 		return e.ComplexityRoot.UserSourceFacetItem.Source(childComplexity), true
 
+	case "UserSyncAdminGrantedActivityLogEntry.activityType":
+		if e.ComplexityRoot.UserSyncAdminGrantedActivityLogEntry.ActivityType == nil {
+			break
+		}
+
+		return e.ComplexityRoot.UserSyncAdminGrantedActivityLogEntry.ActivityType(childComplexity), true
+
+	case "UserSyncAdminGrantedActivityLogEntry.actor":
+		if e.ComplexityRoot.UserSyncAdminGrantedActivityLogEntry.Actor == nil {
+			break
+		}
+
+		return e.ComplexityRoot.UserSyncAdminGrantedActivityLogEntry.Actor(childComplexity), true
+
+	case "UserSyncAdminGrantedActivityLogEntry.createdAt":
+		if e.ComplexityRoot.UserSyncAdminGrantedActivityLogEntry.CreatedAt == nil {
+			break
+		}
+
+		return e.ComplexityRoot.UserSyncAdminGrantedActivityLogEntry.CreatedAt(childComplexity), true
+
+	case "UserSyncAdminGrantedActivityLogEntry.environmentName":
+		if e.ComplexityRoot.UserSyncAdminGrantedActivityLogEntry.EnvironmentName == nil {
+			break
+		}
+
+		return e.ComplexityRoot.UserSyncAdminGrantedActivityLogEntry.EnvironmentName(childComplexity), true
+
+	case "UserSyncAdminGrantedActivityLogEntry.gitHubActorClaims":
+		if e.ComplexityRoot.UserSyncAdminGrantedActivityLogEntry.GitHubActorClaims == nil {
+			break
+		}
+
+		return e.ComplexityRoot.UserSyncAdminGrantedActivityLogEntry.GitHubActorClaims(childComplexity), true
+
+	case "UserSyncAdminGrantedActivityLogEntry.id":
+		if e.ComplexityRoot.UserSyncAdminGrantedActivityLogEntry.ID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.UserSyncAdminGrantedActivityLogEntry.ID(childComplexity), true
+
+	case "UserSyncAdminGrantedActivityLogEntry.message":
+		if e.ComplexityRoot.UserSyncAdminGrantedActivityLogEntry.Message == nil {
+			break
+		}
+
+		return e.ComplexityRoot.UserSyncAdminGrantedActivityLogEntry.Message(childComplexity), true
+
+	case "UserSyncAdminGrantedActivityLogEntry.resourceName":
+		if e.ComplexityRoot.UserSyncAdminGrantedActivityLogEntry.ResourceName == nil {
+			break
+		}
+
+		return e.ComplexityRoot.UserSyncAdminGrantedActivityLogEntry.ResourceName(childComplexity), true
+
+	case "UserSyncAdminGrantedActivityLogEntry.resourceType":
+		if e.ComplexityRoot.UserSyncAdminGrantedActivityLogEntry.ResourceType == nil {
+			break
+		}
+
+		return e.ComplexityRoot.UserSyncAdminGrantedActivityLogEntry.ResourceType(childComplexity), true
+
+	case "UserSyncAdminGrantedActivityLogEntry.teamSlug":
+		if e.ComplexityRoot.UserSyncAdminGrantedActivityLogEntry.TeamSlug == nil {
+			break
+		}
+
+		return e.ComplexityRoot.UserSyncAdminGrantedActivityLogEntry.TeamSlug(childComplexity), true
+
+	case "UserSyncAdminRevokedActivityLogEntry.activityType":
+		if e.ComplexityRoot.UserSyncAdminRevokedActivityLogEntry.ActivityType == nil {
+			break
+		}
+
+		return e.ComplexityRoot.UserSyncAdminRevokedActivityLogEntry.ActivityType(childComplexity), true
+
+	case "UserSyncAdminRevokedActivityLogEntry.actor":
+		if e.ComplexityRoot.UserSyncAdminRevokedActivityLogEntry.Actor == nil {
+			break
+		}
+
+		return e.ComplexityRoot.UserSyncAdminRevokedActivityLogEntry.Actor(childComplexity), true
+
+	case "UserSyncAdminRevokedActivityLogEntry.createdAt":
+		if e.ComplexityRoot.UserSyncAdminRevokedActivityLogEntry.CreatedAt == nil {
+			break
+		}
+
+		return e.ComplexityRoot.UserSyncAdminRevokedActivityLogEntry.CreatedAt(childComplexity), true
+
+	case "UserSyncAdminRevokedActivityLogEntry.environmentName":
+		if e.ComplexityRoot.UserSyncAdminRevokedActivityLogEntry.EnvironmentName == nil {
+			break
+		}
+
+		return e.ComplexityRoot.UserSyncAdminRevokedActivityLogEntry.EnvironmentName(childComplexity), true
+
+	case "UserSyncAdminRevokedActivityLogEntry.gitHubActorClaims":
+		if e.ComplexityRoot.UserSyncAdminRevokedActivityLogEntry.GitHubActorClaims == nil {
+			break
+		}
+
+		return e.ComplexityRoot.UserSyncAdminRevokedActivityLogEntry.GitHubActorClaims(childComplexity), true
+
+	case "UserSyncAdminRevokedActivityLogEntry.id":
+		if e.ComplexityRoot.UserSyncAdminRevokedActivityLogEntry.ID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.UserSyncAdminRevokedActivityLogEntry.ID(childComplexity), true
+
+	case "UserSyncAdminRevokedActivityLogEntry.message":
+		if e.ComplexityRoot.UserSyncAdminRevokedActivityLogEntry.Message == nil {
+			break
+		}
+
+		return e.ComplexityRoot.UserSyncAdminRevokedActivityLogEntry.Message(childComplexity), true
+
+	case "UserSyncAdminRevokedActivityLogEntry.resourceName":
+		if e.ComplexityRoot.UserSyncAdminRevokedActivityLogEntry.ResourceName == nil {
+			break
+		}
+
+		return e.ComplexityRoot.UserSyncAdminRevokedActivityLogEntry.ResourceName(childComplexity), true
+
+	case "UserSyncAdminRevokedActivityLogEntry.resourceType":
+		if e.ComplexityRoot.UserSyncAdminRevokedActivityLogEntry.ResourceType == nil {
+			break
+		}
+
+		return e.ComplexityRoot.UserSyncAdminRevokedActivityLogEntry.ResourceType(childComplexity), true
+
+	case "UserSyncAdminRevokedActivityLogEntry.teamSlug":
+		if e.ComplexityRoot.UserSyncAdminRevokedActivityLogEntry.TeamSlug == nil {
+			break
+		}
+
+		return e.ComplexityRoot.UserSyncAdminRevokedActivityLogEntry.TeamSlug(childComplexity), true
+
 	case "UserSyncLogEntryConnection.edges":
 		if e.ComplexityRoot.UserSyncLogEntryConnection.Edges == nil {
 			break
@@ -19827,6 +20094,524 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.UserSyncLogEntryEdge.Node(childComplexity), true
+
+	case "UserSyncRoleAssignedActivityLogEntry.activityType":
+		if e.ComplexityRoot.UserSyncRoleAssignedActivityLogEntry.ActivityType == nil {
+			break
+		}
+
+		return e.ComplexityRoot.UserSyncRoleAssignedActivityLogEntry.ActivityType(childComplexity), true
+
+	case "UserSyncRoleAssignedActivityLogEntry.actor":
+		if e.ComplexityRoot.UserSyncRoleAssignedActivityLogEntry.Actor == nil {
+			break
+		}
+
+		return e.ComplexityRoot.UserSyncRoleAssignedActivityLogEntry.Actor(childComplexity), true
+
+	case "UserSyncRoleAssignedActivityLogEntry.createdAt":
+		if e.ComplexityRoot.UserSyncRoleAssignedActivityLogEntry.CreatedAt == nil {
+			break
+		}
+
+		return e.ComplexityRoot.UserSyncRoleAssignedActivityLogEntry.CreatedAt(childComplexity), true
+
+	case "UserSyncRoleAssignedActivityLogEntry.data":
+		if e.ComplexityRoot.UserSyncRoleAssignedActivityLogEntry.Data == nil {
+			break
+		}
+
+		return e.ComplexityRoot.UserSyncRoleAssignedActivityLogEntry.Data(childComplexity), true
+
+	case "UserSyncRoleAssignedActivityLogEntry.environmentName":
+		if e.ComplexityRoot.UserSyncRoleAssignedActivityLogEntry.EnvironmentName == nil {
+			break
+		}
+
+		return e.ComplexityRoot.UserSyncRoleAssignedActivityLogEntry.EnvironmentName(childComplexity), true
+
+	case "UserSyncRoleAssignedActivityLogEntry.gitHubActorClaims":
+		if e.ComplexityRoot.UserSyncRoleAssignedActivityLogEntry.GitHubActorClaims == nil {
+			break
+		}
+
+		return e.ComplexityRoot.UserSyncRoleAssignedActivityLogEntry.GitHubActorClaims(childComplexity), true
+
+	case "UserSyncRoleAssignedActivityLogEntry.id":
+		if e.ComplexityRoot.UserSyncRoleAssignedActivityLogEntry.ID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.UserSyncRoleAssignedActivityLogEntry.ID(childComplexity), true
+
+	case "UserSyncRoleAssignedActivityLogEntry.message":
+		if e.ComplexityRoot.UserSyncRoleAssignedActivityLogEntry.Message == nil {
+			break
+		}
+
+		return e.ComplexityRoot.UserSyncRoleAssignedActivityLogEntry.Message(childComplexity), true
+
+	case "UserSyncRoleAssignedActivityLogEntry.resourceName":
+		if e.ComplexityRoot.UserSyncRoleAssignedActivityLogEntry.ResourceName == nil {
+			break
+		}
+
+		return e.ComplexityRoot.UserSyncRoleAssignedActivityLogEntry.ResourceName(childComplexity), true
+
+	case "UserSyncRoleAssignedActivityLogEntry.resourceType":
+		if e.ComplexityRoot.UserSyncRoleAssignedActivityLogEntry.ResourceType == nil {
+			break
+		}
+
+		return e.ComplexityRoot.UserSyncRoleAssignedActivityLogEntry.ResourceType(childComplexity), true
+
+	case "UserSyncRoleAssignedActivityLogEntry.teamSlug":
+		if e.ComplexityRoot.UserSyncRoleAssignedActivityLogEntry.TeamSlug == nil {
+			break
+		}
+
+		return e.ComplexityRoot.UserSyncRoleAssignedActivityLogEntry.TeamSlug(childComplexity), true
+
+	case "UserSyncRoleAssignedActivityLogEntryData.externalID":
+		if e.ComplexityRoot.UserSyncRoleAssignedActivityLogEntryData.ExternalID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.UserSyncRoleAssignedActivityLogEntryData.ExternalID(childComplexity), true
+
+	case "UserSyncRoleAssignedActivityLogEntryData.roleName":
+		if e.ComplexityRoot.UserSyncRoleAssignedActivityLogEntryData.RoleName == nil {
+			break
+		}
+
+		return e.ComplexityRoot.UserSyncRoleAssignedActivityLogEntryData.RoleName(childComplexity), true
+
+	case "UserSyncRoleAssignedActivityLogEntryData.userEmail":
+		if e.ComplexityRoot.UserSyncRoleAssignedActivityLogEntryData.UserEmail == nil {
+			break
+		}
+
+		return e.ComplexityRoot.UserSyncRoleAssignedActivityLogEntryData.UserEmail(childComplexity), true
+
+	case "UserSyncRoleAssignedActivityLogEntryData.userID":
+		if e.ComplexityRoot.UserSyncRoleAssignedActivityLogEntryData.UserID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.UserSyncRoleAssignedActivityLogEntryData.UserID(childComplexity), true
+
+	case "UserSyncRoleAssignedActivityLogEntryData.userName":
+		if e.ComplexityRoot.UserSyncRoleAssignedActivityLogEntryData.UserName == nil {
+			break
+		}
+
+		return e.ComplexityRoot.UserSyncRoleAssignedActivityLogEntryData.UserName(childComplexity), true
+
+	case "UserSyncRoleRevokedActivityLogEntry.activityType":
+		if e.ComplexityRoot.UserSyncRoleRevokedActivityLogEntry.ActivityType == nil {
+			break
+		}
+
+		return e.ComplexityRoot.UserSyncRoleRevokedActivityLogEntry.ActivityType(childComplexity), true
+
+	case "UserSyncRoleRevokedActivityLogEntry.actor":
+		if e.ComplexityRoot.UserSyncRoleRevokedActivityLogEntry.Actor == nil {
+			break
+		}
+
+		return e.ComplexityRoot.UserSyncRoleRevokedActivityLogEntry.Actor(childComplexity), true
+
+	case "UserSyncRoleRevokedActivityLogEntry.createdAt":
+		if e.ComplexityRoot.UserSyncRoleRevokedActivityLogEntry.CreatedAt == nil {
+			break
+		}
+
+		return e.ComplexityRoot.UserSyncRoleRevokedActivityLogEntry.CreatedAt(childComplexity), true
+
+	case "UserSyncRoleRevokedActivityLogEntry.data":
+		if e.ComplexityRoot.UserSyncRoleRevokedActivityLogEntry.Data == nil {
+			break
+		}
+
+		return e.ComplexityRoot.UserSyncRoleRevokedActivityLogEntry.Data(childComplexity), true
+
+	case "UserSyncRoleRevokedActivityLogEntry.environmentName":
+		if e.ComplexityRoot.UserSyncRoleRevokedActivityLogEntry.EnvironmentName == nil {
+			break
+		}
+
+		return e.ComplexityRoot.UserSyncRoleRevokedActivityLogEntry.EnvironmentName(childComplexity), true
+
+	case "UserSyncRoleRevokedActivityLogEntry.gitHubActorClaims":
+		if e.ComplexityRoot.UserSyncRoleRevokedActivityLogEntry.GitHubActorClaims == nil {
+			break
+		}
+
+		return e.ComplexityRoot.UserSyncRoleRevokedActivityLogEntry.GitHubActorClaims(childComplexity), true
+
+	case "UserSyncRoleRevokedActivityLogEntry.id":
+		if e.ComplexityRoot.UserSyncRoleRevokedActivityLogEntry.ID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.UserSyncRoleRevokedActivityLogEntry.ID(childComplexity), true
+
+	case "UserSyncRoleRevokedActivityLogEntry.message":
+		if e.ComplexityRoot.UserSyncRoleRevokedActivityLogEntry.Message == nil {
+			break
+		}
+
+		return e.ComplexityRoot.UserSyncRoleRevokedActivityLogEntry.Message(childComplexity), true
+
+	case "UserSyncRoleRevokedActivityLogEntry.resourceName":
+		if e.ComplexityRoot.UserSyncRoleRevokedActivityLogEntry.ResourceName == nil {
+			break
+		}
+
+		return e.ComplexityRoot.UserSyncRoleRevokedActivityLogEntry.ResourceName(childComplexity), true
+
+	case "UserSyncRoleRevokedActivityLogEntry.resourceType":
+		if e.ComplexityRoot.UserSyncRoleRevokedActivityLogEntry.ResourceType == nil {
+			break
+		}
+
+		return e.ComplexityRoot.UserSyncRoleRevokedActivityLogEntry.ResourceType(childComplexity), true
+
+	case "UserSyncRoleRevokedActivityLogEntry.teamSlug":
+		if e.ComplexityRoot.UserSyncRoleRevokedActivityLogEntry.TeamSlug == nil {
+			break
+		}
+
+		return e.ComplexityRoot.UserSyncRoleRevokedActivityLogEntry.TeamSlug(childComplexity), true
+
+	case "UserSyncRoleRevokedActivityLogEntryData.externalID":
+		if e.ComplexityRoot.UserSyncRoleRevokedActivityLogEntryData.ExternalID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.UserSyncRoleRevokedActivityLogEntryData.ExternalID(childComplexity), true
+
+	case "UserSyncRoleRevokedActivityLogEntryData.roleName":
+		if e.ComplexityRoot.UserSyncRoleRevokedActivityLogEntryData.RoleName == nil {
+			break
+		}
+
+		return e.ComplexityRoot.UserSyncRoleRevokedActivityLogEntryData.RoleName(childComplexity), true
+
+	case "UserSyncRoleRevokedActivityLogEntryData.userEmail":
+		if e.ComplexityRoot.UserSyncRoleRevokedActivityLogEntryData.UserEmail == nil {
+			break
+		}
+
+		return e.ComplexityRoot.UserSyncRoleRevokedActivityLogEntryData.UserEmail(childComplexity), true
+
+	case "UserSyncRoleRevokedActivityLogEntryData.userID":
+		if e.ComplexityRoot.UserSyncRoleRevokedActivityLogEntryData.UserID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.UserSyncRoleRevokedActivityLogEntryData.UserID(childComplexity), true
+
+	case "UserSyncRoleRevokedActivityLogEntryData.userName":
+		if e.ComplexityRoot.UserSyncRoleRevokedActivityLogEntryData.UserName == nil {
+			break
+		}
+
+		return e.ComplexityRoot.UserSyncRoleRevokedActivityLogEntryData.UserName(childComplexity), true
+
+	case "UserSyncUserCreatedActivityLogEntry.activityType":
+		if e.ComplexityRoot.UserSyncUserCreatedActivityLogEntry.ActivityType == nil {
+			break
+		}
+
+		return e.ComplexityRoot.UserSyncUserCreatedActivityLogEntry.ActivityType(childComplexity), true
+
+	case "UserSyncUserCreatedActivityLogEntry.actor":
+		if e.ComplexityRoot.UserSyncUserCreatedActivityLogEntry.Actor == nil {
+			break
+		}
+
+		return e.ComplexityRoot.UserSyncUserCreatedActivityLogEntry.Actor(childComplexity), true
+
+	case "UserSyncUserCreatedActivityLogEntry.createdAt":
+		if e.ComplexityRoot.UserSyncUserCreatedActivityLogEntry.CreatedAt == nil {
+			break
+		}
+
+		return e.ComplexityRoot.UserSyncUserCreatedActivityLogEntry.CreatedAt(childComplexity), true
+
+	case "UserSyncUserCreatedActivityLogEntry.data":
+		if e.ComplexityRoot.UserSyncUserCreatedActivityLogEntry.Data == nil {
+			break
+		}
+
+		return e.ComplexityRoot.UserSyncUserCreatedActivityLogEntry.Data(childComplexity), true
+
+	case "UserSyncUserCreatedActivityLogEntry.environmentName":
+		if e.ComplexityRoot.UserSyncUserCreatedActivityLogEntry.EnvironmentName == nil {
+			break
+		}
+
+		return e.ComplexityRoot.UserSyncUserCreatedActivityLogEntry.EnvironmentName(childComplexity), true
+
+	case "UserSyncUserCreatedActivityLogEntry.gitHubActorClaims":
+		if e.ComplexityRoot.UserSyncUserCreatedActivityLogEntry.GitHubActorClaims == nil {
+			break
+		}
+
+		return e.ComplexityRoot.UserSyncUserCreatedActivityLogEntry.GitHubActorClaims(childComplexity), true
+
+	case "UserSyncUserCreatedActivityLogEntry.id":
+		if e.ComplexityRoot.UserSyncUserCreatedActivityLogEntry.ID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.UserSyncUserCreatedActivityLogEntry.ID(childComplexity), true
+
+	case "UserSyncUserCreatedActivityLogEntry.message":
+		if e.ComplexityRoot.UserSyncUserCreatedActivityLogEntry.Message == nil {
+			break
+		}
+
+		return e.ComplexityRoot.UserSyncUserCreatedActivityLogEntry.Message(childComplexity), true
+
+	case "UserSyncUserCreatedActivityLogEntry.resourceName":
+		if e.ComplexityRoot.UserSyncUserCreatedActivityLogEntry.ResourceName == nil {
+			break
+		}
+
+		return e.ComplexityRoot.UserSyncUserCreatedActivityLogEntry.ResourceName(childComplexity), true
+
+	case "UserSyncUserCreatedActivityLogEntry.resourceType":
+		if e.ComplexityRoot.UserSyncUserCreatedActivityLogEntry.ResourceType == nil {
+			break
+		}
+
+		return e.ComplexityRoot.UserSyncUserCreatedActivityLogEntry.ResourceType(childComplexity), true
+
+	case "UserSyncUserCreatedActivityLogEntry.teamSlug":
+		if e.ComplexityRoot.UserSyncUserCreatedActivityLogEntry.TeamSlug == nil {
+			break
+		}
+
+		return e.ComplexityRoot.UserSyncUserCreatedActivityLogEntry.TeamSlug(childComplexity), true
+
+	case "UserSyncUserCreatedActivityLogEntryData.externalID":
+		if e.ComplexityRoot.UserSyncUserCreatedActivityLogEntryData.ExternalID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.UserSyncUserCreatedActivityLogEntryData.ExternalID(childComplexity), true
+
+	case "UserSyncUserCreatedActivityLogEntryData.userEmail":
+		if e.ComplexityRoot.UserSyncUserCreatedActivityLogEntryData.UserEmail == nil {
+			break
+		}
+
+		return e.ComplexityRoot.UserSyncUserCreatedActivityLogEntryData.UserEmail(childComplexity), true
+
+	case "UserSyncUserCreatedActivityLogEntryData.userID":
+		if e.ComplexityRoot.UserSyncUserCreatedActivityLogEntryData.UserID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.UserSyncUserCreatedActivityLogEntryData.UserID(childComplexity), true
+
+	case "UserSyncUserCreatedActivityLogEntryData.userName":
+		if e.ComplexityRoot.UserSyncUserCreatedActivityLogEntryData.UserName == nil {
+			break
+		}
+
+		return e.ComplexityRoot.UserSyncUserCreatedActivityLogEntryData.UserName(childComplexity), true
+
+	case "UserSyncUserDeletedActivityLogEntry.activityType":
+		if e.ComplexityRoot.UserSyncUserDeletedActivityLogEntry.ActivityType == nil {
+			break
+		}
+
+		return e.ComplexityRoot.UserSyncUserDeletedActivityLogEntry.ActivityType(childComplexity), true
+
+	case "UserSyncUserDeletedActivityLogEntry.actor":
+		if e.ComplexityRoot.UserSyncUserDeletedActivityLogEntry.Actor == nil {
+			break
+		}
+
+		return e.ComplexityRoot.UserSyncUserDeletedActivityLogEntry.Actor(childComplexity), true
+
+	case "UserSyncUserDeletedActivityLogEntry.createdAt":
+		if e.ComplexityRoot.UserSyncUserDeletedActivityLogEntry.CreatedAt == nil {
+			break
+		}
+
+		return e.ComplexityRoot.UserSyncUserDeletedActivityLogEntry.CreatedAt(childComplexity), true
+
+	case "UserSyncUserDeletedActivityLogEntry.environmentName":
+		if e.ComplexityRoot.UserSyncUserDeletedActivityLogEntry.EnvironmentName == nil {
+			break
+		}
+
+		return e.ComplexityRoot.UserSyncUserDeletedActivityLogEntry.EnvironmentName(childComplexity), true
+
+	case "UserSyncUserDeletedActivityLogEntry.gitHubActorClaims":
+		if e.ComplexityRoot.UserSyncUserDeletedActivityLogEntry.GitHubActorClaims == nil {
+			break
+		}
+
+		return e.ComplexityRoot.UserSyncUserDeletedActivityLogEntry.GitHubActorClaims(childComplexity), true
+
+	case "UserSyncUserDeletedActivityLogEntry.id":
+		if e.ComplexityRoot.UserSyncUserDeletedActivityLogEntry.ID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.UserSyncUserDeletedActivityLogEntry.ID(childComplexity), true
+
+	case "UserSyncUserDeletedActivityLogEntry.message":
+		if e.ComplexityRoot.UserSyncUserDeletedActivityLogEntry.Message == nil {
+			break
+		}
+
+		return e.ComplexityRoot.UserSyncUserDeletedActivityLogEntry.Message(childComplexity), true
+
+	case "UserSyncUserDeletedActivityLogEntry.resourceName":
+		if e.ComplexityRoot.UserSyncUserDeletedActivityLogEntry.ResourceName == nil {
+			break
+		}
+
+		return e.ComplexityRoot.UserSyncUserDeletedActivityLogEntry.ResourceName(childComplexity), true
+
+	case "UserSyncUserDeletedActivityLogEntry.resourceType":
+		if e.ComplexityRoot.UserSyncUserDeletedActivityLogEntry.ResourceType == nil {
+			break
+		}
+
+		return e.ComplexityRoot.UserSyncUserDeletedActivityLogEntry.ResourceType(childComplexity), true
+
+	case "UserSyncUserDeletedActivityLogEntry.teamSlug":
+		if e.ComplexityRoot.UserSyncUserDeletedActivityLogEntry.TeamSlug == nil {
+			break
+		}
+
+		return e.ComplexityRoot.UserSyncUserDeletedActivityLogEntry.TeamSlug(childComplexity), true
+
+	case "UserSyncUserUpdatedActivityLogEntry.activityType":
+		if e.ComplexityRoot.UserSyncUserUpdatedActivityLogEntry.ActivityType == nil {
+			break
+		}
+
+		return e.ComplexityRoot.UserSyncUserUpdatedActivityLogEntry.ActivityType(childComplexity), true
+
+	case "UserSyncUserUpdatedActivityLogEntry.actor":
+		if e.ComplexityRoot.UserSyncUserUpdatedActivityLogEntry.Actor == nil {
+			break
+		}
+
+		return e.ComplexityRoot.UserSyncUserUpdatedActivityLogEntry.Actor(childComplexity), true
+
+	case "UserSyncUserUpdatedActivityLogEntry.createdAt":
+		if e.ComplexityRoot.UserSyncUserUpdatedActivityLogEntry.CreatedAt == nil {
+			break
+		}
+
+		return e.ComplexityRoot.UserSyncUserUpdatedActivityLogEntry.CreatedAt(childComplexity), true
+
+	case "UserSyncUserUpdatedActivityLogEntry.data":
+		if e.ComplexityRoot.UserSyncUserUpdatedActivityLogEntry.Data == nil {
+			break
+		}
+
+		return e.ComplexityRoot.UserSyncUserUpdatedActivityLogEntry.Data(childComplexity), true
+
+	case "UserSyncUserUpdatedActivityLogEntry.environmentName":
+		if e.ComplexityRoot.UserSyncUserUpdatedActivityLogEntry.EnvironmentName == nil {
+			break
+		}
+
+		return e.ComplexityRoot.UserSyncUserUpdatedActivityLogEntry.EnvironmentName(childComplexity), true
+
+	case "UserSyncUserUpdatedActivityLogEntry.gitHubActorClaims":
+		if e.ComplexityRoot.UserSyncUserUpdatedActivityLogEntry.GitHubActorClaims == nil {
+			break
+		}
+
+		return e.ComplexityRoot.UserSyncUserUpdatedActivityLogEntry.GitHubActorClaims(childComplexity), true
+
+	case "UserSyncUserUpdatedActivityLogEntry.id":
+		if e.ComplexityRoot.UserSyncUserUpdatedActivityLogEntry.ID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.UserSyncUserUpdatedActivityLogEntry.ID(childComplexity), true
+
+	case "UserSyncUserUpdatedActivityLogEntry.message":
+		if e.ComplexityRoot.UserSyncUserUpdatedActivityLogEntry.Message == nil {
+			break
+		}
+
+		return e.ComplexityRoot.UserSyncUserUpdatedActivityLogEntry.Message(childComplexity), true
+
+	case "UserSyncUserUpdatedActivityLogEntry.resourceName":
+		if e.ComplexityRoot.UserSyncUserUpdatedActivityLogEntry.ResourceName == nil {
+			break
+		}
+
+		return e.ComplexityRoot.UserSyncUserUpdatedActivityLogEntry.ResourceName(childComplexity), true
+
+	case "UserSyncUserUpdatedActivityLogEntry.resourceType":
+		if e.ComplexityRoot.UserSyncUserUpdatedActivityLogEntry.ResourceType == nil {
+			break
+		}
+
+		return e.ComplexityRoot.UserSyncUserUpdatedActivityLogEntry.ResourceType(childComplexity), true
+
+	case "UserSyncUserUpdatedActivityLogEntry.teamSlug":
+		if e.ComplexityRoot.UserSyncUserUpdatedActivityLogEntry.TeamSlug == nil {
+			break
+		}
+
+		return e.ComplexityRoot.UserSyncUserUpdatedActivityLogEntry.TeamSlug(childComplexity), true
+
+	case "UserSyncUserUpdatedActivityLogEntryData.externalID":
+		if e.ComplexityRoot.UserSyncUserUpdatedActivityLogEntryData.ExternalID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.UserSyncUserUpdatedActivityLogEntryData.ExternalID(childComplexity), true
+
+	case "UserSyncUserUpdatedActivityLogEntryData.oldUserEmail":
+		if e.ComplexityRoot.UserSyncUserUpdatedActivityLogEntryData.OldUserEmail == nil {
+			break
+		}
+
+		return e.ComplexityRoot.UserSyncUserUpdatedActivityLogEntryData.OldUserEmail(childComplexity), true
+
+	case "UserSyncUserUpdatedActivityLogEntryData.oldUserName":
+		if e.ComplexityRoot.UserSyncUserUpdatedActivityLogEntryData.OldUserName == nil {
+			break
+		}
+
+		return e.ComplexityRoot.UserSyncUserUpdatedActivityLogEntryData.OldUserName(childComplexity), true
+
+	case "UserSyncUserUpdatedActivityLogEntryData.userEmail":
+		if e.ComplexityRoot.UserSyncUserUpdatedActivityLogEntryData.UserEmail == nil {
+			break
+		}
+
+		return e.ComplexityRoot.UserSyncUserUpdatedActivityLogEntryData.UserEmail(childComplexity), true
+
+	case "UserSyncUserUpdatedActivityLogEntryData.userID":
+		if e.ComplexityRoot.UserSyncUserUpdatedActivityLogEntryData.UserID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.UserSyncUserUpdatedActivityLogEntryData.UserID(childComplexity), true
+
+	case "UserSyncUserUpdatedActivityLogEntryData.userName":
+		if e.ComplexityRoot.UserSyncUserUpdatedActivityLogEntryData.UserName == nil {
+			break
+		}
+
+		return e.ComplexityRoot.UserSyncUserUpdatedActivityLogEntryData.UserName(childComplexity), true
 
 	case "UserUpdatedUserSyncLogEntry.createdAt":
 		if e.ComplexityRoot.UserUpdatedUserSyncLogEntry.CreatedAt == nil {
@@ -23175,7 +23960,7 @@ func newExecutionContext(
 var sources = []*ast.Source{
 	{Name: "../schema/activitylog.graphqls", Input: `extend type Query {
 	"""
-	Activity log across all teams in the tenant.
+	Activity log for the tenant, including events that are not associated with a team.
 	"""
 	activityLog(
 		"""
@@ -23464,7 +24249,7 @@ input ActivityLogFilter {
 	to: Time
 }
 
-"Filtering options for activity log entries across teams."
+"Filtering options for the tenant activity log."
 input TenantActivityLogFilter {
 	"Filter by team selection. Excludes entries without a team."
 	teamScope: TeamScopeInput
@@ -23497,7 +24282,7 @@ interface ActivityLogEntry implements Node {
 	id: ID!
 
 	"""
-	The identity of the actor who performed the action. The value is either the name of a service account, or the email address of a user.
+	The identity of the user, service account, or automated process that performed the action.
 	"""
 	actor: String!
 
@@ -35560,6 +36345,261 @@ union AuthenticatedUser = User | ServiceAccount
 		"""
 		before: Cursor
 	): UserSyncLogEntryConnection!
+		@deprecated(reason: "Use activityLog with filter: {resourceTypes: [USER_SYNC]}.")
+}
+
+extend enum ActivityLogEntryResourceType {
+	"A user account managed by directory synchronization."
+	USER_SYNC
+}
+
+extend enum ActivityLogActivityType {
+	"User synchronization created an account."
+	USER_SYNC_USER_CREATED
+	"User synchronization updated an account."
+	USER_SYNC_USER_UPDATED
+	"User synchronization deleted an account."
+	USER_SYNC_USER_DELETED
+	"Tenant-wide admin access was granted."
+	USER_SYNC_ADMIN_GRANTED
+	"Tenant-wide admin access was revoked."
+	USER_SYNC_ADMIN_REVOKED
+	"An older user synchronization run assigned a non-admin role."
+	USER_SYNC_ROLE_ASSIGNED
+	"An older user synchronization run revoked a non-admin role."
+	USER_SYNC_ROLE_REVOKED
+}
+
+"A user account created by directory synchronization."
+type UserSyncUserCreatedActivityLogEntry implements ActivityLogEntry & Node {
+	"ID of the entry."
+	id: ID!
+	"The actor who made the change."
+	actor: String!
+	"GitHub Actions claims, when available."
+	gitHubActorClaims: GitHubActorClaims
+	"Time of the change."
+	createdAt: Time!
+	"Summary of the change."
+	message: String!
+	"Type of resource affected by the change."
+	resourceType: ActivityLogEntryResourceType!
+	"Email address of the affected user."
+	resourceName: String!
+	"Team associated with the entry, if any."
+	teamSlug: Slug
+	"Environment associated with the entry, if any."
+	environmentName: String
+	"The kind of account change."
+	activityType: ActivityLogActivityType!
+	"The user account at the time it was created."
+	data: UserSyncUserCreatedActivityLogEntryData!
+}
+
+"A user profile updated by directory synchronization."
+type UserSyncUserUpdatedActivityLogEntry implements ActivityLogEntry & Node {
+	"ID of the entry."
+	id: ID!
+	"The actor who made the change."
+	actor: String!
+	"GitHub Actions claims, when available."
+	gitHubActorClaims: GitHubActorClaims
+	"Time of the change."
+	createdAt: Time!
+	"Summary of the change."
+	message: String!
+	"Type of resource affected by the change."
+	resourceType: ActivityLogEntryResourceType!
+	"Email address of the affected user."
+	resourceName: String!
+	"Team associated with the entry, if any."
+	teamSlug: Slug
+	"Environment associated with the entry, if any."
+	environmentName: String
+	"The kind of account change."
+	activityType: ActivityLogActivityType!
+	"The updated profile and its previous values."
+	data: UserSyncUserUpdatedActivityLogEntryData!
+}
+
+"A user account deleted by directory synchronization."
+type UserSyncUserDeletedActivityLogEntry implements ActivityLogEntry & Node {
+	"ID of the entry."
+	id: ID!
+	"The actor who made the change."
+	actor: String!
+	"GitHub Actions claims, when available."
+	gitHubActorClaims: GitHubActorClaims
+	"Time of the change."
+	createdAt: Time!
+	"Summary of the change."
+	message: String!
+	"Type of resource affected by the change."
+	resourceType: ActivityLogEntryResourceType!
+	"Email address of the affected user."
+	resourceName: String!
+	"Team associated with the entry, if any."
+	teamSlug: Slug
+	"Environment associated with the entry, if any."
+	environmentName: String
+	"The kind of account change."
+	activityType: ActivityLogActivityType!
+}
+
+"Tenant-wide admin access granted to a user."
+type UserSyncAdminGrantedActivityLogEntry implements ActivityLogEntry & Node {
+	"ID of the entry."
+	id: ID!
+	"The actor who made the change."
+	actor: String!
+	"GitHub Actions claims, when available."
+	gitHubActorClaims: GitHubActorClaims
+	"Time of the change."
+	createdAt: Time!
+	"Summary of the change."
+	message: String!
+	"Type of resource affected by the change."
+	resourceType: ActivityLogEntryResourceType!
+	"Email address of the affected user."
+	resourceName: String!
+	"Team associated with the entry, if any."
+	teamSlug: Slug
+	"Environment associated with the entry, if any."
+	environmentName: String
+	"The kind of role change."
+	activityType: ActivityLogActivityType!
+}
+
+"Tenant-wide admin access revoked from a user."
+type UserSyncAdminRevokedActivityLogEntry implements ActivityLogEntry & Node {
+	"ID of the entry."
+	id: ID!
+	"The actor who made the change."
+	actor: String!
+	"GitHub Actions claims, when available."
+	gitHubActorClaims: GitHubActorClaims
+	"Time of the change."
+	createdAt: Time!
+	"Summary of the change."
+	message: String!
+	"Type of resource affected by the change."
+	resourceType: ActivityLogEntryResourceType!
+	"Email address of the affected user."
+	resourceName: String!
+	"Team associated with the entry, if any."
+	teamSlug: Slug
+	"Environment associated with the entry, if any."
+	environmentName: String
+	"The kind of role change."
+	activityType: ActivityLogActivityType!
+}
+
+"A non-admin role assigned to a user by directory synchronization."
+type UserSyncRoleAssignedActivityLogEntry implements ActivityLogEntry & Node {
+	"ID of the entry."
+	id: ID!
+	"The actor who made the change."
+	actor: String!
+	"GitHub Actions claims, when available."
+	gitHubActorClaims: GitHubActorClaims
+	"Time of the change."
+	createdAt: Time!
+	"Summary of the change."
+	message: String!
+	"Type of resource affected by the change."
+	resourceType: ActivityLogEntryResourceType!
+	"Email address of the affected user."
+	resourceName: String!
+	"Team associated with the entry, if any."
+	teamSlug: Slug
+	"Environment associated with the entry, if any."
+	environmentName: String
+	"The kind of role change."
+	activityType: ActivityLogActivityType!
+	"The affected user and the role assigned."
+	data: UserSyncRoleAssignedActivityLogEntryData!
+}
+
+"A non-admin role revoked from a user by directory synchronization."
+type UserSyncRoleRevokedActivityLogEntry implements ActivityLogEntry & Node {
+	"ID of the entry."
+	id: ID!
+	"The actor who made the change."
+	actor: String!
+	"GitHub Actions claims, when available."
+	gitHubActorClaims: GitHubActorClaims
+	"Time of the change."
+	createdAt: Time!
+	"Summary of the change."
+	message: String!
+	"Type of resource affected by the change."
+	resourceType: ActivityLogEntryResourceType!
+	"Email address of the affected user."
+	resourceName: String!
+	"Team associated with the entry, if any."
+	teamSlug: Slug
+	"Environment associated with the entry, if any."
+	environmentName: String
+	"The kind of role change."
+	activityType: ActivityLogActivityType!
+	"The affected user and the role revoked."
+	data: UserSyncRoleRevokedActivityLogEntryData!
+}
+
+"User details recorded at the time of account creation."
+type UserSyncUserCreatedActivityLogEntryData {
+	"ID of the affected user."
+	userID: ID!
+	"Identifier of the affected user in the source directory, when recorded."
+	externalID: String
+	"Name of the affected user."
+	userName: String!
+	"Email address of the affected user."
+	userEmail: String!
+}
+
+"The user profile after an update and its previous values, when available."
+type UserSyncUserUpdatedActivityLogEntryData {
+	"ID of the affected user."
+	userID: ID!
+	"Identifier of the affected user in the source directory after the update, when recorded."
+	externalID: String
+	"Name of the affected user after the update."
+	userName: String!
+	"Email address of the affected user after the update."
+	userEmail: String!
+	"Name of the user before a profile update."
+	oldUserName: String
+	"Email address of the user before a profile update."
+	oldUserEmail: String
+}
+
+"The affected user and role recorded when access was assigned."
+type UserSyncRoleAssignedActivityLogEntryData {
+	"ID of the affected user."
+	userID: ID!
+	"Identifier of the affected user in the source directory, when recorded."
+	externalID: String
+	"Name of the affected user."
+	userName: String!
+	"Email address of the affected user."
+	userEmail: String!
+	"Name of the role assigned, when available."
+	roleName: String
+}
+
+"The affected user and role recorded when access was revoked."
+type UserSyncRoleRevokedActivityLogEntryData {
+	"ID of the affected user."
+	userID: ID!
+	"Identifier of the affected user in the source directory, when recorded."
+	externalID: String
+	"Name of the affected user."
+	userName: String!
+	"Email address of the affected user."
+	userEmail: String!
+	"Name of the role revoked, when available."
+	roleName: String
 }
 
 """
@@ -43274,6 +44314,70 @@ func (ec *executionContext) childFields_UserSyncLogEntryEdge(ctx context.Context
 		return ec.fieldContext_UserSyncLogEntryEdge_node(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type UserSyncLogEntryEdge", field.Name)
+}
+
+func (ec *executionContext) childFields_UserSyncRoleAssignedActivityLogEntryData(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "userID":
+		return ec.fieldContext_UserSyncRoleAssignedActivityLogEntryData_userID(ctx, field)
+	case "externalID":
+		return ec.fieldContext_UserSyncRoleAssignedActivityLogEntryData_externalID(ctx, field)
+	case "userName":
+		return ec.fieldContext_UserSyncRoleAssignedActivityLogEntryData_userName(ctx, field)
+	case "userEmail":
+		return ec.fieldContext_UserSyncRoleAssignedActivityLogEntryData_userEmail(ctx, field)
+	case "roleName":
+		return ec.fieldContext_UserSyncRoleAssignedActivityLogEntryData_roleName(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type UserSyncRoleAssignedActivityLogEntryData", field.Name)
+}
+
+func (ec *executionContext) childFields_UserSyncRoleRevokedActivityLogEntryData(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "userID":
+		return ec.fieldContext_UserSyncRoleRevokedActivityLogEntryData_userID(ctx, field)
+	case "externalID":
+		return ec.fieldContext_UserSyncRoleRevokedActivityLogEntryData_externalID(ctx, field)
+	case "userName":
+		return ec.fieldContext_UserSyncRoleRevokedActivityLogEntryData_userName(ctx, field)
+	case "userEmail":
+		return ec.fieldContext_UserSyncRoleRevokedActivityLogEntryData_userEmail(ctx, field)
+	case "roleName":
+		return ec.fieldContext_UserSyncRoleRevokedActivityLogEntryData_roleName(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type UserSyncRoleRevokedActivityLogEntryData", field.Name)
+}
+
+func (ec *executionContext) childFields_UserSyncUserCreatedActivityLogEntryData(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "userID":
+		return ec.fieldContext_UserSyncUserCreatedActivityLogEntryData_userID(ctx, field)
+	case "externalID":
+		return ec.fieldContext_UserSyncUserCreatedActivityLogEntryData_externalID(ctx, field)
+	case "userName":
+		return ec.fieldContext_UserSyncUserCreatedActivityLogEntryData_userName(ctx, field)
+	case "userEmail":
+		return ec.fieldContext_UserSyncUserCreatedActivityLogEntryData_userEmail(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type UserSyncUserCreatedActivityLogEntryData", field.Name)
+}
+
+func (ec *executionContext) childFields_UserSyncUserUpdatedActivityLogEntryData(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "userID":
+		return ec.fieldContext_UserSyncUserUpdatedActivityLogEntryData_userID(ctx, field)
+	case "externalID":
+		return ec.fieldContext_UserSyncUserUpdatedActivityLogEntryData_externalID(ctx, field)
+	case "userName":
+		return ec.fieldContext_UserSyncUserUpdatedActivityLogEntryData_userName(ctx, field)
+	case "userEmail":
+		return ec.fieldContext_UserSyncUserUpdatedActivityLogEntryData_userEmail(ctx, field)
+	case "oldUserName":
+		return ec.fieldContext_UserSyncUserUpdatedActivityLogEntryData_oldUserName(ctx, field)
+	case "oldUserEmail":
+		return ec.fieldContext_UserSyncUserUpdatedActivityLogEntryData_oldUserEmail(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type UserSyncUserUpdatedActivityLogEntryData", field.Name)
 }
 
 func (ec *executionContext) childFields_UtilizationSample(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {

@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/nais/api/internal/activitylog"
 	"github.com/nais/api/internal/graph/ident"
 	"github.com/nais/api/internal/graph/model"
 	"github.com/nais/api/internal/graph/pagination"
@@ -42,11 +43,6 @@ func (l userSyncLogEntry) ID() ident.Ident {
 	return newIdent(l.UUID)
 }
 
-func (l userSyncLogEntry) WithMessage(message string) userSyncLogEntry {
-	l.Message = message
-	return l
-}
-
 type UserCreatedUserSyncLogEntry struct {
 	userSyncLogEntry
 }
@@ -71,39 +67,46 @@ type RoleRevokedUserSyncLogEntry struct {
 	RoleName string `json:"roleName"`
 }
 
-func toGraphUserSyncLogEntry(row *usersyncsql.UsersyncLogEntry) (UserSyncLogEntry, error) {
+func toGraphUserSyncLogEntry(row *usersyncsql.ActivityLogEntry) (UserSyncLogEntry, error) {
+	data, err := activitylog.UnmarshalData[userSyncLogData](activitylog.GenericActivityLogEntry{Data: row.Data})
+	if err != nil {
+		return nil, err
+	}
 	entry := userSyncLogEntry{
 		UUID:      row.ID,
 		CreatedAt: row.CreatedAt.Time,
-		UserID:    newIdent(row.UserID),
-		UserName:  row.UserName,
-		UserEmail: row.UserEmail,
+		Message:   userSyncActivities[activitylog.ActivityLogEntryAction(row.Action)].message,
+		UserID:    newIdent(data.UserUUID),
+		UserName:  data.UserName,
+		UserEmail: data.UserEmail,
 	}
 
 	switch row.Action {
-	case usersyncsql.UsersyncLogEntryActionCreateUser:
+	case ActionCreateUser:
 		return &UserCreatedUserSyncLogEntry{
-			userSyncLogEntry: entry.WithMessage("Created user"),
+			userSyncLogEntry: entry,
 		}, nil
-	case usersyncsql.UsersyncLogEntryActionUpdateUser:
+	case ActionUpdateUser:
 		return &UserUpdatedUserSyncLogEntry{
-			userSyncLogEntry: entry.WithMessage("Updated user"),
-			OldUserName:      ptr.Deref(row.OldUserName, "unknown"),
-			OldUserEmail:     ptr.Deref(row.OldUserEmail, "unknown"),
+			userSyncLogEntry: entry,
+			OldUserName:      ptr.Deref(data.OldUserName, "unknown"),
+			OldUserEmail:     ptr.Deref(data.OldUserEmail, "unknown"),
 		}, nil
-	case usersyncsql.UsersyncLogEntryActionDeleteUser:
+	case ActionDeleteUser:
 		return &UserDeletedUserSyncLogEntry{
-			userSyncLogEntry: entry.WithMessage("Deleted user"),
+			userSyncLogEntry: entry,
 		}, nil
-	case usersyncsql.UsersyncLogEntryActionAssignRole:
+	case actionAssignRole, ActionGrantAdmin:
+		entry.Message = userSyncActivities[actionAssignRole].message
 		return &RoleAssignedUserSyncLogEntry{
-			userSyncLogEntry: entry.WithMessage("Assigned role"),
-			RoleName:         ptr.Deref(row.RoleName, "unknown"),
+			userSyncLogEntry: entry,
+			RoleName:         ptr.Deref(data.RoleName, "unknown"),
 		}, nil
-	case usersyncsql.UsersyncLogEntryActionRevokeRole:
+	case actionRevokeRole, ActionRevokeAdmin:
+		entry.Message = userSyncActivities[actionRevokeRole].message
 		return &RoleRevokedUserSyncLogEntry{
-			userSyncLogEntry: entry.WithMessage("Revoked role"),
-			RoleName:         ptr.Deref(row.RoleName, "unknown"),
+			userSyncLogEntry: entry,
+			RoleName:         ptr.Deref(data.RoleName, "unknown"),
 		}, nil
 	default:
 		return nil, fmt.Errorf("unsupported user sync log entry action: %q", row.Action)

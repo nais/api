@@ -12,6 +12,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/nais/api/internal/user"
+	"github.com/nais/api/internal/usersync"
 	"github.com/nais/api/internal/usersync/usersyncsql"
 	"github.com/sirupsen/logrus"
 	"go.opentelemetry.io/otel"
@@ -161,7 +162,7 @@ func (s *Usersynchronizer) Sync(ctx context.Context) (result SyncResult, err err
 		}
 	}
 
-	if err := deleteUnknownUsers(ctx, querier, users.byID, s.log); err != nil {
+	if err := deleteUnknownUsers(ctx, querier, users.byID); err != nil {
 		return result, err
 	}
 	changes.Deleted = len(users.byID)
@@ -177,7 +178,7 @@ func (s *Usersynchronizer) Sync(ctx context.Context) (result SyncResult, err err
 }
 
 func (s *Usersynchronizer) syncProfile(ctx context.Context, querier usersyncsql.Querier, profile Profile, source user.UserSource, users *userMap, changes *UserChanges) (*usersyncsql.User, error) {
-	user, created, err := getOrCreateUser(ctx, querier, profile, source, users, s.log)
+	user, created, err := getOrCreateUser(ctx, querier, profile, source, users)
 	if err != nil {
 		return nil, fmt.Errorf("get or create user %q: %w", profile.Email, err)
 	}
@@ -201,14 +202,16 @@ func (s *Usersynchronizer) syncProfile(ctx context.Context, querier usersyncsql.
 
 	if profileChanged {
 		if err := querier.CreateLogEntry(ctx, usersyncsql.CreateLogEntryParams{
-			Action:       usersyncsql.UsersyncLogEntryActionUpdateUser,
+			Actor:        usersync.SyncActor,
+			Action:       usersync.ActionUpdateUser,
 			UserID:       user.ID,
+			ExternalID:   &profile.ExternalID,
 			UserName:     profile.FullName,
 			UserEmail:    profile.Email,
 			OldUserName:  &user.Name,
 			OldUserEmail: &user.Email,
 		}); err != nil {
-			s.log.WithError(err).Errorf("create user sync log entry")
+			return nil, fmt.Errorf("record profile update for user %q: %w", profile.Email, err)
 		}
 	}
 
@@ -233,18 +236,19 @@ func AssignDefaultPermissionsToUser(ctx context.Context, querier usersyncsql.Que
 }
 
 // deleteUnknownUsers deletes API users absent from the complete source snapshots.
-func deleteUnknownUsers(ctx context.Context, querier usersyncsql.Querier, unknownUsers map[uuid.UUID]*usersyncsql.User, log logrus.FieldLogger) error {
+func deleteUnknownUsers(ctx context.Context, querier usersyncsql.Querier, unknownUsers map[uuid.UUID]*usersyncsql.User) error {
 	for _, user := range unknownUsers {
 		if err := querier.Delete(ctx, user.ID); err != nil {
 			return fmt.Errorf("delete user %q: %w", user.Email, err)
 		}
 		if err := querier.CreateLogEntry(ctx, usersyncsql.CreateLogEntryParams{
-			Action:    usersyncsql.UsersyncLogEntryActionDeleteUser,
+			Actor:     usersync.SyncActor,
+			Action:    usersync.ActionDeleteUser,
 			UserID:    user.ID,
 			UserName:  user.Name,
 			UserEmail: user.Email,
 		}); err != nil {
-			log.WithError(err).Errorf("create user sync log entry")
+			return fmt.Errorf("record deletion of user %q: %w", user.Email, err)
 		}
 	}
 
@@ -280,13 +284,14 @@ func assignAdmins(ctx context.Context, querier usersyncsql.Querier, directory Te
 			changes.AdminRevocations++
 
 			if err := querier.CreateLogEntry(ctx, usersyncsql.CreateLogEntryParams{
-				Action:    usersyncsql.UsersyncLogEntryActionRevokeRole,
+				Actor:     usersync.SyncActor,
+				Action:    usersync.ActionRevokeAdmin,
 				UserID:    existingAdmin.ID,
 				UserName:  existingAdmin.Name,
 				UserEmail: existingAdmin.Email,
 				RoleName:  new("Admin"),
 			}); err != nil {
-				log.WithError(err).Errorf("create user sync log entry")
+				return fmt.Errorf("record admin role revocation for user %q: %w", existingAdmin.Email, err)
 			}
 		}
 	}
@@ -302,13 +307,14 @@ func assignAdmins(ctx context.Context, querier usersyncsql.Querier, directory Te
 		changes.AdminGrants++
 
 		if err := querier.CreateLogEntry(ctx, usersyncsql.CreateLogEntryParams{
-			Action:    usersyncsql.UsersyncLogEntryActionAssignRole,
+			Actor:     usersync.SyncActor,
+			Action:    usersync.ActionGrantAdmin,
 			UserID:    admin.ID,
 			UserName:  admin.Name,
 			UserEmail: admin.Email,
 			RoleName:  new("Admin"),
 		}); err != nil {
-			log.WithError(err).Errorf("create user sync log entry")
+			return fmt.Errorf("record admin role assignment for user %q: %w", admin.Email, err)
 		}
 	}
 
@@ -323,7 +329,7 @@ func userIsOutdated(user *usersyncsql.User, profile Profile, source user.UserSou
 }
 
 // getOrCreateUser matches globally unique email addresses across user sources.
-func getOrCreateUser(ctx context.Context, querier usersyncsql.Querier, remote Profile, source user.UserSource, existingUsers *userMap, log logrus.FieldLogger) (*usersyncsql.User, bool, error) {
+func getOrCreateUser(ctx context.Context, querier usersyncsql.Querier, remote Profile, source user.UserSource, existingUsers *userMap) (*usersyncsql.User, bool, error) {
 	if existingUser, exists := existingUsers.byEmail[remote.Email]; exists {
 		return existingUser, false, nil
 	}
@@ -350,12 +356,14 @@ func getOrCreateUser(ctx context.Context, querier usersyncsql.Querier, remote Pr
 	}
 
 	if err := querier.CreateLogEntry(ctx, usersyncsql.CreateLogEntryParams{
-		Action:    usersyncsql.UsersyncLogEntryActionCreateUser,
-		UserID:    createdUser.ID,
-		UserName:  createdUser.Name,
-		UserEmail: createdUser.Email,
+		Actor:      usersync.SyncActor,
+		Action:     usersync.ActionCreateUser,
+		UserID:     createdUser.ID,
+		ExternalID: &createdUser.ExternalID,
+		UserName:   createdUser.Name,
+		UserEmail:  createdUser.Email,
 	}); err != nil {
-		log.WithError(err).Errorf("create user sync log entry")
+		return nil, false, fmt.Errorf("record user creation: %w", err)
 	}
 
 	return createdUser, true, nil
