@@ -10,11 +10,11 @@ checks the rendered rules, and runs each YAML test file in this directory with
 `promtool test rules`. It needs no running API, Docker, cluster, or deployment.
 It also runs as a prerequisite of `mise run test`, including in CI.
 
-| File                                     | Scenarios                                                                                                                                                                 |
-| ---------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| [client_errors.yaml](client_errors.yaml) | Transient errors and counter resets do not page; sustained Hookd or Kubernetes failures page only the affected component after five minutes and resolve when errors stop. |
-| [cost.yaml](cost.yaml)                   | Failed runs before the first success, a disappearing success metric, recovery, and the current rule's inability to detect a stalled success counter.                      |
-| [usersync.yaml](usersync.yaml)           | Regular successes, failed syncs and recovery, no first success, leader changes with old timestamps on other replicas, and disappearing metrics.                           |
+| File                                     | Scenarios                                                                                                                                                                           |
+| ---------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [client_errors.yaml](client_errors.yaml) | Transient errors and counter resets do not page; sustained Hookd or Kubernetes failures page only the affected component after five minutes and resolve when errors stop.           |
+| [cost.yaml](cost.yaml)                   | Failed runs before the first success, recovery, disappearing or stalled success metrics, suppression for fresh empty team checks, and fallback when team status changes or expires. |
+| [usersync.yaml](usersync.yaml)           | Regular successes, failed syncs and recovery, no first success, leader changes with old timestamps on other replicas, and disappearing metrics.                                     |
 
 These tests check rule behavior, not whether the application emits the metric
 names and scrape labels used by the rules.

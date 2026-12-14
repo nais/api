@@ -65,3 +65,62 @@ tests:
       - eval_time: 30h
         alertname: Cost updater has not updated cost in 24 hours
         exp_alerts: []
+
+  - name: Continued empty team checks suppress the alert without any successful runs
+    interval: 1m
+    input_series:
+      - series: 'nais_api_cost_updater_team_check_timestamp_seconds{container="nais-api",status="empty"}'
+        values: "_ 60+60x1799"
+    alert_rule_test:
+      - eval_time: 30h
+        alertname: Cost updater has not updated cost in 24 hours
+        exp_alerts: []
+
+  - name: Empty teams resolve an alert and a newer nonempty check allows it to fire again
+    interval: 1m
+    input_series:
+      - series: 'nais_api_cost_updater_team_check_timestamp_seconds{container="nais-api",pod="old-leader",status="empty"}'
+        values: "_x300 18000+60x59 21540x240"
+      - series: 'nais_api_cost_updater_team_check_timestamp_seconds{container="nais-api",pod="new-leader",status="nonempty"}'
+        values: "_x360 21600+60x240"
+    alert_rule_test:
+      - eval_time: 4h
+        alertname: Cost updater has not updated cost in 24 hours
+        exp_alerts: *cost_alert
+      - eval_time: 5h
+        alertname: Cost updater has not updated cost in 24 hours
+        exp_alerts: []
+      - eval_time: 9h59m
+        alertname: Cost updater has not updated cost in 24 hours
+        exp_alerts: []
+      - eval_time: 10h
+        alertname: Cost updater has not updated cost in 24 hours
+        exp_alerts: *cost_alert
+
+  - name: A newer unknown status takes precedence even if its series disappears
+    interval: 1m
+    input_series:
+      - series: 'nais_api_cost_updater_team_check_timestamp_seconds{container="nais-api",pod="old-leader",status="empty"}'
+        values: "_ 60x301"
+      - series: 'nais_api_cost_updater_team_check_timestamp_seconds{container="nais-api",pod="new-leader",status="unknown"}'
+        values: "_x61 3660 stale"
+    alert_rule_test:
+      - eval_time: 5h
+        alertname: Cost updater has not updated cost in 24 hours
+        exp_alerts: []
+      - eval_time: 5h1m
+        alertname: Cost updater has not updated cost in 24 hours
+        exp_alerts: *cost_alert
+
+  - name: An expired empty observation stops suppressing even if it is still scraped
+    interval: 1m
+    input_series:
+      - series: 'nais_api_cost_updater_team_check_timestamp_seconds{container="nais-api",status="empty"}'
+        values: "_ 60x361"
+    alert_rule_test:
+      - eval_time: 6h
+        alertname: Cost updater has not updated cost in 24 hours
+        exp_alerts: []
+      - eval_time: 6h1m
+        alertname: Cost updater has not updated cost in 24 hours
+        exp_alerts: *cost_alert

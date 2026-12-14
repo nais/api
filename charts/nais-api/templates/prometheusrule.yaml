@@ -30,7 +30,14 @@ spec:
             consequence: Users may not be able to see workload information in console.
             action: "Check logs in {{ .Release.Name }}"
         - alert: Cost updater has not updated cost in 24 hours
-          expr: absent_over_time(nais_api_cost_updater_runs_total{container="nais-api",success="true"}[24h])
+          expr: |
+            absent_over_time(nais_api_cost_updater_runs_total{container="nais-api",success="true"}[24h])
+            unless on() (
+              (time() - max(nais_api_cost_updater_team_check_timestamp_seconds{container="nais-api",status="empty"}) < 2 * 60 * 60)
+              and
+              (max(nais_api_cost_updater_team_check_timestamp_seconds{container="nais-api",status="empty"})
+               > (max(max_over_time(nais_api_cost_updater_team_check_timestamp_seconds{container="nais-api",status=~"nonempty|unknown"}[2h])) or vector(0)))
+            )
           for: 4h
           labels:
             namespace: nais-system

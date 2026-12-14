@@ -10,6 +10,7 @@ import (
 	"github.com/nais/api/internal/cost/costsql"
 	"github.com/nais/api/internal/cost/costupdater"
 	"github.com/nais/api/internal/leaderelection"
+	"github.com/nais/api/internal/slug"
 	"github.com/sirupsen/logrus"
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/attribute"
@@ -43,25 +44,17 @@ func runCostUpdater(ctx context.Context, pool *pgxpool.Pool, tenant, bigQueryPro
 	if err != nil {
 		return fmt.Errorf("creating cost updater runs counter: %w", err)
 	}
+	teamCheck, err := meter.Int64Gauge("nais_api_cost_updater_team_check_timestamp_seconds", metric.WithDescription("Unix timestamp of the last cost updater team check for each status."))
+	if err != nil {
+		return fmt.Errorf("creating cost updater team check gauge: %w", err)
+	}
 
 	for {
-		func() {
-			if !leaderelection.IsLeader() {
-				log.Debug("not leader, skipping cost update run")
-				return
-			}
-
-			if shouldUpdate, err := updater.ShouldUpdateCosts(ctx); err != nil {
-				log.WithError(err).Errorf("unable to check if costs should be updated")
-				return
-			} else if !shouldUpdate {
-				log.Infof("no need to update costs yet")
-				return
-			}
-
-			success := runCostUpdateJob(ctx, updater, log)
-			runsCounter.Add(ctx, 1, metric.WithAttributes(attribute.Bool("success", success)))
-		}()
+		if leaderelection.IsLeader() {
+			checkAndUpdateCosts(ctx, updater, log, teamCheck, runsCounter)
+		} else {
+			log.Debug("not leader, skipping cost update run")
+		}
 
 		select {
 		case <-ctx.Done():
@@ -71,12 +64,41 @@ func runCostUpdater(ctx context.Context, pool *pgxpool.Pool, tenant, bigQueryPro
 	}
 }
 
-func runCostUpdateJob(ctx context.Context, updater *costupdater.Updater, log logrus.FieldLogger) (success bool) {
-	log.Infof("start scheduled cost update run")
-	start := time.Now()
-
+func checkAndUpdateCosts(ctx context.Context, updater *costupdater.Updater, log logrus.FieldLogger, teamCheck metric.Int64Gauge, runsCounter metric.Int64Counter) {
 	ctx, cancel := context.WithTimeout(ctx, time.Hour)
 	defer cancel()
+
+	teams, teamErr := updater.ListTeamSlugs(ctx)
+	status := "nonempty"
+	switch {
+	case teamErr != nil:
+		status = "unknown"
+		log.WithError(teamErr).Error("unable to list teams for cost import")
+	case len(teams) == 0:
+		status = "empty"
+	}
+	teamCheck.Record(ctx, time.Now().Unix(), metric.WithAttributes(attribute.String("status", status)))
+
+	if status == "empty" {
+		log.Info("no teams, skipping cost import")
+		return
+	}
+
+	if shouldUpdate, err := updater.ShouldUpdateCosts(ctx); err != nil {
+		log.WithError(err).Error("unable to check if costs should be updated")
+		return
+	} else if !shouldUpdate {
+		log.Info("no need to update costs yet")
+		return
+	}
+
+	success := teamErr == nil && runCostUpdateJob(ctx, updater, log, teams)
+	runsCounter.Add(ctx, 1, metric.WithAttributes(attribute.Bool("success", success)))
+}
+
+func runCostUpdateJob(ctx context.Context, updater *costupdater.Updater, log logrus.FieldLogger, teams []slug.Slug) (success bool) {
+	log.Infof("start scheduled cost update run")
+	start := time.Now()
 
 	done := make(chan bool)
 	defer close(done)
@@ -93,7 +115,7 @@ func runCostUpdateJob(ctx context.Context, updater *costupdater.Updater, log log
 	}()
 
 	fetchSuccess := true
-	if err := updater.FetchBigQueryData(ctx, ch); err != nil {
+	if err := updater.FetchBigQueryData(ctx, ch, teams); err != nil {
 		log.WithError(err).Errorf("failed to fetch bigquery data")
 		fetchSuccess = false
 	}
