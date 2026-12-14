@@ -39,9 +39,8 @@ jobs:
       - run: helm lint --strict ./charts/*
       - run: mise run check:staticcheck
       - run: mise run check:vulncheck-apiclient
-      - name: Vulnerability check (govulncheck) # Temporary allow-fail due to GO-2026-5662
+      - name: Vulnerability check (govulncheck)
         run: mise run check:vulncheck
-        continue-on-error: true
       - name: Check code format and run code generators
         id: check-format-and-generate
         run: |
