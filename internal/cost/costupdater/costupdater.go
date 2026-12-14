@@ -96,17 +96,12 @@ func (u *Updater) ShouldUpdateCosts(ctx context.Context) (bool, error) {
 	return true, nil
 }
 
+func (u *Updater) ListTeamSlugs(ctx context.Context) ([]slug.Slug, error) {
+	return u.querier.ListTeamSlugsForCostUpdater(ctx)
+}
+
 // FetchBigQueryData fetches cost data from BigQuery and sends it to the provided channel
-func (u *Updater) FetchBigQueryData(ctx context.Context, ch chan<- costsql.CostUpsertParams) error {
-	teamSlugs, err := u.querier.ListTeamSlugsForCostUpdater(ctx)
-	if err != nil {
-		return err
-	}
-
-	if len(teamSlugs) == 0 {
-		return fmt.Errorf("no team slugs found in database")
-	}
-
+func (u *Updater) FetchBigQueryData(ctx context.Context, ch chan<- costsql.CostUpsertParams, teamSlugs []slug.Slug) error {
 	start := time.Now()
 	numRows := 0
 	it, err := u.getBigQueryIterator(ctx, teamSlugs)
