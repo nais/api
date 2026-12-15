@@ -11,14 +11,11 @@ import (
 type Querier interface {
 	AssignGlobalAdmin(ctx context.Context, id uuid.UUID) error
 	AssignGlobalRole(ctx context.Context, arg AssignGlobalRoleParams) error
-	CountLogEntries(ctx context.Context) (int64, error)
 	Create(ctx context.Context, arg CreateParams) (*User, error)
 	CreateLogEntry(ctx context.Context, arg CreateLogEntryParams) error
 	Delete(ctx context.Context, id uuid.UUID) error
 	List(ctx context.Context) ([]*User, error)
 	ListGlobalAdmins(ctx context.Context) ([]*User, error)
-	ListLogEntries(ctx context.Context, arg ListLogEntriesParams) ([]*ActivityLogEntry, error)
-	ListLogEntriesByIDs(ctx context.Context, ids []uuid.UUID) ([]*ActivityLogEntry, error)
 	ListRoles(ctx context.Context) ([]*UserRole, error)
 	LockAdminUpdates(ctx context.Context) error
 	RevokeGlobalAdmin(ctx context.Context, id uuid.UUID) error

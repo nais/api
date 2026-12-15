@@ -168,7 +168,7 @@ type UserSyncRoleRevokedActivityLogEntryData struct {
 	RoleName *string `json:"roleName"`
 }
 
-// userSyncLogData is the stored payload used by both GraphQL APIs.
+// userSyncLogData is the stored payload
 type userSyncLogData struct {
 	userSyncUserData
 	OldUserName  *string `json:"oldUserName"`

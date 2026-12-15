@@ -57,7 +57,6 @@ import (
 	promfake "github.com/nais/api/internal/thirdparty/promclient/fake"
 	"github.com/nais/api/internal/unleash"
 	"github.com/nais/api/internal/user"
-	"github.com/nais/api/internal/usersync"
 	"github.com/nais/api/internal/utilization"
 	"github.com/nais/api/internal/v0s"
 	"github.com/nais/api/internal/workload"
@@ -417,7 +416,6 @@ func ConfigureGraph(
 		ctx = team.NewLoaderContext(ctx, pool, watchers.NamespaceWatcher)
 		ctx = loki.NewLoaderContext(ctx, lokiClient)
 		ctx = user.NewLoaderContext(ctx, pool)
-		ctx = usersync.NewLoaderContext(ctx, pool)
 		ctx = cost.NewLoaderContext(ctx, pool, costOpts...)
 		ctx = repository.NewLoaderContext(ctx, pool)
 		ctx = authz.NewLoaderContext(ctx, pool)

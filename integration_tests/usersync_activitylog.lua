@@ -70,20 +70,3 @@ Test.gql("User sync events are visible to non-admins in the tenant activity log"
 		},
 	}
 end)
-
-Test.gql("The deprecated query reads from the same log", function(t)
-	t.addHeader("x-user-email", admin:email())
-	t.query [[
-		{
-			userSyncLog {
-				nodes {
-					userName
-					... on UserUpdatedUserSyncLogEntry { oldUserEmail }
-				}
-			}
-		}
-	]]
-	t.check {
-		data = { userSyncLog = { nodes = { { userName = "Updated Name", oldUserEmail = "previous@example.com" } } } },
-	}
-end)

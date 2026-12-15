@@ -15,8 +15,7 @@ With Helm alerts enabled, the chart alerts after 45 minutes without a successful
 API sync. Deletion counts are available as metrics but do not trigger an alert.
 
 The `usersync complete` log includes the API sync outcome, source counts when
-available, and committed create, update and delete counts. Use the admin-only
-GraphQL `userSyncLog` query to identify affected users.
+available, and committed create, update and delete counts. Use the activity log to identify affected users.
 
 ## Testing alert rules locally
 

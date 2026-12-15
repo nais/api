@@ -163,7 +163,6 @@ type QueryResolver interface {
 	Users(ctx context.Context, first *int, after *pagination.Cursor, last *int, before *pagination.Cursor, orderBy *user.UserOrder, filter *user.UserFilter) (*user.UserConnection, error)
 	User(ctx context.Context, email *string) (*user.User, error)
 	Me(ctx context.Context) (authz.AuthenticatedUser, error)
-	UserSyncLog(ctx context.Context, first *int, after *pagination.Cursor, last *int, before *pagination.Cursor) (*pagination.Connection[usersync.UserSyncLogEntry], error)
 	TeamsUtilization(ctx context.Context, resourceType utilization.UtilizationResourceType) ([]*utilization.TeamUtilizationData, error)
 	VulnerabilityFindings(ctx context.Context, filter *v0s.VulnerabilityFindingsFilter, first *int, after *pagination.Cursor, last *int, before *pagination.Cursor, orderBy *v0s.VulnerabilityFindingOrder) (*v0s.VulnerabilityFindingConnection, error)
 	Vulnerability(ctx context.Context, identifier string) (*v0s.Vulnerability, error)
@@ -1775,44 +1774,6 @@ func (ec *executionContext) field_Query_teams_args(ctx context.Context, rawArgs 
 		return nil, err
 	}
 	args["filter"] = arg5
-	return args, nil
-}
-
-func (ec *executionContext) field_Query_userSyncLog_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
-	var err error
-	args := map[string]any{}
-	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "first",
-		func(ctx context.Context, v any) (*int, error) {
-			return ec.unmarshalOInt2ᚖint(ctx, v)
-		})
-	if err != nil {
-		return nil, err
-	}
-	args["first"] = arg0
-	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "after",
-		func(ctx context.Context, v any) (*pagination.Cursor, error) {
-			return ec.unmarshalOCursor2ᚖgithubᚗcomᚋnaisᚋapiᚋinternalᚋgraphᚋpaginationᚐCursor(ctx, v)
-		})
-	if err != nil {
-		return nil, err
-	}
-	args["after"] = arg1
-	arg2, err := graphql.ProcessArgField(ctx, rawArgs, "last",
-		func(ctx context.Context, v any) (*int, error) {
-			return ec.unmarshalOInt2ᚖint(ctx, v)
-		})
-	if err != nil {
-		return nil, err
-	}
-	args["last"] = arg2
-	arg3, err := graphql.ProcessArgField(ctx, rawArgs, "before",
-		func(ctx context.Context, v any) (*pagination.Cursor, error) {
-			return ec.unmarshalOCursor2ᚖgithubᚗcomᚋnaisᚋapiᚋinternalᚋgraphᚋpaginationᚐCursor(ctx, v)
-		})
-	if err != nil {
-		return nil, err
-	}
-	args["before"] = arg3
 	return args, nil
 }
 
@@ -6362,50 +6323,6 @@ func (ec *executionContext) fieldContext_Query_me(_ context.Context, field graph
 	return graphql.NewScalarFieldContext("Query", field, true, true, errors.New("field of type AuthenticatedUser does not have child fields"))
 }
 
-func (ec *executionContext) _Query_userSyncLog(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
-	return graphql.ResolveField(
-		ctx,
-		ec.OperationContext,
-		field,
-		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return ec.fieldContext_Query_userSyncLog(ctx, field)
-		},
-		func(ctx context.Context) (any, error) {
-			fc := graphql.GetFieldContext(ctx)
-			return ec.Resolvers.Query().UserSyncLog(ctx, fc.Args["first"].(*int), fc.Args["after"].(*pagination.Cursor), fc.Args["last"].(*int), fc.Args["before"].(*pagination.Cursor))
-		},
-		nil,
-		func(ctx context.Context, selections ast.SelectionSet, v *pagination.Connection[usersync.UserSyncLogEntry]) graphql.Marshaler {
-			return ec.marshalNUserSyncLogEntryConnection2ᚖgithubᚗcomᚋnaisᚋapiᚋinternalᚋgraphᚋpaginationᚐConnection(ctx, selections, v)
-		},
-		true,
-		true,
-	)
-}
-func (ec *executionContext) fieldContext_Query_userSyncLog(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
-	fc = &graphql.FieldContext{
-		Object:     "Query",
-		Field:      field,
-		IsMethod:   true,
-		IsResolver: true,
-		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return ec.childFields_UserSyncLogEntryConnection(ctx, field)
-		},
-	}
-	defer func() {
-		if r := recover(); r != nil {
-			err = ec.Recover(ctx, r)
-			ec.Error(ctx, err)
-		}
-	}()
-	ctx = graphql.WithFieldContext(ctx, fc)
-	if fc.Args, err = ec.field_Query_userSyncLog_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
-		ec.Error(ctx, err)
-		return fc, err
-	}
-	return fc, nil
-}
-
 func (ec *executionContext) _Query_teamsUtilization(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -6986,13 +6903,6 @@ func (ec *executionContext) _Node(ctx context.Context, sel ast.SelectionSet, obj
 			return graphql.Null
 		}
 		return ec._ValkeyCreatedActivityLogEntry(ctx, sel, obj)
-	case usersync.UserUpdatedUserSyncLogEntry:
-		return ec._UserUpdatedUserSyncLogEntry(ctx, sel, &obj)
-	case *usersync.UserUpdatedUserSyncLogEntry:
-		if obj == nil {
-			return graphql.Null
-		}
-		return ec._UserUpdatedUserSyncLogEntry(ctx, sel, obj)
 	case usersync.UserSyncUserUpdatedActivityLogEntry:
 		return ec._UserSyncUserUpdatedActivityLogEntry(ctx, sel, &obj)
 	case *usersync.UserSyncUserUpdatedActivityLogEntry:
@@ -7042,20 +6952,6 @@ func (ec *executionContext) _Node(ctx context.Context, sel ast.SelectionSet, obj
 			return graphql.Null
 		}
 		return ec._UserSyncAdminGrantedActivityLogEntry(ctx, sel, obj)
-	case usersync.UserDeletedUserSyncLogEntry:
-		return ec._UserDeletedUserSyncLogEntry(ctx, sel, &obj)
-	case *usersync.UserDeletedUserSyncLogEntry:
-		if obj == nil {
-			return graphql.Null
-		}
-		return ec._UserDeletedUserSyncLogEntry(ctx, sel, obj)
-	case usersync.UserCreatedUserSyncLogEntry:
-		return ec._UserCreatedUserSyncLogEntry(ctx, sel, &obj)
-	case *usersync.UserCreatedUserSyncLogEntry:
-		if obj == nil {
-			return graphql.Null
-		}
-		return ec._UserCreatedUserSyncLogEntry(ctx, sel, obj)
 	case issue.UnleashReleaseChannelIssue:
 		return ec._UnleashReleaseChannelIssue(ctx, sel, &obj)
 	case *issue.UnleashReleaseChannelIssue:
@@ -7308,13 +7204,6 @@ func (ec *executionContext) _Node(ctx context.Context, sel ast.SelectionSet, obj
 			return graphql.Null
 		}
 		return ec._Secret(ctx, sel, obj)
-	case usersync.RoleRevokedUserSyncLogEntry:
-		return ec._RoleRevokedUserSyncLogEntry(ctx, sel, &obj)
-	case *usersync.RoleRevokedUserSyncLogEntry:
-		if obj == nil {
-			return graphql.Null
-		}
-		return ec._RoleRevokedUserSyncLogEntry(ctx, sel, obj)
 	case serviceaccount.RoleRevokedFromServiceAccountActivityLogEntry:
 		return ec._RoleRevokedFromServiceAccountActivityLogEntry(ctx, sel, &obj)
 	case *serviceaccount.RoleRevokedFromServiceAccountActivityLogEntry:
@@ -7322,13 +7211,6 @@ func (ec *executionContext) _Node(ctx context.Context, sel ast.SelectionSet, obj
 			return graphql.Null
 		}
 		return ec._RoleRevokedFromServiceAccountActivityLogEntry(ctx, sel, obj)
-	case usersync.RoleAssignedUserSyncLogEntry:
-		return ec._RoleAssignedUserSyncLogEntry(ctx, sel, &obj)
-	case *usersync.RoleAssignedUserSyncLogEntry:
-		if obj == nil {
-			return graphql.Null
-		}
-		return ec._RoleAssignedUserSyncLogEntry(ctx, sel, obj)
 	case serviceaccount.RoleAssignedToServiceAccountActivityLogEntry:
 		return ec._RoleAssignedToServiceAccountActivityLogEntry(ctx, sel, &obj)
 	case *serviceaccount.RoleAssignedToServiceAccountActivityLogEntry:
@@ -7762,11 +7644,6 @@ func (ec *executionContext) _Node(ctx context.Context, sel ast.SelectionSet, obj
 			return graphql.Null
 		}
 		return ec._Vulnerability(ctx, sel, obj)
-	case usersync.UserSyncLogEntry:
-		if obj == nil {
-			return graphql.Null
-		}
-		return ec._UserSyncLogEntry(ctx, sel, obj)
 	case user.User:
 		return ec._User(ctx, sel, &obj)
 	case *user.User:
@@ -9098,28 +8975,6 @@ func (ec *executionContext) _Query(ctx context.Context, sel ast.SelectionSet) gr
 					}
 				}()
 				res = ec._Query_me(ctx, field)
-				if res == graphql.Null {
-					atomic.AddUint32(&fs.Invalids, 1)
-				}
-				return res
-			}
-
-			rrm := func(ctx context.Context) graphql.Marshaler {
-				return ec.OperationContext.RootResolverMiddleware(ctx,
-					func(ctx context.Context) graphql.Marshaler { return innerFunc(ctx, out) })
-			}
-
-			out.Concurrently(i, func(ctx context.Context) graphql.Marshaler { return rrm(innerCtx) })
-		case "userSyncLog":
-			field := field
-
-			innerFunc := func(ctx context.Context, fs *graphql.FieldSet) (res graphql.Marshaler) {
-				defer func() {
-					if r := recover(); r != nil {
-						ec.Error(ctx, ec.Recover(ctx, r))
-					}
-				}()
-				res = ec._Query_userSyncLog(ctx, field)
 				if res == graphql.Null {
 					atomic.AddUint32(&fs.Invalids, 1)
 				}

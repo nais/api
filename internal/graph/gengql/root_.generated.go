@@ -2167,7 +2167,6 @@ type ComplexityRoot struct {
 		TeamsUtilization          func(childComplexity int, resourceType utilization.UtilizationResourceType) int
 		UnleashReleaseChannels    func(childComplexity int) int
 		User                      func(childComplexity int, email *string) int
-		UserSyncLog               func(childComplexity int, first *int, after *pagination.Cursor, last *int, before *pagination.Cursor) int
 		Users                     func(childComplexity int, first *int, after *pagination.Cursor, last *int, before *pagination.Cursor, orderBy *user.UserOrder, filter *user.UserFilter) int
 		Vulnerability             func(childComplexity int, identifier string) int
 		VulnerabilityFindings     func(childComplexity int, filter *v0s.VulnerabilityFindingsFilter, first *int, after *pagination.Cursor, last *int, before *pagination.Cursor, orderBy *v0s.VulnerabilityFindingOrder) int
@@ -2384,16 +2383,6 @@ type ComplexityRoot struct {
 		RoleName func(childComplexity int) int
 	}
 
-	RoleAssignedUserSyncLogEntry struct {
-		CreatedAt func(childComplexity int) int
-		ID        func(childComplexity int) int
-		Message   func(childComplexity int) int
-		RoleName  func(childComplexity int) int
-		UserEmail func(childComplexity int) int
-		UserID    func(childComplexity int) int
-		UserName  func(childComplexity int) int
-	}
-
 	RoleConnection struct {
 		Edges    func(childComplexity int) int
 		Nodes    func(childComplexity int) int
@@ -2420,16 +2409,6 @@ type ComplexityRoot struct {
 
 	RoleRevokedFromServiceAccountActivityLogEntryData struct {
 		RoleName func(childComplexity int) int
-	}
-
-	RoleRevokedUserSyncLogEntry struct {
-		CreatedAt func(childComplexity int) int
-		ID        func(childComplexity int) int
-		Message   func(childComplexity int) int
-		RoleName  func(childComplexity int) int
-		UserEmail func(childComplexity int) int
-		UserID    func(childComplexity int) int
-		UserName  func(childComplexity int) int
 	}
 
 	SearchNodeConnection struct {
@@ -3592,24 +3571,6 @@ type ComplexityRoot struct {
 		PageInfo func(childComplexity int) int
 	}
 
-	UserCreatedUserSyncLogEntry struct {
-		CreatedAt func(childComplexity int) int
-		ID        func(childComplexity int) int
-		Message   func(childComplexity int) int
-		UserEmail func(childComplexity int) int
-		UserID    func(childComplexity int) int
-		UserName  func(childComplexity int) int
-	}
-
-	UserDeletedUserSyncLogEntry struct {
-		CreatedAt func(childComplexity int) int
-		ID        func(childComplexity int) int
-		Message   func(childComplexity int) int
-		UserEmail func(childComplexity int) int
-		UserID    func(childComplexity int) int
-		UserName  func(childComplexity int) int
-	}
-
 	UserEdge struct {
 		Cursor func(childComplexity int) int
 		Node   func(childComplexity int) int
@@ -3649,17 +3610,6 @@ type ComplexityRoot struct {
 		ResourceName      func(childComplexity int) int
 		ResourceType      func(childComplexity int) int
 		TeamSlug          func(childComplexity int) int
-	}
-
-	UserSyncLogEntryConnection struct {
-		Edges    func(childComplexity int) int
-		Nodes    func(childComplexity int) int
-		PageInfo func(childComplexity int) int
-	}
-
-	UserSyncLogEntryEdge struct {
-		Cursor func(childComplexity int) int
-		Node   func(childComplexity int) int
 	}
 
 	UserSyncRoleAssignedActivityLogEntry struct {
@@ -3756,17 +3706,6 @@ type ComplexityRoot struct {
 
 	UserSyncUserUpdatedActivityLogEntryData struct {
 		ExternalID   func(childComplexity int) int
-		OldUserEmail func(childComplexity int) int
-		OldUserName  func(childComplexity int) int
-		UserEmail    func(childComplexity int) int
-		UserID       func(childComplexity int) int
-		UserName     func(childComplexity int) int
-	}
-
-	UserUpdatedUserSyncLogEntry struct {
-		CreatedAt    func(childComplexity int) int
-		ID           func(childComplexity int) int
-		Message      func(childComplexity int) int
 		OldUserEmail func(childComplexity int) int
 		OldUserName  func(childComplexity int) int
 		UserEmail    func(childComplexity int) int
@@ -13546,18 +13485,6 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 
 		return e.ComplexityRoot.Query.User(childComplexity, args["email"].(*string)), true
 
-	case "Query.userSyncLog":
-		if e.ComplexityRoot.Query.UserSyncLog == nil {
-			break
-		}
-
-		args, err := ec.field_Query_userSyncLog_args(ctx, rawArgs)
-		if err != nil {
-			return 0, false
-		}
-
-		return e.ComplexityRoot.Query.UserSyncLog(childComplexity, args["first"].(*int), args["after"].(*pagination.Cursor), args["last"].(*int), args["before"].(*pagination.Cursor)), true
-
 	case "Query.users":
 		if e.ComplexityRoot.Query.Users == nil {
 			break
@@ -14435,55 +14362,6 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 
 		return e.ComplexityRoot.RoleAssignedToServiceAccountActivityLogEntryData.RoleName(childComplexity), true
 
-	case "RoleAssignedUserSyncLogEntry.createdAt":
-		if e.ComplexityRoot.RoleAssignedUserSyncLogEntry.CreatedAt == nil {
-			break
-		}
-
-		return e.ComplexityRoot.RoleAssignedUserSyncLogEntry.CreatedAt(childComplexity), true
-
-	case "RoleAssignedUserSyncLogEntry.id":
-		if e.ComplexityRoot.RoleAssignedUserSyncLogEntry.ID == nil {
-			break
-		}
-
-		return e.ComplexityRoot.RoleAssignedUserSyncLogEntry.ID(childComplexity), true
-
-	case "RoleAssignedUserSyncLogEntry.message":
-		if e.ComplexityRoot.RoleAssignedUserSyncLogEntry.Message == nil {
-			break
-		}
-
-		return e.ComplexityRoot.RoleAssignedUserSyncLogEntry.Message(childComplexity), true
-
-	case "RoleAssignedUserSyncLogEntry.roleName":
-		if e.ComplexityRoot.RoleAssignedUserSyncLogEntry.RoleName == nil {
-			break
-		}
-
-		return e.ComplexityRoot.RoleAssignedUserSyncLogEntry.RoleName(childComplexity), true
-
-	case "RoleAssignedUserSyncLogEntry.userEmail":
-		if e.ComplexityRoot.RoleAssignedUserSyncLogEntry.UserEmail == nil {
-			break
-		}
-
-		return e.ComplexityRoot.RoleAssignedUserSyncLogEntry.UserEmail(childComplexity), true
-
-	case "RoleAssignedUserSyncLogEntry.userID":
-		if e.ComplexityRoot.RoleAssignedUserSyncLogEntry.UserID == nil {
-			break
-		}
-
-		return e.ComplexityRoot.RoleAssignedUserSyncLogEntry.UserID(childComplexity), true
-
-	case "RoleAssignedUserSyncLogEntry.userName":
-		if e.ComplexityRoot.RoleAssignedUserSyncLogEntry.UserName == nil {
-			break
-		}
-
-		return e.ComplexityRoot.RoleAssignedUserSyncLogEntry.UserName(childComplexity), true
-
 	case "RoleConnection.edges":
 		if e.ComplexityRoot.RoleConnection.Edges == nil {
 			break
@@ -14595,55 +14473,6 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.RoleRevokedFromServiceAccountActivityLogEntryData.RoleName(childComplexity), true
-
-	case "RoleRevokedUserSyncLogEntry.createdAt":
-		if e.ComplexityRoot.RoleRevokedUserSyncLogEntry.CreatedAt == nil {
-			break
-		}
-
-		return e.ComplexityRoot.RoleRevokedUserSyncLogEntry.CreatedAt(childComplexity), true
-
-	case "RoleRevokedUserSyncLogEntry.id":
-		if e.ComplexityRoot.RoleRevokedUserSyncLogEntry.ID == nil {
-			break
-		}
-
-		return e.ComplexityRoot.RoleRevokedUserSyncLogEntry.ID(childComplexity), true
-
-	case "RoleRevokedUserSyncLogEntry.message":
-		if e.ComplexityRoot.RoleRevokedUserSyncLogEntry.Message == nil {
-			break
-		}
-
-		return e.ComplexityRoot.RoleRevokedUserSyncLogEntry.Message(childComplexity), true
-
-	case "RoleRevokedUserSyncLogEntry.roleName":
-		if e.ComplexityRoot.RoleRevokedUserSyncLogEntry.RoleName == nil {
-			break
-		}
-
-		return e.ComplexityRoot.RoleRevokedUserSyncLogEntry.RoleName(childComplexity), true
-
-	case "RoleRevokedUserSyncLogEntry.userEmail":
-		if e.ComplexityRoot.RoleRevokedUserSyncLogEntry.UserEmail == nil {
-			break
-		}
-
-		return e.ComplexityRoot.RoleRevokedUserSyncLogEntry.UserEmail(childComplexity), true
-
-	case "RoleRevokedUserSyncLogEntry.userID":
-		if e.ComplexityRoot.RoleRevokedUserSyncLogEntry.UserID == nil {
-			break
-		}
-
-		return e.ComplexityRoot.RoleRevokedUserSyncLogEntry.UserID(childComplexity), true
-
-	case "RoleRevokedUserSyncLogEntry.userName":
-		if e.ComplexityRoot.RoleRevokedUserSyncLogEntry.UserName == nil {
-			break
-		}
-
-		return e.ComplexityRoot.RoleRevokedUserSyncLogEntry.UserName(childComplexity), true
 
 	case "SearchNodeConnection.edges":
 		if e.ComplexityRoot.SearchNodeConnection.Edges == nil {
@@ -19794,90 +19623,6 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 
 		return e.ComplexityRoot.UserConnection.PageInfo(childComplexity), true
 
-	case "UserCreatedUserSyncLogEntry.createdAt":
-		if e.ComplexityRoot.UserCreatedUserSyncLogEntry.CreatedAt == nil {
-			break
-		}
-
-		return e.ComplexityRoot.UserCreatedUserSyncLogEntry.CreatedAt(childComplexity), true
-
-	case "UserCreatedUserSyncLogEntry.id":
-		if e.ComplexityRoot.UserCreatedUserSyncLogEntry.ID == nil {
-			break
-		}
-
-		return e.ComplexityRoot.UserCreatedUserSyncLogEntry.ID(childComplexity), true
-
-	case "UserCreatedUserSyncLogEntry.message":
-		if e.ComplexityRoot.UserCreatedUserSyncLogEntry.Message == nil {
-			break
-		}
-
-		return e.ComplexityRoot.UserCreatedUserSyncLogEntry.Message(childComplexity), true
-
-	case "UserCreatedUserSyncLogEntry.userEmail":
-		if e.ComplexityRoot.UserCreatedUserSyncLogEntry.UserEmail == nil {
-			break
-		}
-
-		return e.ComplexityRoot.UserCreatedUserSyncLogEntry.UserEmail(childComplexity), true
-
-	case "UserCreatedUserSyncLogEntry.userID":
-		if e.ComplexityRoot.UserCreatedUserSyncLogEntry.UserID == nil {
-			break
-		}
-
-		return e.ComplexityRoot.UserCreatedUserSyncLogEntry.UserID(childComplexity), true
-
-	case "UserCreatedUserSyncLogEntry.userName":
-		if e.ComplexityRoot.UserCreatedUserSyncLogEntry.UserName == nil {
-			break
-		}
-
-		return e.ComplexityRoot.UserCreatedUserSyncLogEntry.UserName(childComplexity), true
-
-	case "UserDeletedUserSyncLogEntry.createdAt":
-		if e.ComplexityRoot.UserDeletedUserSyncLogEntry.CreatedAt == nil {
-			break
-		}
-
-		return e.ComplexityRoot.UserDeletedUserSyncLogEntry.CreatedAt(childComplexity), true
-
-	case "UserDeletedUserSyncLogEntry.id":
-		if e.ComplexityRoot.UserDeletedUserSyncLogEntry.ID == nil {
-			break
-		}
-
-		return e.ComplexityRoot.UserDeletedUserSyncLogEntry.ID(childComplexity), true
-
-	case "UserDeletedUserSyncLogEntry.message":
-		if e.ComplexityRoot.UserDeletedUserSyncLogEntry.Message == nil {
-			break
-		}
-
-		return e.ComplexityRoot.UserDeletedUserSyncLogEntry.Message(childComplexity), true
-
-	case "UserDeletedUserSyncLogEntry.userEmail":
-		if e.ComplexityRoot.UserDeletedUserSyncLogEntry.UserEmail == nil {
-			break
-		}
-
-		return e.ComplexityRoot.UserDeletedUserSyncLogEntry.UserEmail(childComplexity), true
-
-	case "UserDeletedUserSyncLogEntry.userID":
-		if e.ComplexityRoot.UserDeletedUserSyncLogEntry.UserID == nil {
-			break
-		}
-
-		return e.ComplexityRoot.UserDeletedUserSyncLogEntry.UserID(childComplexity), true
-
-	case "UserDeletedUserSyncLogEntry.userName":
-		if e.ComplexityRoot.UserDeletedUserSyncLogEntry.UserName == nil {
-			break
-		}
-
-		return e.ComplexityRoot.UserDeletedUserSyncLogEntry.UserName(childComplexity), true
-
 	case "UserEdge.cursor":
 		if e.ComplexityRoot.UserEdge.Cursor == nil {
 			break
@@ -20059,41 +19804,6 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.UserSyncAdminRevokedActivityLogEntry.TeamSlug(childComplexity), true
-
-	case "UserSyncLogEntryConnection.edges":
-		if e.ComplexityRoot.UserSyncLogEntryConnection.Edges == nil {
-			break
-		}
-
-		return e.ComplexityRoot.UserSyncLogEntryConnection.Edges(childComplexity), true
-
-	case "UserSyncLogEntryConnection.nodes":
-		if e.ComplexityRoot.UserSyncLogEntryConnection.Nodes == nil {
-			break
-		}
-
-		return e.ComplexityRoot.UserSyncLogEntryConnection.Nodes(childComplexity), true
-
-	case "UserSyncLogEntryConnection.pageInfo":
-		if e.ComplexityRoot.UserSyncLogEntryConnection.PageInfo == nil {
-			break
-		}
-
-		return e.ComplexityRoot.UserSyncLogEntryConnection.PageInfo(childComplexity), true
-
-	case "UserSyncLogEntryEdge.cursor":
-		if e.ComplexityRoot.UserSyncLogEntryEdge.Cursor == nil {
-			break
-		}
-
-		return e.ComplexityRoot.UserSyncLogEntryEdge.Cursor(childComplexity), true
-
-	case "UserSyncLogEntryEdge.node":
-		if e.ComplexityRoot.UserSyncLogEntryEdge.Node == nil {
-			break
-		}
-
-		return e.ComplexityRoot.UserSyncLogEntryEdge.Node(childComplexity), true
 
 	case "UserSyncRoleAssignedActivityLogEntry.activityType":
 		if e.ComplexityRoot.UserSyncRoleAssignedActivityLogEntry.ActivityType == nil {
@@ -20612,62 +20322,6 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.UserSyncUserUpdatedActivityLogEntryData.UserName(childComplexity), true
-
-	case "UserUpdatedUserSyncLogEntry.createdAt":
-		if e.ComplexityRoot.UserUpdatedUserSyncLogEntry.CreatedAt == nil {
-			break
-		}
-
-		return e.ComplexityRoot.UserUpdatedUserSyncLogEntry.CreatedAt(childComplexity), true
-
-	case "UserUpdatedUserSyncLogEntry.id":
-		if e.ComplexityRoot.UserUpdatedUserSyncLogEntry.ID == nil {
-			break
-		}
-
-		return e.ComplexityRoot.UserUpdatedUserSyncLogEntry.ID(childComplexity), true
-
-	case "UserUpdatedUserSyncLogEntry.message":
-		if e.ComplexityRoot.UserUpdatedUserSyncLogEntry.Message == nil {
-			break
-		}
-
-		return e.ComplexityRoot.UserUpdatedUserSyncLogEntry.Message(childComplexity), true
-
-	case "UserUpdatedUserSyncLogEntry.oldUserEmail":
-		if e.ComplexityRoot.UserUpdatedUserSyncLogEntry.OldUserEmail == nil {
-			break
-		}
-
-		return e.ComplexityRoot.UserUpdatedUserSyncLogEntry.OldUserEmail(childComplexity), true
-
-	case "UserUpdatedUserSyncLogEntry.oldUserName":
-		if e.ComplexityRoot.UserUpdatedUserSyncLogEntry.OldUserName == nil {
-			break
-		}
-
-		return e.ComplexityRoot.UserUpdatedUserSyncLogEntry.OldUserName(childComplexity), true
-
-	case "UserUpdatedUserSyncLogEntry.userEmail":
-		if e.ComplexityRoot.UserUpdatedUserSyncLogEntry.UserEmail == nil {
-			break
-		}
-
-		return e.ComplexityRoot.UserUpdatedUserSyncLogEntry.UserEmail(childComplexity), true
-
-	case "UserUpdatedUserSyncLogEntry.userID":
-		if e.ComplexityRoot.UserUpdatedUserSyncLogEntry.UserID == nil {
-			break
-		}
-
-		return e.ComplexityRoot.UserUpdatedUserSyncLogEntry.UserID(childComplexity), true
-
-	case "UserUpdatedUserSyncLogEntry.userName":
-		if e.ComplexityRoot.UserUpdatedUserSyncLogEntry.UserName == nil {
-			break
-		}
-
-		return e.ComplexityRoot.UserUpdatedUserSyncLogEntry.UserName(childComplexity), true
 
 	case "UtilizationSample.instance":
 		if e.ComplexityRoot.UtilizationSample.Instance == nil {
@@ -36320,35 +35974,7 @@ Authenticated user type.
 """
 union AuthenticatedUser = User | ServiceAccount
 `, BuiltIn: false},
-	{Name: "../schema/usersync.graphqls", Input: `extend type Query {
-	"""
-	Log entries from the user sync process.
-	"""
-	userSyncLog(
-		"""
-		Get the first n items in the connection. This can be used in combination with the after parameter.
-		"""
-		first: Int
-
-		"""
-		Get items after this cursor.
-		"""
-		after: Cursor
-
-		"""
-		Get the last n items in the connection. This can be used in combination with the before parameter.
-		"""
-		last: Int
-
-		"""
-		Get items before this cursor.
-		"""
-		before: Cursor
-	): UserSyncLogEntryConnection!
-		@deprecated(reason: "Use activityLog with filter: {resourceTypes: [USER_SYNC]}.")
-}
-
-extend enum ActivityLogEntryResourceType {
+	{Name: "../schema/usersync.graphqls", Input: `extend enum ActivityLogEntryResourceType {
 	"A user account managed by directory synchronization."
 	USER_SYNC
 }
@@ -36600,271 +36226,6 @@ type UserSyncRoleRevokedActivityLogEntryData {
 	userEmail: String!
 	"Name of the role revoked, when available."
 	roleName: String
-}
-
-"""
-Interface for user sync log entries.
-"""
-interface UserSyncLogEntry implements Node {
-	"""
-	ID of the entry.
-	"""
-	id: ID!
-
-	"""
-	Creation time of the entry.
-	"""
-	createdAt: Time!
-
-	"""
-	Message that summarizes the log entry.
-	"""
-	message: String!
-
-	"""
-	The ID of the affected user.
-	"""
-	userID: ID!
-
-	"""
-	The name of the affected user.
-	"""
-	userName: String!
-
-	"""
-	The email address of the affected user.
-	"""
-	userEmail: String!
-}
-
-"""
-User created log entry.
-"""
-type UserCreatedUserSyncLogEntry implements UserSyncLogEntry & Node {
-	"""
-	ID of the entry.
-	"""
-	id: ID!
-
-	"""
-	Creation time of the entry.
-	"""
-	createdAt: Time!
-
-	"""
-	Message that summarizes the log entry.
-	"""
-	message: String!
-
-	"""
-	The ID of the created user.
-	"""
-	userID: ID!
-
-	"""
-	The name of the created user.
-	"""
-	userName: String!
-
-	"""
-	The email address of the created user.
-	"""
-	userEmail: String!
-}
-
-"""
-User updated log entry.
-"""
-type UserUpdatedUserSyncLogEntry implements UserSyncLogEntry & Node {
-	"""
-	ID of the entry.
-	"""
-	id: ID!
-
-	"""
-	Creation time of the entry.
-	"""
-	createdAt: Time!
-
-	"""
-	Message that summarizes the log entry.
-	"""
-	message: String!
-
-	"""
-	The ID of the updated user.
-	"""
-	userID: ID!
-
-	"""
-	The name of the updated user.
-	"""
-	userName: String!
-
-	"""
-	The email address of the updated user.
-	"""
-	userEmail: String!
-
-	"""
-	The old name of the user.
-	"""
-	oldUserName: String!
-
-	"""
-	The old email address of the user.
-	"""
-	oldUserEmail: String!
-}
-
-"""
-User deleted log entry.
-"""
-type UserDeletedUserSyncLogEntry implements UserSyncLogEntry & Node {
-	"""
-	ID of the entry.
-	"""
-	id: ID!
-
-	"""
-	Creation time of the entry.
-	"""
-	createdAt: Time!
-
-	"""
-	Message that summarizes the log entry.
-	"""
-	message: String!
-
-	"""
-	The ID of the deleted user.
-	"""
-	userID: ID!
-
-	"""
-	The name of the deleted user.
-	"""
-	userName: String!
-
-	"""
-	The email address of the deleted user.
-	"""
-	userEmail: String!
-}
-
-"""
-Assigned role to user log entry.
-"""
-type RoleAssignedUserSyncLogEntry implements UserSyncLogEntry & Node {
-	"""
-	ID of the entry.
-	"""
-	id: ID!
-
-	"""
-	Creation time of the entry.
-	"""
-	createdAt: Time!
-
-	"""
-	Message that summarizes the log entry.
-	"""
-	message: String!
-
-	"""
-	The ID of the user that was assigned a role.
-	"""
-	userID: ID!
-
-	"""
-	The name of the user that was assigned a role.
-	"""
-	userName: String!
-
-	"""
-	The email address of the user that was assigned a role.
-	"""
-	userEmail: String!
-
-	"""
-	The name of the assigned role.
-	"""
-	roleName: String!
-}
-
-"""
-Revoked role from user log entry.
-"""
-type RoleRevokedUserSyncLogEntry implements UserSyncLogEntry & Node {
-	"""
-	ID of the entry.
-	"""
-	id: ID!
-
-	"""
-	Creation time of the entry.
-	"""
-	createdAt: Time!
-
-	"""
-	Message that summarizes the log entry.
-	"""
-	message: String!
-
-	"""
-	The ID of the user that got a role revoked.
-	"""
-	userID: ID!
-
-	"""
-	The name of the user that got a role revoked.
-	"""
-	userName: String!
-
-	"""
-	The email address of the user that got a role revoked.
-	"""
-	userEmail: String!
-
-	"""
-	The name of the revoked role.
-	"""
-	roleName: String!
-}
-
-"""
-User sync log entry connection.
-"""
-type UserSyncLogEntryConnection {
-	"""
-	Pagination information.
-	"""
-	pageInfo: PageInfo!
-
-	"""
-	List of nodes.
-	"""
-	nodes: [UserSyncLogEntry!]!
-
-	"""
-	List of edges.
-	"""
-	edges: [UserSyncLogEntryEdge!]!
-}
-
-"""
-User sync log edge.
-"""
-type UserSyncLogEntryEdge {
-	"""
-	Cursor for this edge that can be used for pagination.
-	"""
-	cursor: Cursor!
-
-	"""
-	The log entry.
-	"""
-	node: UserSyncLogEntry!
 }
 `, BuiltIn: false},
 	{Name: "../schema/utilization.graphqls", Input: `extend type Application {
@@ -44292,28 +43653,6 @@ func (ec *executionContext) childFields_UserSourceFacetItem(ctx context.Context,
 		return ec.fieldContext_UserSourceFacetItem_count(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type UserSourceFacetItem", field.Name)
-}
-
-func (ec *executionContext) childFields_UserSyncLogEntryConnection(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-	switch field.Name {
-	case "pageInfo":
-		return ec.fieldContext_UserSyncLogEntryConnection_pageInfo(ctx, field)
-	case "nodes":
-		return ec.fieldContext_UserSyncLogEntryConnection_nodes(ctx, field)
-	case "edges":
-		return ec.fieldContext_UserSyncLogEntryConnection_edges(ctx, field)
-	}
-	return nil, fmt.Errorf("no field named %q was found under type UserSyncLogEntryConnection", field.Name)
-}
-
-func (ec *executionContext) childFields_UserSyncLogEntryEdge(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-	switch field.Name {
-	case "cursor":
-		return ec.fieldContext_UserSyncLogEntryEdge_cursor(ctx, field)
-	case "node":
-		return ec.fieldContext_UserSyncLogEntryEdge_node(ctx, field)
-	}
-	return nil, fmt.Errorf("no field named %q was found under type UserSyncLogEntryEdge", field.Name)
 }
 
 func (ec *executionContext) childFields_UserSyncRoleAssignedActivityLogEntryData(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
