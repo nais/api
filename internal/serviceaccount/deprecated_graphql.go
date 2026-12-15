@@ -11,18 +11,30 @@ import (
 	"github.com/nais/api/internal/serviceaccount/serviceaccountsql"
 )
 
-type DeprecatedGraphQLFieldUsage struct {
-	Field    string
-	LastSeen time.Time
-	Reason   string
+type DeprecatedGraphQLFieldKind string
+
+const (
+	DeprecatedGraphQLFieldKindInput  DeprecatedGraphQLFieldKind = "INPUT"
+	DeprecatedGraphQLFieldKindOutput DeprecatedGraphQLFieldKind = "OUTPUT"
+)
+
+type DeprecatedGraphQLField struct {
+	FieldKind DeprecatedGraphQLFieldKind
+	Reason    string
 }
 
-type deprecatedFieldReasonsKey struct{}
+type DeprecatedGraphQLFieldUsage struct {
+	DeprecatedGraphQLField
+	Field    string
+	LastSeen time.Time
+}
 
-// WithDeprecatedFieldReasons supplies the active field coordinates and their migration guidance.
+type deprecatedGraphQLFieldsKey struct{}
+
+// WithDeprecatedGraphQLFields supplies the active fields and their schema metadata.
 // The map is owned by the GraphQL schema and must not be modified after startup.
-func WithDeprecatedFieldReasons(ctx context.Context, reasons map[string]string) context.Context {
-	return context.WithValue(ctx, deprecatedFieldReasonsKey{}, reasons)
+func WithDeprecatedGraphQLFields(ctx context.Context, fields map[string]DeprecatedGraphQLField) context.Context {
+	return context.WithValue(ctx, deprecatedGraphQLFieldsKey{}, fields)
 }
 
 func DeprecatedGraphQLUsage(ctx context.Context, accountID uuid.UUID) ([]*DeprecatedGraphQLFieldUsage, error) {
@@ -34,11 +46,11 @@ func deprecationCutoff() pgtype.Timestamptz {
 }
 
 func (l dataloader) deprecatedGraphQLUsage(ctx context.Context, ids []uuid.UUID) ([][]*DeprecatedGraphQLFieldUsage, []error) {
-	reasons, _ := ctx.Value(deprecatedFieldReasonsKey{}).(map[string]string)
+	fields, _ := ctx.Value(deprecatedGraphQLFieldsKey{}).(map[string]DeprecatedGraphQLField)
 	rows, err := l.db.ListDeprecatedGraphQLUsage(ctx, serviceaccountsql.ListDeprecatedGraphQLUsageParams{
 		AccountIds:   ids,
 		Cutoff:       deprecationCutoff(),
-		ActiveFields: slices.Collect(maps.Keys(reasons)),
+		ActiveFields: slices.Collect(maps.Keys(fields)),
 	})
 	results := make([][]*DeprecatedGraphQLFieldUsage, len(ids))
 	errs := make([]error, len(ids))
@@ -48,18 +60,18 @@ func (l dataloader) deprecatedGraphQLUsage(ctx context.Context, ids []uuid.UUID)
 		}
 		return results, errs
 	}
-	byAccount := groupDeprecatedGraphQLUsage(rows, reasons)
+	byAccount := groupDeprecatedGraphQLUsage(rows, fields)
 	for i, id := range ids {
 		results[i] = byAccount[id]
 	}
 	return results, errs
 }
 
-func groupDeprecatedGraphQLUsage(rows []*serviceaccountsql.DeprecatedGraphqlUsage, reasons map[string]string) map[uuid.UUID][]*DeprecatedGraphQLFieldUsage {
+func groupDeprecatedGraphQLUsage(rows []*serviceaccountsql.DeprecatedGraphqlUsage, fields map[string]DeprecatedGraphQLField) map[uuid.UUID][]*DeprecatedGraphQLFieldUsage {
 	byAccount := make(map[uuid.UUID][]*DeprecatedGraphQLFieldUsage)
 	for _, row := range rows {
 		byAccount[row.ServiceAccountID] = append(byAccount[row.ServiceAccountID], &DeprecatedGraphQLFieldUsage{
-			Field: row.Field, LastSeen: row.LastSeen.Time, Reason: reasons[row.Field],
+			DeprecatedGraphQLField: fields[row.Field], Field: row.Field, LastSeen: row.LastSeen.Time,
 		})
 	}
 	return byAccount

@@ -919,9 +919,10 @@ type ComplexityRoot struct {
 	}
 
 	DeprecatedGraphQLFieldUsage struct {
-		Field    func(childComplexity int) int
-		LastSeen func(childComplexity int) int
-		Reason   func(childComplexity int) int
+		Field     func(childComplexity int) int
+		FieldKind func(childComplexity int) int
+		LastSeen  func(childComplexity int) int
+		Reason    func(childComplexity int) int
 	}
 
 	DeprecatedIngressIssue struct {
@@ -7333,6 +7334,13 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.DeprecatedGraphQLFieldUsage.Field(childComplexity), true
+
+	case "DeprecatedGraphQLFieldUsage.fieldKind":
+		if e.ComplexityRoot.DeprecatedGraphQLFieldUsage.FieldKind == nil {
+			break
+		}
+
+		return e.ComplexityRoot.DeprecatedGraphQLFieldUsage.FieldKind(childComplexity), true
 
 	case "DeprecatedGraphQLFieldUsage.lastSeen":
 		if e.ComplexityRoot.DeprecatedGraphQLFieldUsage.LastSeen == nil {
@@ -33326,10 +33334,20 @@ input DeleteServiceAccountTokenInput {
 type DeprecatedGraphQLFieldUsage {
 	"The schema field in Type/field format."
 	field: String!
+	"Whether this was a field sent as input or selected in the response."
+	fieldKind: DeprecatedGraphQLFieldKind!
 	"When the account last used this field."
 	lastSeen: Time!
 	"Why the field was deprecated and what to use instead, if documented."
 	reason: String!
+}
+
+"Where a deprecated GraphQL field was used."
+enum DeprecatedGraphQLFieldKind {
+	"A field supplied in an input object."
+	INPUT
+	"A field selected in the response."
+	OUTPUT
 }
 
 """
@@ -40295,6 +40313,8 @@ func (ec *executionContext) childFields_DeprecatedGraphQLFieldUsage(ctx context.
 	switch field.Name {
 	case "field":
 		return ec.fieldContext_DeprecatedGraphQLFieldUsage_field(ctx, field)
+	case "fieldKind":
+		return ec.fieldContext_DeprecatedGraphQLFieldUsage_fieldKind(ctx, field)
 	case "lastSeen":
 		return ec.fieldContext_DeprecatedGraphQLFieldUsage_lastSeen(ctx, field)
 	case "reason":

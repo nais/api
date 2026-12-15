@@ -459,6 +459,29 @@ func (ec *executionContext) fieldContext_DeprecatedGraphQLFieldUsage_field(_ con
 	return graphql.NewScalarFieldContext("DeprecatedGraphQLFieldUsage", field, false, false, errors.New("field of type String does not have child fields"))
 }
 
+func (ec *executionContext) _DeprecatedGraphQLFieldUsage_fieldKind(ctx context.Context, field graphql.CollectedField, obj *serviceaccount.DeprecatedGraphQLFieldUsage) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_DeprecatedGraphQLFieldUsage_fieldKind(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.FieldKind, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v serviceaccount.DeprecatedGraphQLFieldKind) graphql.Marshaler {
+			return ec.marshalNDeprecatedGraphQLFieldKind2githubᚗcomᚋnaisᚋapiᚋinternalᚋserviceaccountᚐDeprecatedGraphQLFieldKind(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_DeprecatedGraphQLFieldUsage_fieldKind(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("DeprecatedGraphQLFieldUsage", field, false, false, errors.New("field of type DeprecatedGraphQLFieldKind does not have child fields"))
+}
+
 func (ec *executionContext) _DeprecatedGraphQLFieldUsage_lastSeen(ctx context.Context, field graphql.CollectedField, obj *serviceaccount.DeprecatedGraphQLFieldUsage) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -4235,6 +4258,11 @@ func (ec *executionContext) _DeprecatedGraphQLFieldUsage(ctx context.Context, se
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
+		case "fieldKind":
+			out.Values[i] = ec._DeprecatedGraphQLFieldUsage_fieldKind(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
 		case "lastSeen":
 			out.Values[i] = ec._DeprecatedGraphQLFieldUsage_lastSeen(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
@@ -5941,6 +5969,23 @@ func (ec *executionContext) marshalNDeleteServiceAccountTokenPayload2ᚖgithub�
 		return graphql.Null
 	}
 	return ec._DeleteServiceAccountTokenPayload(ctx, sel, v)
+}
+
+func (ec *executionContext) unmarshalNDeprecatedGraphQLFieldKind2githubᚗcomᚋnaisᚋapiᚋinternalᚋserviceaccountᚐDeprecatedGraphQLFieldKind(ctx context.Context, v any) (serviceaccount.DeprecatedGraphQLFieldKind, error) {
+	tmp, err := graphql.UnmarshalString(v)
+	res := serviceaccount.DeprecatedGraphQLFieldKind(tmp)
+	return res, graphql.ErrorOnPath(ctx, err)
+}
+
+func (ec *executionContext) marshalNDeprecatedGraphQLFieldKind2githubᚗcomᚋnaisᚋapiᚋinternalᚋserviceaccountᚐDeprecatedGraphQLFieldKind(ctx context.Context, sel ast.SelectionSet, v serviceaccount.DeprecatedGraphQLFieldKind) graphql.Marshaler {
+	_ = sel
+	res := graphql.MarshalString(string(v))
+	if res == graphql.Null {
+		if !graphql.HasFieldError(ctx, graphql.GetFieldContext(ctx)) {
+			graphql.AddErrorf(ctx, "the requested element is null which the schema does not allow")
+		}
+	}
+	return res
 }
 
 func (ec *executionContext) marshalNDeprecatedGraphQLFieldUsage2ᚕᚖgithubᚗcomᚋnaisᚋapiᚋinternalᚋserviceaccountᚐDeprecatedGraphQLFieldUsageᚄ(ctx context.Context, sel ast.SelectionSet, v []*serviceaccount.DeprecatedGraphQLFieldUsage) graphql.Marshaler {

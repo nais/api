@@ -3,12 +3,14 @@ package graph
 import (
 	"context"
 	"fmt"
+	"strings"
 	"sync"
 
 	"github.com/99designs/gqlgen/graphql"
 	"github.com/google/uuid"
 	"github.com/nais/api/internal/auth/authz"
 	"github.com/nais/api/internal/serviceaccount"
+	"github.com/vektah/gqlparser/v2/ast"
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/metric"
 )
@@ -19,7 +21,8 @@ type DeprecatedFieldObserver func(accountID uuid.UUID, field string)
 type deprecationTracer struct {
 	counter  metric.Int64Counter
 	observer DeprecatedFieldObserver
-	reasons  map[string]string
+	schema   *ast.Schema
+	fields   map[string]serviceaccount.DeprecatedGraphQLField
 }
 
 var _ interface {
@@ -31,14 +34,15 @@ var _ interface {
 type deprecatedFieldsKey struct{}
 
 type deprecatedFields struct {
-	mu        sync.Mutex
-	seen      map[string]struct{}
-	method    authz.AuthMethod
-	accountID uuid.UUID
+	mu            sync.Mutex
+	seen          map[string]struct{}
+	checkedInputs map[*ast.Field]struct{}
+	method        authz.AuthMethod
+	accountID     uuid.UUID
 }
 
 func newDeprecationTracer(meter metric.Meter) (*deprecationTracer, error) {
-	counter, err := meter.Int64Counter("nais_api_deprecated_field_requests", metric.WithDescription("Counts GraphQL requests that execute each deprecated field"))
+	counter, err := meter.Int64Counter("nais_api_deprecated_field_requests", metric.WithDescription("Counts GraphQL requests that use each deprecated input or output field"))
 	if err != nil {
 		return nil, fmt.Errorf("create deprecated field request counter: %w", err)
 	}
@@ -48,15 +52,20 @@ func newDeprecationTracer(meter metric.Meter) (*deprecationTracer, error) {
 func (t *deprecationTracer) ExtensionName() string { return "DeprecatedFieldRequests" }
 
 func (t *deprecationTracer) Validate(schema graphql.ExecutableSchema) error {
-	t.reasons = make(map[string]string)
-	for _, typ := range schema.Schema().Types {
+	t.schema = schema.Schema()
+	t.fields = make(map[string]serviceaccount.DeprecatedGraphQLField)
+	for _, typ := range t.schema.Types {
 		if typ.BuiltIn {
 			continue
+		}
+		kind := serviceaccount.DeprecatedGraphQLFieldKindOutput
+		if typ.Kind == ast.InputObject {
+			kind = serviceaccount.DeprecatedGraphQLFieldKindInput
 		}
 		for _, field := range typ.Fields {
 			if d := field.Directives.ForName("deprecated"); d != nil {
 				reason, _ := d.ArgumentMap(nil)["reason"].(string)
-				t.reasons[typ.Name+"/"+field.Name] = reason
+				t.fields[typ.Name+"/"+field.Name] = serviceaccount.DeprecatedGraphQLField{FieldKind: kind, Reason: reason}
 			}
 		}
 	}
@@ -76,19 +85,22 @@ func (t *deprecationTracer) InterceptOperation(ctx context.Context, next graphql
 			}
 		}
 	}
-	ctx = serviceaccount.WithDeprecatedFieldReasons(ctx, t.reasons)
+	ctx = serviceaccount.WithDeprecatedGraphQLFields(ctx, t.fields)
 	return next(context.WithValue(ctx, deprecatedFieldsKey{}, fields))
 }
 
 func (t *deprecationTracer) InterceptField(ctx context.Context, next graphql.Resolver) (any, error) {
 	fc := graphql.GetFieldContext(ctx)
-	if fc != nil && fc.Field.Definition != nil && fc.Field.ObjectDefinition != nil && fc.Field.Definition.Directives.ForName("deprecated") != nil {
-		t.record(ctx, fc.Field.ObjectDefinition.Name+"/"+fc.Field.Name)
+	if fc != nil && fc.Field.Field != nil && fc.Field.Definition != nil {
+		if fc.Field.ObjectDefinition != nil && fc.Field.Definition.Directives.ForName("deprecated") != nil {
+			t.record(ctx, fc.Field.ObjectDefinition.Name+"/"+fc.Field.Name, serviceaccount.DeprecatedGraphQLFieldKindOutput)
+		}
+		t.recordInputs(ctx, fc.Field.Field)
 	}
 	return next(ctx)
 }
 
-func (t *deprecationTracer) record(ctx context.Context, field string) {
+func (t *deprecationTracer) record(ctx context.Context, field string, kind serviceaccount.DeprecatedGraphQLFieldKind) {
 	fields, _ := ctx.Value(deprecatedFieldsKey{}).(*deprecatedFields)
 	if fields == nil {
 		return
@@ -105,7 +117,7 @@ func (t *deprecationTracer) record(ctx context.Context, field string) {
 	fields.mu.Unlock()
 
 	// Record on first execution rather than waiting for the end of a stream.
-	t.counter.Add(ctx, 1, metric.WithAttributes(attribute.String("field", field), attribute.String("auth_method", string(fields.method))))
+	t.counter.Add(ctx, 1, metric.WithAttributes(attribute.String("field", field), attribute.String("auth_method", string(fields.method)), attribute.String("field_kind", strings.ToLower(string(kind)))))
 	if t.observer != nil && fields.accountID != uuid.Nil {
 		t.observer(fields.accountID, field)
 	}

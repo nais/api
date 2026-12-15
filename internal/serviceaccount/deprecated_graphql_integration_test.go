@@ -73,8 +73,9 @@ func TestDeprecatedGraphQLUsageWindow(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	byAccount := groupDeprecatedGraphQLUsage(rows, map[string]string{"Example/old": "Use Example/current instead."})
-	fields := []*DeprecatedGraphQLFieldUsage{{Field: "Example/old", LastSeen: now, Reason: "Use Example/current instead."}}
+	metadata := DeprecatedGraphQLField{FieldKind: DeprecatedGraphQLFieldKindInput, Reason: "Use Example/current instead."}
+	byAccount := groupDeprecatedGraphQLUsage(rows, map[string]DeprecatedGraphQLField{"Example/old": metadata})
+	fields := []*DeprecatedGraphQLFieldUsage{{Field: "Example/old", LastSeen: now, DeprecatedGraphQLField: metadata}}
 	if diff := cmp.Diff(map[uuid.UUID][]*DeprecatedGraphQLFieldUsage{account: fields, other: fields}, byAccount); diff != "" {
 		t.Errorf("unexpected recent fields by account (-want +got):\n%s", diff)
 	}

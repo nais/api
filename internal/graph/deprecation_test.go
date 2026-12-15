@@ -2,6 +2,7 @@ package graph
 
 import (
 	"context"
+	"slices"
 	"sync"
 	"testing"
 
@@ -11,7 +12,9 @@ import (
 	"github.com/nais/api/internal/auth/authz"
 	"github.com/nais/api/internal/serviceaccount"
 	"github.com/nais/api/internal/slug"
+	"github.com/vektah/gqlparser/v2"
 	"github.com/vektah/gqlparser/v2/ast"
+	"github.com/vektah/gqlparser/v2/validator"
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/sdk/metric"
 	"go.opentelemetry.io/otel/sdk/metric/metricdata"
@@ -67,14 +70,45 @@ func TestDeprecatedFieldRequests(t *testing.T) {
 	run(serviceAccountCtx, old)
 	run(ctx, old, field("otherOld", "otherOld", true))
 
-	if diff := cmp.Diff([]string{"Example/old", "Example/old"}, observations); diff != "" {
+	// Use validated query arguments, not decoded resolver arguments, so omitted input
+	// fields and schema defaults do not count as usages.
+	tracer.schema = gqlparser.MustLoadSchema(&ast.Source{Input: `
+		type Query { current(filter: Filter): String }
+		input Filter { inputs: [Input!] }
+		input Input {
+			legacy: String @deprecated
+			variableLegacy: String @deprecated
+			nullable: String @deprecated
+			omitted: String = "default" @deprecated
+		}
+	`})
+	doc, errs := gqlparser.LoadQuery(tracer.schema, `
+		query($filter: Filter!, $missing: String, $null: String) {
+			inline: current(filter: {inputs: [{legacy: "one", omitted: $missing, nullable: $null}, {legacy: "two"}]})
+			variable: current(filter: $filter)
+		}
+	`)
+	if len(errs) != 0 {
+		t.Fatal(errs)
+	}
+	op := doc.Operations[0]
+	variables, err := validator.VariableValues(tracer.schema, op, map[string]any{
+		"filter": map[string]any{"inputs": map[string]any{"legacy": "three", "variableLegacy": "four"}},
+		"null":   nil,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	inputCtx := graphql.WithOperationContext(serviceAccountCtx, &graphql.OperationContext{Variables: variables})
+	run(inputCtx, op.SelectionSet[0].(*ast.Field), op.SelectionSet[1].(*ast.Field))
+	if diff := cmp.Diff([]string{"Example/old", "Example/old", "Input/legacy", "Input/nullable", "Input/variableLegacy"}, slices.Sorted(slices.Values(observations))); diff != "" {
 		t.Errorf("service-account observations (-want +got):\n%s", diff)
 	}
 	var data metricdata.ResourceMetrics
 	if err := reader.Collect(ctx, &data); err != nil {
 		t.Fatal(err)
 	}
-	type series struct{ field, method string }
+	type series struct{ field, method, kind string }
 	got := make(map[series]int64)
 	for _, scope := range data.ScopeMetrics {
 		for _, m := range scope.Metrics {
@@ -85,14 +119,18 @@ func TestDeprecatedFieldRequests(t *testing.T) {
 			for _, point := range m.Data.(metricdata.Sum[int64]).DataPoints {
 				field, _ := point.Attributes.Value(attribute.Key("field"))
 				method, _ := point.Attributes.Value(attribute.Key("auth_method"))
-				got[series{field.AsString(), method.AsString()}] = point.Value
+				kind, _ := point.Attributes.Value(attribute.Key("field_kind"))
+				got[series{field.AsString(), method.AsString(), kind.AsString()}] = point.Value
 			}
 		}
 	}
 	want := map[series]int64{
-		{"Example/old", "service_account"}: 2,
-		{"Example/old", "unknown"}:         1,
-		{"Example/otherOld", "unknown"}:    1,
+		{"Example/old", "service_account", "output"}:         2,
+		{"Example/old", "unknown", "output"}:                 1,
+		{"Example/otherOld", "unknown", "output"}:            1,
+		{"Input/legacy", "service_account", "input"}:         1,
+		{"Input/nullable", "service_account", "input"}:       1,
+		{"Input/variableLegacy", "service_account", "input"}: 1,
 	}
 	if diff := cmp.Diff(want, got); diff != "" {
 		t.Errorf("deprecated field counters (-want +got):\n%s", diff)

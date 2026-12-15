@@ -255,10 +255,6 @@ func run(ctx context.Context, cfg *Config, log logrus.FieldLogger) error {
 	}
 
 	wg, ctx := errgroup.WithContext(ctx)
-	wg.Go(func() error {
-		deprecatedUsage.Run(ctx)
-		return nil
-	})
 
 	// Notifier to use only one connection to the database for LISTEN/NOTIFY pattern
 	notifier := notify.New(pool, log.WithField("subsystem", "notifier"))
@@ -371,6 +367,16 @@ func run(ctx context.Context, cfg *Config, log logrus.FieldLogger) error {
 
 	// HTTP server
 	wg.Go(func() error {
+		trackerCtx, stopTracker := context.WithCancel(context.WithoutCancel(ctx))
+		trackerDone := make(chan struct{})
+		go func() {
+			defer close(trackerDone)
+			deprecatedUsage.Run(trackerCtx)
+		}()
+		defer func() {
+			stopTracker()
+			<-trackerDone
+		}()
 		return runHTTPServer(
 			ctx,
 			cfg.Fakes,
