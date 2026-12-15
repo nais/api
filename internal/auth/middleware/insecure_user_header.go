@@ -49,7 +49,7 @@ func InsecureUserHeader() func(next http.Handler) http.Handler {
 				return
 			}
 
-			next.ServeHTTP(w, r.WithContext(authz.ContextWithActor(ctx, u, roles)))
+			next.ServeHTTP(w, r.WithContext(authz.ContextWithAuthenticatedActor(ctx, u, roles, authz.AuthDevHeader)))
 		})
 	}
 }

@@ -918,6 +918,13 @@ type ComplexityRoot struct {
 		Node   func(childComplexity int) int
 	}
 
+	DeprecatedGraphQLFieldUsage struct {
+		Field     func(childComplexity int) int
+		FieldKind func(childComplexity int) int
+		LastSeen  func(childComplexity int) int
+		Reason    func(childComplexity int) int
+	}
+
 	DeprecatedIngressIssue struct {
 		Application     func(childComplexity int) int
 		ID              func(childComplexity int) int
@@ -2577,17 +2584,18 @@ type ComplexityRoot struct {
 	}
 
 	ServiceAccount struct {
-		ActivityLog      func(childComplexity int, first *int, after *pagination.Cursor, last *int, before *pagination.Cursor, filter *activitylog.ActivityLogFilter) int
-		CreatedAt        func(childComplexity int) int
-		Description      func(childComplexity int) int
-		ID               func(childComplexity int) int
-		LastUsedAt       func(childComplexity int) int
-		Name             func(childComplexity int) int
-		Roles            func(childComplexity int, first *int, after *pagination.Cursor, last *int, before *pagination.Cursor) int
-		Team             func(childComplexity int) int
-		Tokens           func(childComplexity int, first *int, after *pagination.Cursor, last *int, before *pagination.Cursor) int
-		UpdatedAt        func(childComplexity int) int
-		WorkloadBindings func(childComplexity int, first *int, after *pagination.Cursor, last *int, before *pagination.Cursor) int
+		ActivityLog            func(childComplexity int, first *int, after *pagination.Cursor, last *int, before *pagination.Cursor, filter *activitylog.ActivityLogFilter) int
+		CreatedAt              func(childComplexity int) int
+		DeprecatedGraphQLUsage func(childComplexity int) int
+		Description            func(childComplexity int) int
+		ID                     func(childComplexity int) int
+		LastUsedAt             func(childComplexity int) int
+		Name                   func(childComplexity int) int
+		Roles                  func(childComplexity int, first *int, after *pagination.Cursor, last *int, before *pagination.Cursor) int
+		Team                   func(childComplexity int) int
+		Tokens                 func(childComplexity int, first *int, after *pagination.Cursor, last *int, before *pagination.Cursor) int
+		UpdatedAt              func(childComplexity int) int
+		WorkloadBindings       func(childComplexity int, first *int, after *pagination.Cursor, last *int, before *pagination.Cursor) int
 	}
 
 	ServiceAccountConnection struct {
@@ -7319,6 +7327,34 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.DeploymentStatusEdge.Node(childComplexity), true
+
+	case "DeprecatedGraphQLFieldUsage.field":
+		if e.ComplexityRoot.DeprecatedGraphQLFieldUsage.Field == nil {
+			break
+		}
+
+		return e.ComplexityRoot.DeprecatedGraphQLFieldUsage.Field(childComplexity), true
+
+	case "DeprecatedGraphQLFieldUsage.fieldKind":
+		if e.ComplexityRoot.DeprecatedGraphQLFieldUsage.FieldKind == nil {
+			break
+		}
+
+		return e.ComplexityRoot.DeprecatedGraphQLFieldUsage.FieldKind(childComplexity), true
+
+	case "DeprecatedGraphQLFieldUsage.lastSeen":
+		if e.ComplexityRoot.DeprecatedGraphQLFieldUsage.LastSeen == nil {
+			break
+		}
+
+		return e.ComplexityRoot.DeprecatedGraphQLFieldUsage.LastSeen(childComplexity), true
+
+	case "DeprecatedGraphQLFieldUsage.reason":
+		if e.ComplexityRoot.DeprecatedGraphQLFieldUsage.Reason == nil {
+			break
+		}
+
+		return e.ComplexityRoot.DeprecatedGraphQLFieldUsage.Reason(childComplexity), true
 
 	case "DeprecatedIngressIssue.application":
 		if e.ComplexityRoot.DeprecatedIngressIssue.Application == nil {
@@ -15247,6 +15283,13 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.ServiceAccount.CreatedAt(childComplexity), true
+
+	case "ServiceAccount.deprecatedGraphQLUsage":
+		if e.ComplexityRoot.ServiceAccount.DeprecatedGraphQLUsage == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ServiceAccount.DeprecatedGraphQLUsage(childComplexity), true
 
 	case "ServiceAccount.description":
 		if e.ComplexityRoot.ServiceAccount.Description == nil {
@@ -33287,6 +33330,26 @@ input DeleteServiceAccountTokenInput {
 	serviceAccountTokenID: ID!
 }
 
+"Recent use of a deprecated API field by a service account."
+type DeprecatedGraphQLFieldUsage {
+	"The schema field in Type/field format."
+	field: String!
+	"Whether this was a field sent as input or selected in the response."
+	fieldKind: DeprecatedGraphQLFieldKind!
+	"When the account last used this field."
+	lastSeen: Time!
+	"Why the field was deprecated and what to use instead, if documented."
+	reason: String!
+}
+
+"Where a deprecated GraphQL field was used."
+enum DeprecatedGraphQLFieldKind {
+	"A field supplied in an input object."
+	INPUT
+	"A field selected in the response."
+	OUTPUT
+}
+
 """
 The service account type represents machine-users of the Nais API.
 
@@ -33324,6 +33387,9 @@ type ServiceAccount implements Node {
 	When the service account was last used for authentication.
 	"""
 	lastUsedAt: Time
+
+	"Deprecated API fields the team-owned service account used in the last 48 hours."
+	deprecatedGraphQLUsage: [DeprecatedGraphQLFieldUsage!]!
 
 	"""
 	The team that the service account belongs to.
@@ -40243,6 +40309,20 @@ func (ec *executionContext) childFields_DeploymentStatusEdge(ctx context.Context
 	return nil, fmt.Errorf("no field named %q was found under type DeploymentStatusEdge", field.Name)
 }
 
+func (ec *executionContext) childFields_DeprecatedGraphQLFieldUsage(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "field":
+		return ec.fieldContext_DeprecatedGraphQLFieldUsage_field(ctx, field)
+	case "fieldKind":
+		return ec.fieldContext_DeprecatedGraphQLFieldUsage_fieldKind(ctx, field)
+	case "lastSeen":
+		return ec.fieldContext_DeprecatedGraphQLFieldUsage_lastSeen(ctx, field)
+	case "reason":
+		return ec.fieldContext_DeprecatedGraphQLFieldUsage_reason(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type DeprecatedGraphQLFieldUsage", field.Name)
+}
+
 func (ec *executionContext) childFields_Environment(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 	switch field.Name {
 	case "id":
@@ -42251,6 +42331,8 @@ func (ec *executionContext) childFields_ServiceAccount(ctx context.Context, fiel
 		return ec.fieldContext_ServiceAccount_updatedAt(ctx, field)
 	case "lastUsedAt":
 		return ec.fieldContext_ServiceAccount_lastUsedAt(ctx, field)
+	case "deprecatedGraphQLUsage":
+		return ec.fieldContext_ServiceAccount_deprecatedGraphQLUsage(ctx, field)
 	case "team":
 		return ec.fieldContext_ServiceAccount_team(ctx, field)
 	case "roles":

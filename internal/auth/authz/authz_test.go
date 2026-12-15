@@ -28,8 +28,9 @@ func TestContextWithUser(t *testing.T) {
 	ctx = authz.ContextWithActor(ctx, u, roles)
 
 	want := &authz.Actor{
-		User:  u,
-		Roles: roles,
+		User:       u,
+		Roles:      roles,
+		AuthMethod: authz.AuthUnknown,
 	}
 	got := authz.ActorFromContext(ctx)
 

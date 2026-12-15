@@ -195,7 +195,7 @@ func (k *k8sSAAuth) handler(next http.Handler) http.Handler {
 			return
 		}
 
-		next.ServeHTTP(w, r.WithContext(authz.ContextWithActor(ctx, result.ServiceAccount, roles)))
+		next.ServeHTTP(w, r.WithContext(authz.ContextWithAuthenticatedActor(ctx, result.ServiceAccount, roles, authz.AuthServiceAccount)))
 	})
 }
 

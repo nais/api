@@ -6,6 +6,7 @@ import (
 	"context"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgtype"
 )
 
 type Querier interface {
@@ -25,8 +26,11 @@ type Querier interface {
 	LastUsedAtForServiceAccounts(ctx context.Context, ids []uuid.UUID) ([]*LastUsedAtForServiceAccountsRow, error)
 	List(ctx context.Context, arg ListParams) ([]*ListRow, error)
 	ListBindingsForServiceAccount(ctx context.Context, arg ListBindingsForServiceAccountParams) ([]*ListBindingsForServiceAccountRow, error)
+	ListDeprecatedGraphQLUsage(ctx context.Context, arg ListDeprecatedGraphQLUsageParams) ([]*DeprecatedGraphqlUsage, error)
 	ListForTeam(ctx context.Context, arg ListForTeamParams) ([]*ListForTeamRow, error)
 	ListTokensForServiceAccount(ctx context.Context, arg ListTokensForServiceAccountParams) ([]*ListTokensForServiceAccountRow, error)
+	PruneDeprecatedGraphQLUsage(ctx context.Context, cutoff pgtype.Timestamptz) error
+	RecordDeprecatedGraphQLUsage(ctx context.Context, arg RecordDeprecatedGraphQLUsageParams) error
 	RemoveApiKeysFromServiceAccount(ctx context.Context, serviceAccountID uuid.UUID) error
 	Update(ctx context.Context, arg UpdateParams) (*ServiceAccount, error)
 	UpdateBindingLastUsedAt(ctx context.Context, id uuid.UUID) error

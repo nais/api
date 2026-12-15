@@ -121,7 +121,7 @@ func (j *jwtAuth) handler(next http.Handler) http.Handler {
 			return
 		}
 
-		next.ServeHTTP(w, r.WithContext(authz.ContextWithActor(ctx, usr, roles)))
+		next.ServeHTTP(w, r.WithContext(authz.ContextWithAuthenticatedActor(ctx, usr, roles, authz.AuthZitadelJWT)))
 	}
 	return http.HandlerFunc(fn)
 }

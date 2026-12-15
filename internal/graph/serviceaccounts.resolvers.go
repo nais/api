@@ -136,6 +136,10 @@ func (r *serviceAccountResolver) LastUsedAt(ctx context.Context, obj *serviceacc
 	return serviceaccount.LastUsedAt(ctx, obj.UUID)
 }
 
+func (r *serviceAccountResolver) DeprecatedGraphQLUsage(ctx context.Context, obj *serviceaccount.ServiceAccount) ([]*serviceaccount.DeprecatedGraphQLFieldUsage, error) {
+	return serviceaccount.DeprecatedGraphQLUsage(ctx, obj.UUID)
+}
+
 func (r *serviceAccountResolver) Team(ctx context.Context, obj *serviceaccount.ServiceAccount) (*team.Team, error) {
 	if obj.TeamSlug == nil {
 		return nil, nil

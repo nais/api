@@ -63,7 +63,7 @@ func Oauth2Authentication(authHandler authn.Handler) func(next http.Handler) htt
 			}
 
 			authHandler.SetSessionCookie(w, sess)
-			next.ServeHTTP(w, r.WithContext(authz.ContextWithActor(ctx, u, roles)))
+			next.ServeHTTP(w, r.WithContext(authz.ContextWithAuthenticatedActor(ctx, u, roles, authz.AuthSessionCookie)))
 		}
 		return http.HandlerFunc(fn)
 	}

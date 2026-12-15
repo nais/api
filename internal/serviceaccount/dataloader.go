@@ -25,11 +25,12 @@ func fromContext(ctx context.Context) *loaders {
 }
 
 type loaders struct {
-	internalQuerier             *serviceaccountsql.Queries
-	serviceAccountLoader        *dataloadgen.Loader[uuid.UUID, *ServiceAccount]
-	serviceAccountTokenLoader   *dataloadgen.Loader[uuid.UUID, *ServiceAccountToken]
-	serviceAccountBindingLoader *dataloadgen.Loader[uuid.UUID, *ServiceAccountWorkloadBinding]
-	lastUsedAtLoader            *dataloadgen.Loader[uuid.UUID, *time.Time]
+	internalQuerier              *serviceaccountsql.Queries
+	serviceAccountLoader         *dataloadgen.Loader[uuid.UUID, *ServiceAccount]
+	serviceAccountTokenLoader    *dataloadgen.Loader[uuid.UUID, *ServiceAccountToken]
+	serviceAccountBindingLoader  *dataloadgen.Loader[uuid.UUID, *ServiceAccountWorkloadBinding]
+	lastUsedAtLoader             *dataloadgen.Loader[uuid.UUID, *time.Time]
+	deprecatedGraphQLUsageLoader *dataloadgen.Loader[uuid.UUID, []*DeprecatedGraphQLFieldUsage]
 }
 
 func newLoaders(dbConn *pgxpool.Pool) *loaders {
@@ -37,11 +38,12 @@ func newLoaders(dbConn *pgxpool.Pool) *loaders {
 	serviceAccountLoader := &dataloader{db: db}
 
 	return &loaders{
-		internalQuerier:             db,
-		serviceAccountLoader:        dataloadgen.NewLoader(serviceAccountLoader.list, loader.DefaultDataLoaderOptions...),
-		serviceAccountTokenLoader:   dataloadgen.NewLoader(serviceAccountLoader.listTokens, loader.DefaultDataLoaderOptions...),
-		serviceAccountBindingLoader: dataloadgen.NewLoader(serviceAccountLoader.listBindings, loader.DefaultDataLoaderOptions...),
-		lastUsedAtLoader:            dataloadgen.NewLoader(serviceAccountLoader.lastUsedAt, loader.DefaultDataLoaderOptions...),
+		internalQuerier:              db,
+		serviceAccountLoader:         dataloadgen.NewLoader(serviceAccountLoader.list, loader.DefaultDataLoaderOptions...),
+		serviceAccountTokenLoader:    dataloadgen.NewLoader(serviceAccountLoader.listTokens, loader.DefaultDataLoaderOptions...),
+		serviceAccountBindingLoader:  dataloadgen.NewLoader(serviceAccountLoader.listBindings, loader.DefaultDataLoaderOptions...),
+		lastUsedAtLoader:             dataloadgen.NewLoader(serviceAccountLoader.lastUsedAt, loader.DefaultDataLoaderOptions...),
+		deprecatedGraphQLUsageLoader: dataloadgen.NewLoader(serviceAccountLoader.deprecatedGraphQLUsage, loader.DefaultDataLoaderOptions...),
 	}
 }
 

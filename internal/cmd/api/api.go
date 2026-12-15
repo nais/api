@@ -36,6 +36,7 @@ import (
 	"github.com/nais/api/internal/loki"
 	"github.com/nais/api/internal/persistence/sqlinstance"
 	restserver "github.com/nais/api/internal/rest"
+	"github.com/nais/api/internal/serviceaccount"
 	"github.com/nais/api/internal/servicemaintenance"
 	"github.com/nais/api/internal/slug"
 	"github.com/nais/api/internal/thirdparty/aiven"
@@ -180,6 +181,7 @@ func run(ctx context.Context, cfg *Config, log logrus.FieldLogger) error {
 		return fmt.Errorf("set up usersyncer: %w", err)
 	}
 
+	deprecatedUsage := serviceaccount.NewDeprecatedGraphQLTracker(pool, log.WithField("subsystem", "deprecated_graphql_usage"))
 	graphHandler, err := graph.NewHandler(gengql.Config{
 		Resolvers: graph.NewResolver(
 			cfg.Tenant,
@@ -188,7 +190,7 @@ func run(ctx context.Context, cfg *Config, log logrus.FieldLogger) error {
 			graph.WithUserSync(userSync),
 		),
 		Complexity: gengql.NewComplexityRoot(),
-	}, log.WithField("subsystem", "graph"))
+	}, log.WithField("subsystem", "graph"), graph.WithDeprecatedFieldObserver(deprecatedUsage.Observe))
 	if err != nil {
 		return fmt.Errorf("create graph handler: %w", err)
 	}
@@ -365,6 +367,16 @@ func run(ctx context.Context, cfg *Config, log logrus.FieldLogger) error {
 
 	// HTTP server
 	wg.Go(func() error {
+		trackerCtx, stopTracker := context.WithCancel(context.WithoutCancel(ctx))
+		trackerDone := make(chan struct{})
+		go func() {
+			defer close(trackerDone)
+			deprecatedUsage.Run(trackerCtx)
+		}()
+		defer func() {
+			stopTracker()
+			<-trackerDone
+		}()
 		return runHTTPServer(
 			ctx,
 			cfg.Fakes,

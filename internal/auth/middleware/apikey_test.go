@@ -96,6 +96,8 @@ func TestApiKeyAuthentication(t *testing.T) {
 				t.Fatal("expected actor")
 			} else if !actor.User.IsServiceAccount() {
 				t.Fatal("expected service account")
+			} else if actor.AuthMethod != authz.AuthServiceAccount {
+				t.Errorf("unexpected auth method %q", actor.AuthMethod)
 			} else if expected := "sa1"; actor.User.Identity() != expected {
 				t.Fatalf("expected %q, got %q", expected, actor.User.Identity())
 			} else if len(actor.Roles) != 1 {

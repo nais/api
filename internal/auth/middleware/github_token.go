@@ -93,7 +93,7 @@ func GitHubOIDC(ctx context.Context, issuer string, log logrus.FieldLogger) (fun
 				Claims:         claims,
 			}
 
-			next.ServeHTTP(w, r.WithContext(authz.ContextWithActor(ctx, usr, roles)))
+			next.ServeHTTP(w, r.WithContext(authz.ContextWithAuthenticatedActor(ctx, usr, roles, authz.AuthGitHubOIDC)))
 		}
 		return http.HandlerFunc(fn)
 	}, nil

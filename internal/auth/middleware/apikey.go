@@ -35,7 +35,7 @@ func ApiKeyAuthentication() func(next http.Handler) http.Handler {
 				return
 			}
 
-			next.ServeHTTP(w, r.WithContext(authz.ContextWithActor(ctx, sa, roles)))
+			next.ServeHTTP(w, r.WithContext(authz.ContextWithAuthenticatedActor(ctx, sa, roles, authz.AuthServiceAccount)))
 		}
 		return http.HandlerFunc(fn)
 	}

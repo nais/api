@@ -8,6 +8,12 @@ import (
 	"github.com/nais/api/internal/slug"
 )
 
+type DeprecatedGraphqlUsage struct {
+	ServiceAccountID uuid.UUID
+	Field            string
+	LastSeen         pgtype.Timestamptz
+}
+
 type ServiceAccount struct {
 	ID          uuid.UUID
 	CreatedAt   pgtype.Timestamptz
