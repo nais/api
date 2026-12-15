@@ -234,10 +234,6 @@ func CanCreateSecrets(ctx context.Context, teamSlug slug.Slug) error {
 	return requireTeamAuthorization(ctx, teamSlug, "teams:secrets:create")
 }
 
-func CanReadSecrets(ctx context.Context, teamSlug slug.Slug) error {
-	return requireTeamAuthorization(ctx, teamSlug, "teams:secrets:read")
-}
-
 func CanUpdateSecrets(ctx context.Context, teamSlug slug.Slug) error {
 	return requireTeamAuthorization(ctx, teamSlug, "teams:secrets:update")
 }

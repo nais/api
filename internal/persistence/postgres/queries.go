@@ -140,10 +140,6 @@ func ListPostgresForTeam(ctx context.Context, teamSlug slug.Slug, page *paginati
 	return pagination.NewFacetableConnection(conn, all, filter)
 }
 
-func CountForTeam(ctx context.Context, teamSlug slug.Slug) int {
-	return len(watcher.Objects(fromContext(ctx).postgresWatcher.GetByNamespace(teamSlug.String(), watcher.WithoutDeleted())))
-}
-
 func GetPostgresByIdent(ctx context.Context, id ident.Ident) (*Postgres, error) {
 	teamSlug, environmentName, name, err := parseIdent(id)
 	if err != nil {

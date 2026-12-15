@@ -100,55 +100,6 @@ func GetByIdent(ctx context.Context, id ident.Ident) (*Secret, error) {
 	return Get(ctx, teamSlug, env, name)
 }
 
-// GetSecretKeys returns only the key names from a secret using the cached data.
-// This does not require elevation as it does not return the actual values.
-// The keys are stored in an annotation by the transformer during caching.
-func GetSecretKeys(ctx context.Context, teamSlug slug.Slug, environmentName, name string) ([]string, error) {
-	secret, err := fromContext(ctx).Watcher().Get(environmentName, teamSlug.String(), name)
-	if err != nil {
-		return nil, err
-	}
-
-	return secret.Keys, nil
-}
-
-// GetSecretValues returns the secret values using an impersonated client.
-// This requires elevation as it returns the actual secret values.
-func GetSecretValues(ctx context.Context, teamSlug slug.Slug, environmentName, name string) ([]*SecretValue, error) {
-	client, err := fromContext(ctx).Client(ctx, environmentName)
-	if err != nil {
-		return nil, err
-	}
-
-	u, err := client.Namespace(teamSlug.String()).Get(ctx, name, v1.GetOptions{})
-	if err != nil {
-		return nil, err
-	}
-
-	data, _, err := unstructured.NestedStringMap(u.Object, "data")
-	if err != nil {
-		return nil, err
-	}
-
-	binaryKeys := getBinaryKeys(u)
-
-	vars := make([]*SecretValue, 0, len(data))
-	for k, v := range data {
-		val, err := base64.StdEncoding.DecodeString(v)
-		if err != nil {
-			return nil, err
-		}
-
-		vars = append(vars, decodeValueFromStorage(k, val, binaryKeys))
-	}
-
-	slices.SortFunc(vars, func(a, b *SecretValue) int {
-		return strings.Compare(a.Name, b.Name)
-	})
-
-	return vars, nil
-}
-
 func Create(ctx context.Context, teamSlug slug.Slug, environment, name string) (*Secret, error) {
 	w := fromContext(ctx).Watcher()
 	client, err := w.SystemAuthenticatedClient(ctx, environment)
