@@ -7797,6 +7797,11 @@ func (ec *executionContext) _Node(ctx context.Context, sel ast.SelectionSet, obj
 			return graphql.Null
 		}
 		return ec._Environment(ctx, sel, obj)
+	case *issue.DeprecatedGraphQLIssue:
+		if obj == nil {
+			return graphql.Null
+		}
+		return ec._DeprecatedGraphQLIssue(ctx, sel, obj)
 	case deployment.DeploymentStatus:
 		return ec._DeploymentStatus(ctx, sel, &obj)
 	case *deployment.DeploymentStatus:

@@ -127,6 +127,9 @@ func TestOauth2Authentication(t *testing.T) {
 				t.Fatalf("expected actor, got nil")
 			}
 
+			if actor.AuthMethod != authz.AuthSessionCookie {
+				t.Errorf("unexpected auth method %q", actor.AuthMethod)
+			}
 			if actor.User.GetID() != userID {
 				t.Errorf("expected user ID %q, got %q", userID.String(), actor.User.GetID().String())
 			}

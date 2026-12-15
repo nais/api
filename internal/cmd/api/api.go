@@ -25,6 +25,7 @@ import (
 	"github.com/nais/api/internal/graph"
 	"github.com/nais/api/internal/graph/gengql"
 	"github.com/nais/api/internal/grpc"
+	"github.com/nais/api/internal/issue"
 	"github.com/nais/api/internal/issue/checker"
 	"github.com/nais/api/internal/kubernetes"
 	"github.com/nais/api/internal/kubernetes/event"
@@ -180,6 +181,7 @@ func run(ctx context.Context, cfg *Config, log logrus.FieldLogger) error {
 		return fmt.Errorf("set up usersyncer: %w", err)
 	}
 
+	deprecatedUsage := issue.NewDeprecatedGraphQLTracker(pool, log.WithField("subsystem", "deprecated_graphql_usage"))
 	graphHandler, err := graph.NewHandler(gengql.Config{
 		Resolvers: graph.NewResolver(
 			cfg.Tenant,
@@ -188,7 +190,7 @@ func run(ctx context.Context, cfg *Config, log logrus.FieldLogger) error {
 			graph.WithUserSync(userSync),
 		),
 		Complexity: gengql.NewComplexityRoot(),
-	}, log.WithField("subsystem", "graph"))
+	}, log.WithField("subsystem", "graph"), graph.WithDeprecatedFieldObserver(deprecatedUsage.Observe))
 	if err != nil {
 		return fmt.Errorf("create graph handler: %w", err)
 	}
@@ -253,6 +255,10 @@ func run(ctx context.Context, cfg *Config, log logrus.FieldLogger) error {
 	}
 
 	wg, ctx := errgroup.WithContext(ctx)
+	wg.Go(func() error {
+		deprecatedUsage.Run(ctx)
+		return nil
+	})
 
 	// Notifier to use only one connection to the database for LISTEN/NOTIFY pattern
 	notifier := notify.New(pool, log.WithField("subsystem", "notifier"))

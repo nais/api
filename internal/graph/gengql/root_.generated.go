@@ -918,6 +918,31 @@ type ComplexityRoot struct {
 		Node   func(childComplexity int) int
 	}
 
+	DeprecatedGraphQLFieldUsage struct {
+		Field    func(childComplexity int) int
+		LastSeen func(childComplexity int) int
+		Reason   func(childComplexity int) int
+	}
+
+	DeprecatedGraphQLIssue struct {
+		Fields             func(childComplexity int) int
+		ID                 func(childComplexity int) int
+		Message            func(childComplexity int) int
+		ServiceAccountName func(childComplexity int) int
+		Severity           func(childComplexity int) int
+	}
+
+	DeprecatedGraphQLIssueConnection struct {
+		Edges    func(childComplexity int) int
+		Nodes    func(childComplexity int) int
+		PageInfo func(childComplexity int) int
+	}
+
+	DeprecatedGraphQLIssueEdge struct {
+		Cursor func(childComplexity int) int
+		Node   func(childComplexity int) int
+	}
+
 	DeprecatedIngressIssue struct {
 		Application     func(childComplexity int) int
 		ID              func(childComplexity int) int
@@ -2994,6 +3019,7 @@ type ComplexityRoot struct {
 		DeletionInProgress        func(childComplexity int) int
 		DeploymentKey             func(childComplexity int) int
 		Deployments               func(childComplexity int, first *int, after *pagination.Cursor, last *int, before *pagination.Cursor) int
+		DeprecatedGraphQLIssues   func(childComplexity int, first *int, after *pagination.Cursor, last *int, before *pagination.Cursor) int
 		Environment               func(childComplexity int, name string) int
 		Environments              func(childComplexity int) int
 		ExternalResources         func(childComplexity int) int
@@ -7319,6 +7345,97 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.DeploymentStatusEdge.Node(childComplexity), true
+
+	case "DeprecatedGraphQLFieldUsage.field":
+		if e.ComplexityRoot.DeprecatedGraphQLFieldUsage.Field == nil {
+			break
+		}
+
+		return e.ComplexityRoot.DeprecatedGraphQLFieldUsage.Field(childComplexity), true
+
+	case "DeprecatedGraphQLFieldUsage.lastSeen":
+		if e.ComplexityRoot.DeprecatedGraphQLFieldUsage.LastSeen == nil {
+			break
+		}
+
+		return e.ComplexityRoot.DeprecatedGraphQLFieldUsage.LastSeen(childComplexity), true
+
+	case "DeprecatedGraphQLFieldUsage.reason":
+		if e.ComplexityRoot.DeprecatedGraphQLFieldUsage.Reason == nil {
+			break
+		}
+
+		return e.ComplexityRoot.DeprecatedGraphQLFieldUsage.Reason(childComplexity), true
+
+	case "DeprecatedGraphQLIssue.fields":
+		if e.ComplexityRoot.DeprecatedGraphQLIssue.Fields == nil {
+			break
+		}
+
+		return e.ComplexityRoot.DeprecatedGraphQLIssue.Fields(childComplexity), true
+
+	case "DeprecatedGraphQLIssue.id":
+		if e.ComplexityRoot.DeprecatedGraphQLIssue.ID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.DeprecatedGraphQLIssue.ID(childComplexity), true
+
+	case "DeprecatedGraphQLIssue.message":
+		if e.ComplexityRoot.DeprecatedGraphQLIssue.Message == nil {
+			break
+		}
+
+		return e.ComplexityRoot.DeprecatedGraphQLIssue.Message(childComplexity), true
+
+	case "DeprecatedGraphQLIssue.serviceAccountName":
+		if e.ComplexityRoot.DeprecatedGraphQLIssue.ServiceAccountName == nil {
+			break
+		}
+
+		return e.ComplexityRoot.DeprecatedGraphQLIssue.ServiceAccountName(childComplexity), true
+
+	case "DeprecatedGraphQLIssue.severity":
+		if e.ComplexityRoot.DeprecatedGraphQLIssue.Severity == nil {
+			break
+		}
+
+		return e.ComplexityRoot.DeprecatedGraphQLIssue.Severity(childComplexity), true
+
+	case "DeprecatedGraphQLIssueConnection.edges":
+		if e.ComplexityRoot.DeprecatedGraphQLIssueConnection.Edges == nil {
+			break
+		}
+
+		return e.ComplexityRoot.DeprecatedGraphQLIssueConnection.Edges(childComplexity), true
+
+	case "DeprecatedGraphQLIssueConnection.nodes":
+		if e.ComplexityRoot.DeprecatedGraphQLIssueConnection.Nodes == nil {
+			break
+		}
+
+		return e.ComplexityRoot.DeprecatedGraphQLIssueConnection.Nodes(childComplexity), true
+
+	case "DeprecatedGraphQLIssueConnection.pageInfo":
+		if e.ComplexityRoot.DeprecatedGraphQLIssueConnection.PageInfo == nil {
+			break
+		}
+
+		return e.ComplexityRoot.DeprecatedGraphQLIssueConnection.PageInfo(childComplexity), true
+
+	case "DeprecatedGraphQLIssueEdge.cursor":
+		if e.ComplexityRoot.DeprecatedGraphQLIssueEdge.Cursor == nil {
+			break
+		}
+
+		return e.ComplexityRoot.DeprecatedGraphQLIssueEdge.Cursor(childComplexity), true
+
+	case "DeprecatedGraphQLIssueEdge.node":
+		if e.ComplexityRoot.DeprecatedGraphQLIssueEdge.Node == nil {
+			break
+		}
+
+		return e.ComplexityRoot.DeprecatedGraphQLIssueEdge.Node(childComplexity), true
 
 	case "DeprecatedIngressIssue.application":
 		if e.ComplexityRoot.DeprecatedIngressIssue.Application == nil {
@@ -17098,6 +17215,18 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Team.Deployments(childComplexity, args["first"].(*int), args["after"].(*pagination.Cursor), args["last"].(*int), args["before"].(*pagination.Cursor)), true
+
+	case "Team.deprecatedGraphQLIssues":
+		if e.ComplexityRoot.Team.DeprecatedGraphQLIssues == nil {
+			break
+		}
+
+		args, err := ec.field_Team_deprecatedGraphQLIssues_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Team.DeprecatedGraphQLIssues(childComplexity, args["first"].(*int), args["after"].(*pagination.Cursor), args["last"].(*int), args["before"].(*pagination.Cursor)), true
 
 	case "Team.environment":
 		if e.ComplexityRoot.Team.Environment == nil {
@@ -27663,6 +27792,60 @@ extend type Team {
 		# "Filtering options for items returned from the connection."
 		filter: IssueFilter
 	): IssueConnection!
+
+	"Warnings about deprecated API fields used by the team's service accounts in the last 48 hours."
+	deprecatedGraphQLIssues(
+		"Get the first n issues."
+		first: Int
+		"Get issues after this cursor."
+		after: Cursor
+		"Get the last n issues."
+		last: Int
+		"Get issues before this cursor."
+		before: Cursor
+	): DeprecatedGraphQLIssueConnection!
+}
+
+"A page of deprecation warnings for service accounts."
+type DeprecatedGraphQLIssueConnection {
+	"Pagination information."
+	pageInfo: PageInfo!
+	"The warnings in this page."
+	nodes: [DeprecatedGraphQLIssue!]!
+	"The warnings and their pagination cursors."
+	edges: [DeprecatedGraphQLIssueEdge!]!
+}
+
+"A deprecation warning and its pagination cursor."
+type DeprecatedGraphQLIssueEdge {
+	"The cursor for this warning."
+	cursor: Cursor!
+	"The warning."
+	node: DeprecatedGraphQLIssue!
+}
+
+"A warning about a team service account's recent use of deprecated API fields."
+type DeprecatedGraphQLIssue implements Node {
+	"The stable ID of the warning."
+	id: ID!
+	"The name of the service account that used the deprecated fields."
+	serviceAccountName: String!
+	"The severity of the issue."
+	severity: Severity!
+	"A description of the issue."
+	message: String!
+	"The deprecated fields used by the account in the last 48 hours."
+	fields: [DeprecatedGraphQLFieldUsage!]!
+}
+
+"Recent use of a deprecated API field."
+type DeprecatedGraphQLFieldUsage {
+	"The schema field in Type/field format."
+	field: String!
+	"When the account last used this field."
+	lastSeen: Time!
+	"Why the field was deprecated and what to use instead, if documented."
+	reason: String!
 }
 
 input IssueOrder {
@@ -40243,6 +40426,56 @@ func (ec *executionContext) childFields_DeploymentStatusEdge(ctx context.Context
 	return nil, fmt.Errorf("no field named %q was found under type DeploymentStatusEdge", field.Name)
 }
 
+func (ec *executionContext) childFields_DeprecatedGraphQLFieldUsage(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "field":
+		return ec.fieldContext_DeprecatedGraphQLFieldUsage_field(ctx, field)
+	case "lastSeen":
+		return ec.fieldContext_DeprecatedGraphQLFieldUsage_lastSeen(ctx, field)
+	case "reason":
+		return ec.fieldContext_DeprecatedGraphQLFieldUsage_reason(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type DeprecatedGraphQLFieldUsage", field.Name)
+}
+
+func (ec *executionContext) childFields_DeprecatedGraphQLIssue(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "id":
+		return ec.fieldContext_DeprecatedGraphQLIssue_id(ctx, field)
+	case "serviceAccountName":
+		return ec.fieldContext_DeprecatedGraphQLIssue_serviceAccountName(ctx, field)
+	case "severity":
+		return ec.fieldContext_DeprecatedGraphQLIssue_severity(ctx, field)
+	case "message":
+		return ec.fieldContext_DeprecatedGraphQLIssue_message(ctx, field)
+	case "fields":
+		return ec.fieldContext_DeprecatedGraphQLIssue_fields(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type DeprecatedGraphQLIssue", field.Name)
+}
+
+func (ec *executionContext) childFields_DeprecatedGraphQLIssueConnection(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "pageInfo":
+		return ec.fieldContext_DeprecatedGraphQLIssueConnection_pageInfo(ctx, field)
+	case "nodes":
+		return ec.fieldContext_DeprecatedGraphQLIssueConnection_nodes(ctx, field)
+	case "edges":
+		return ec.fieldContext_DeprecatedGraphQLIssueConnection_edges(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type DeprecatedGraphQLIssueConnection", field.Name)
+}
+
+func (ec *executionContext) childFields_DeprecatedGraphQLIssueEdge(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "cursor":
+		return ec.fieldContext_DeprecatedGraphQLIssueEdge_cursor(ctx, field)
+	case "node":
+		return ec.fieldContext_DeprecatedGraphQLIssueEdge_node(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type DeprecatedGraphQLIssueEdge", field.Name)
+}
+
 func (ec *executionContext) childFields_Environment(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 	switch field.Name {
 	case "id":
@@ -42829,6 +43062,8 @@ func (ec *executionContext) childFields_Team(ctx context.Context, field graphql.
 		return ec.fieldContext_Team_deployments(ctx, field)
 	case "issues":
 		return ec.fieldContext_Team_issues(ctx, field)
+	case "deprecatedGraphQLIssues":
+		return ec.fieldContext_Team_deprecatedGraphQLIssues(ctx, field)
 	case "jobs":
 		return ec.fieldContext_Team_jobs(ctx, field)
 	case "kafkaTopics":
