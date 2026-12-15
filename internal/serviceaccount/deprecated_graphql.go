@@ -8,7 +8,6 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgtype"
-	"github.com/nais/api/internal/auth/authz"
 	"github.com/nais/api/internal/serviceaccount/serviceaccountsql"
 )
 
@@ -26,30 +25,8 @@ func WithDeprecatedFieldReasons(ctx context.Context, reasons map[string]string) 
 	return context.WithValue(ctx, deprecatedFieldReasonsKey{}, reasons)
 }
 
-func DeprecatedGraphQLUsage(ctx context.Context, account *ServiceAccount) ([]*DeprecatedGraphQLFieldUsage, error) {
-	if !canViewDeprecatedGraphQLUsage(authz.ActorFromContext(ctx), account) {
-		return []*DeprecatedGraphQLFieldUsage{}, nil
-	}
-	return fromContext(ctx).deprecatedGraphQLUsageLoader.Load(ctx, account.UUID)
-}
-
-func canViewDeprecatedGraphQLUsage(actor *authz.Actor, account *ServiceAccount) bool {
-	if actor == nil || account.TeamSlug == nil {
-		return false
-	}
-	if actor.User.IsAdmin() {
-		return true
-	}
-	if actor.User.IsServiceAccount() {
-		viewer, ok := actor.User.(*ServiceAccount)
-		return ok && viewer.TeamSlug != nil && *viewer.TeamSlug == *account.TeamSlug
-	}
-	for _, role := range actor.Roles {
-		if role.TargetTeamSlug != nil && *role.TargetTeamSlug == *account.TeamSlug && (role.Name == "Team member" || role.Name == "Team owner") {
-			return true
-		}
-	}
-	return false
+func DeprecatedGraphQLUsage(ctx context.Context, accountID uuid.UUID) ([]*DeprecatedGraphQLFieldUsage, error) {
+	return fromContext(ctx).deprecatedGraphQLUsageLoader.Load(ctx, accountID)
 }
 
 func deprecationCutoff() pgtype.Timestamptz {

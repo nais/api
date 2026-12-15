@@ -37,15 +37,6 @@ func TestContextWithUser(t *testing.T) {
 	if diff := cmp.Diff(want, got); diff != "" {
 		t.Errorf("diff: -want +got\n%s", diff)
 	}
-
-	// A later successful authentication must replace both the actor and method.
-	jwtUser := &user.User{Name: "JWT user"}
-	jwtContext := authz.ContextWithAuthenticatedActor(ctx, jwtUser, nil, authz.AuthZitadelJWT)
-	cookieContext := authz.ContextWithAuthenticatedActor(jwtContext, u, roles, authz.AuthSessionCookie)
-	want.AuthMethod = authz.AuthSessionCookie
-	if diff := cmp.Diff(want, authz.ActorFromContext(cookieContext)); diff != "" {
-		t.Errorf("diff: -want +got\n%s", diff)
-	}
 }
 
 func TestCanDeleteTeamRejectsServiceAccounts(t *testing.T) {

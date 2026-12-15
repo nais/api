@@ -137,7 +137,7 @@ func (r *serviceAccountResolver) LastUsedAt(ctx context.Context, obj *serviceacc
 }
 
 func (r *serviceAccountResolver) DeprecatedGraphQLUsage(ctx context.Context, obj *serviceaccount.ServiceAccount) ([]*serviceaccount.DeprecatedGraphQLFieldUsage, error) {
-	return serviceaccount.DeprecatedGraphQLUsage(ctx, obj)
+	return serviceaccount.DeprecatedGraphQLUsage(ctx, obj.UUID)
 }
 
 func (r *serviceAccountResolver) Team(ctx context.Context, obj *serviceaccount.ServiceAccount) (*team.Team, error) {

@@ -33370,7 +33370,7 @@ type ServiceAccount implements Node {
 	"""
 	lastUsedAt: Time
 
-	"Deprecated API fields the team-owned service account used in the last 48 hours, visible to its team and tenant admins."
+	"Deprecated API fields the team-owned service account used in the last 48 hours."
 	deprecatedGraphQLUsage: [DeprecatedGraphQLFieldUsage!]!
 
 	"""
