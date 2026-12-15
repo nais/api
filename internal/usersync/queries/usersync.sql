@@ -68,44 +68,6 @@ WHERE
 	AND role_name = @role_name
 ;
 
--- name: ListLogEntriesByIDs :many
-SELECT
-	*
-FROM
-	activity_log_entries
-WHERE
-	resource_type = 'USER_SYNC'
-	AND id = ANY (@ids::UUID[])
-ORDER BY
-	created_at DESC,
-	id DESC
-;
-
--- name: ListLogEntries :many
-SELECT
-	*
-FROM
-	activity_log_entries
-WHERE
-	resource_type = 'USER_SYNC'
-ORDER BY
-	created_at DESC,
-	id DESC
-LIMIT
-	sqlc.arg('limit')
-OFFSET
-	sqlc.arg('offset')
-;
-
--- name: CountLogEntries :one
-SELECT
-	COUNT(*)
-FROM
-	activity_log_entries
-WHERE
-	resource_type = 'USER_SYNC'
-;
-
 -- name: CreateLogEntry :exec
 INSERT INTO
 	activity_log_entries (

@@ -491,14 +491,6 @@ func storedResponseHeaders(headers http.Header) []byte {
 	return data
 }
 
-// SerializeEventData is a helper to serialize event data to JSON for the webhook payload.
-func SerializeEventData(data any) ([]byte, error) {
-	if data == nil {
-		return nil, nil
-	}
-	return json.Marshal(data)
-}
-
 func (d *Dispatcher) SendTest(ctx context.Context, q webhooksql.Querier, sub *webhooksql.WebhookSubscription, actor string) (*webhooksql.WebhookDelivery, error) {
 	testEvent := WebhookEvent{
 		RawEventType: "WEBHOOK_TEST",

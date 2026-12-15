@@ -79,15 +79,6 @@ func NewBifrostClient(baseURL, apiKey string, log logrus.FieldLogger) BifrostCli
 	}
 }
 
-// NewBifrostClientWithInterface creates a new BifrostClient using a provided ClientWithResponsesInterface.
-// This is useful for testing with mock clients.
-func NewBifrostClientWithInterface(client bifrostclient.ClientWithResponsesInterface, log logrus.FieldLogger) BifrostClient {
-	return &bifrostClientImpl{
-		client: client,
-		log:    log,
-	}
-}
-
 func (b *bifrostClientImpl) CreateInstance(ctx context.Context, req bifrostclient.UnleashConfigRequest) (*bifrostclient.CreateInstanceResponse, error) {
 	resp, err := b.client.CreateInstanceWithResponse(ctx, req)
 	if err != nil {

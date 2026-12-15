@@ -66,12 +66,6 @@ func newLoaders(
 	}
 }
 
-// GetAuditLogConfig returns the audit log configuration from context
-func GetAuditLogConfig(ctx context.Context) (projectID, location string) {
-	loaders := fromContext(ctx)
-	return loaders.auditLogProjectID, loaders.auditLogLocation
-}
-
 func NewPostgresWatcher(ctx context.Context, mgr *watcher.Manager) *watcher.Watcher[*Postgres] {
 	w := watcher.Watch(mgr, &Postgres{}, watcher.WithConverter(func(o *unstructured.Unstructured, environmentName string) (obj any, ok bool) {
 		ret, err := toPostgres(o, environmentName)

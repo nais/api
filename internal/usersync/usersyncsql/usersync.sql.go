@@ -40,22 +40,6 @@ func (q *Queries) AssignGlobalRole(ctx context.Context, arg AssignGlobalRolePara
 	return err
 }
 
-const countLogEntries = `-- name: CountLogEntries :one
-SELECT
-	COUNT(*)
-FROM
-	activity_log_entries
-WHERE
-	resource_type = 'USER_SYNC'
-`
-
-func (q *Queries) CountLogEntries(ctx context.Context) (int64, error) {
-	row := q.db.QueryRow(ctx, countLogEntries)
-	var count int64
-	err := row.Scan(&count)
-	return count, err
-}
-
 const create = `-- name: Create :one
 INSERT INTO
 	users (name, email, external_id, admin, source)
@@ -244,104 +228,6 @@ func (q *Queries) ListGlobalAdmins(ctx context.Context) ([]*User, error) {
 			&i.ExternalID,
 			&i.Admin,
 			&i.Source,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, &i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const listLogEntries = `-- name: ListLogEntries :many
-SELECT
-	id, created_at, actor, action, resource_type, resource_name, team_slug, data, environment, github_actor_claims, kubernetes_audit_uid
-FROM
-	activity_log_entries
-WHERE
-	resource_type = 'USER_SYNC'
-ORDER BY
-	created_at DESC,
-	id DESC
-LIMIT
-	$2
-OFFSET
-	$1
-`
-
-type ListLogEntriesParams struct {
-	Offset int32
-	Limit  int32
-}
-
-func (q *Queries) ListLogEntries(ctx context.Context, arg ListLogEntriesParams) ([]*ActivityLogEntry, error) {
-	rows, err := q.db.Query(ctx, listLogEntries, arg.Offset, arg.Limit)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []*ActivityLogEntry{}
-	for rows.Next() {
-		var i ActivityLogEntry
-		if err := rows.Scan(
-			&i.ID,
-			&i.CreatedAt,
-			&i.Actor,
-			&i.Action,
-			&i.ResourceType,
-			&i.ResourceName,
-			&i.TeamSlug,
-			&i.Data,
-			&i.Environment,
-			&i.GithubActorClaims,
-			&i.KubernetesAuditUid,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, &i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const listLogEntriesByIDs = `-- name: ListLogEntriesByIDs :many
-SELECT
-	id, created_at, actor, action, resource_type, resource_name, team_slug, data, environment, github_actor_claims, kubernetes_audit_uid
-FROM
-	activity_log_entries
-WHERE
-	resource_type = 'USER_SYNC'
-	AND id = ANY ($1::UUID[])
-ORDER BY
-	created_at DESC,
-	id DESC
-`
-
-func (q *Queries) ListLogEntriesByIDs(ctx context.Context, ids []uuid.UUID) ([]*ActivityLogEntry, error) {
-	rows, err := q.db.Query(ctx, listLogEntriesByIDs, ids)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []*ActivityLogEntry{}
-	for rows.Next() {
-		var i ActivityLogEntry
-		if err := rows.Scan(
-			&i.ID,
-			&i.CreatedAt,
-			&i.Actor,
-			&i.Action,
-			&i.ResourceType,
-			&i.ResourceName,
-			&i.TeamSlug,
-			&i.Data,
-			&i.Environment,
-			&i.GithubActorClaims,
-			&i.KubernetesAuditUid,
 		); err != nil {
 			return nil, err
 		}

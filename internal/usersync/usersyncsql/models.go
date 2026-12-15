@@ -4,23 +4,8 @@ package usersyncsql
 
 import (
 	"github.com/google/uuid"
-	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/nais/api/internal/slug"
 )
-
-type ActivityLogEntry struct {
-	ID                 uuid.UUID
-	CreatedAt          pgtype.Timestamptz
-	Actor              string
-	Action             string
-	ResourceType       string
-	ResourceName       string
-	TeamSlug           *string
-	Data               []byte
-	Environment        *string
-	GithubActorClaims  []byte
-	KubernetesAuditUid *uuid.UUID
-}
 
 type User struct {
 	ID         uuid.UUID
