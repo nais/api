@@ -25,7 +25,6 @@ import (
 	"github.com/nais/api/internal/graph"
 	"github.com/nais/api/internal/graph/gengql"
 	"github.com/nais/api/internal/grpc"
-	"github.com/nais/api/internal/issue"
 	"github.com/nais/api/internal/issue/checker"
 	"github.com/nais/api/internal/kubernetes"
 	"github.com/nais/api/internal/kubernetes/event"
@@ -37,6 +36,7 @@ import (
 	"github.com/nais/api/internal/loki"
 	"github.com/nais/api/internal/persistence/sqlinstance"
 	restserver "github.com/nais/api/internal/rest"
+	"github.com/nais/api/internal/serviceaccount"
 	"github.com/nais/api/internal/servicemaintenance"
 	"github.com/nais/api/internal/slug"
 	"github.com/nais/api/internal/thirdparty/aiven"
@@ -181,7 +181,7 @@ func run(ctx context.Context, cfg *Config, log logrus.FieldLogger) error {
 		return fmt.Errorf("set up usersyncer: %w", err)
 	}
 
-	deprecatedUsage := issue.NewDeprecatedGraphQLTracker(pool, log.WithField("subsystem", "deprecated_graphql_usage"))
+	deprecatedUsage := serviceaccount.NewDeprecatedGraphQLTracker(pool, log.WithField("subsystem", "deprecated_graphql_usage"))
 	graphHandler, err := graph.NewHandler(gengql.Config{
 		Resolvers: graph.NewResolver(
 			cfg.Tenant,

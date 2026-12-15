@@ -1,4 +1,4 @@
-package issue
+package serviceaccount
 
 import (
 	"context"
@@ -8,7 +8,8 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
-	"github.com/nais/api/internal/issue/issuesql"
+	"github.com/nais/api/internal/leaderelection"
+	"github.com/nais/api/internal/serviceaccount/serviceaccountsql"
 	"github.com/sirupsen/logrus"
 )
 
@@ -25,7 +26,7 @@ type deprecatedUsageKey struct {
 
 // DeprecatedGraphQLTracker batches observations from one API replica.
 type DeprecatedGraphQLTracker struct {
-	db      *issuesql.Queries
+	db      *serviceaccountsql.Queries
 	log     logrus.FieldLogger
 	mu      sync.Mutex
 	pending map[deprecatedUsageKey]time.Time
@@ -33,7 +34,7 @@ type DeprecatedGraphQLTracker struct {
 }
 
 func NewDeprecatedGraphQLTracker(pool *pgxpool.Pool, log logrus.FieldLogger) *DeprecatedGraphQLTracker {
-	return &DeprecatedGraphQLTracker{db: issuesql.New(pool), log: log, pending: make(map[deprecatedUsageKey]time.Time)}
+	return &DeprecatedGraphQLTracker{db: serviceaccountsql.New(pool), log: log, pending: make(map[deprecatedUsageKey]time.Time)}
 }
 
 func (t *DeprecatedGraphQLTracker) Observe(accountID uuid.UUID, field string) {
@@ -61,6 +62,9 @@ func (t *DeprecatedGraphQLTracker) Run(ctx context.Context) {
 		select {
 		case <-ticker.C:
 			t.flush(ctx)
+			if leaderelection.IsLeader() {
+				t.prune(ctx)
+			}
 		case <-ctx.Done():
 			// Attempt to persist the final batch on graceful shutdown.
 			shutdownCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
@@ -83,7 +87,7 @@ func (t *DeprecatedGraphQLTracker) flush(ctx context.Context) {
 	if len(pending) == 0 {
 		return
 	}
-	params := issuesql.RecordDeprecatedGraphQLUsageParams{}
+	params := serviceaccountsql.RecordDeprecatedGraphQLUsageParams{}
 	cutoff := time.Now().Add(-deprecatedGraphQLWindow)
 	for key, timestamp := range pending {
 		if !timestamp.After(cutoff) {
@@ -108,7 +112,10 @@ func (t *DeprecatedGraphQLTracker) flush(ctx context.Context) {
 	}
 }
 
-// PruneDeprecatedGraphQLUsage is called by the leader-elected issue checker.
-func PruneDeprecatedGraphQLUsage(ctx context.Context, pool *pgxpool.Pool) error {
-	return issuesql.New(pool).PruneDeprecatedGraphQLUsage(ctx, pgtype.Timestamptz{Time: time.Now().Add(-deprecatedGraphQLWindow), Valid: true})
+func (t *DeprecatedGraphQLTracker) prune(ctx context.Context) {
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	if err := t.db.PruneDeprecatedGraphQLUsage(ctx, deprecationCutoff()); err != nil {
+		t.log.WithError(err).Warn("prune deprecated GraphQL usage")
+	}
 }

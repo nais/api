@@ -31,7 +31,6 @@ type check interface {
 type Checker struct {
 	checks        []check
 	db            checkersql.Querier
-	pool          *pgxpool.Pool
 	sbom          sbomCheck
 	log           logrus.FieldLogger
 	durationGauge metric.Float64Gauge
@@ -70,7 +69,6 @@ func New(config Config, pool *pgxpool.Pool, watchers *watchers.Watchers, log log
 	}
 	checker := &Checker{
 		db:            checkersql.New(pool),
-		pool:          pool,
 		log:           log,
 		durationGauge: d,
 		issuesGauge:   i,
@@ -113,11 +111,6 @@ func (c *Checker) RunChecksOnce(ctx context.Context) {
 
 func (c *Checker) runChecks(ctx context.Context) {
 	c.log.Debugf("starting checker")
-	if c.pool != nil {
-		if err := issue.PruneDeprecatedGraphQLUsage(ctx, c.pool); err != nil {
-			c.log.WithError(err).Error("prune deprecated GraphQL usage")
-		}
-	}
 
 	totalTime := time.Now()
 	var issues []Issue

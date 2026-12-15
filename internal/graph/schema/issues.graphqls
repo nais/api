@@ -44,60 +44,6 @@ extend type Team {
 		# "Filtering options for items returned from the connection."
 		filter: IssueFilter
 	): IssueConnection!
-
-	"Warnings about deprecated API fields used by the team's service accounts in the last 48 hours."
-	deprecatedGraphQLIssues(
-		"Get the first n issues."
-		first: Int
-		"Get issues after this cursor."
-		after: Cursor
-		"Get the last n issues."
-		last: Int
-		"Get issues before this cursor."
-		before: Cursor
-	): DeprecatedGraphQLIssueConnection!
-}
-
-"A page of deprecation warnings for service accounts."
-type DeprecatedGraphQLIssueConnection {
-	"Pagination information."
-	pageInfo: PageInfo!
-	"The warnings in this page."
-	nodes: [DeprecatedGraphQLIssue!]!
-	"The warnings and their pagination cursors."
-	edges: [DeprecatedGraphQLIssueEdge!]!
-}
-
-"A deprecation warning and its pagination cursor."
-type DeprecatedGraphQLIssueEdge {
-	"The cursor for this warning."
-	cursor: Cursor!
-	"The warning."
-	node: DeprecatedGraphQLIssue!
-}
-
-"A warning about a team service account's recent use of deprecated API fields."
-type DeprecatedGraphQLIssue implements Node {
-	"The stable ID of the warning."
-	id: ID!
-	"The name of the service account that used the deprecated fields."
-	serviceAccountName: String!
-	"The severity of the issue."
-	severity: Severity!
-	"A description of the issue."
-	message: String!
-	"The deprecated fields used by the account in the last 48 hours."
-	fields: [DeprecatedGraphQLFieldUsage!]!
-}
-
-"Recent use of a deprecated API field."
-type DeprecatedGraphQLFieldUsage {
-	"The schema field in Type/field format."
-	field: String!
-	"When the account last used this field."
-	lastSeen: Time!
-	"Why the field was deprecated and what to use instead, if documented."
-	reason: String!
 }
 
 input IssueOrder {

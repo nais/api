@@ -8,7 +8,6 @@ import (
 	"github.com/99designs/gqlgen/graphql"
 	"github.com/google/uuid"
 	"github.com/nais/api/internal/auth/authz"
-	"github.com/nais/api/internal/issue"
 	"github.com/nais/api/internal/serviceaccount"
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/metric"
@@ -77,7 +76,7 @@ func (t *deprecationTracer) InterceptOperation(ctx context.Context, next graphql
 			}
 		}
 	}
-	ctx = issue.WithDeprecatedFieldReasons(ctx, t.reasons)
+	ctx = serviceaccount.WithDeprecatedFieldReasons(ctx, t.reasons)
 	return next(context.WithValue(ctx, deprecatedFieldsKey{}, fields))
 }
 

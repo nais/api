@@ -158,14 +158,6 @@ func (r *teamResolver) Issues(ctx context.Context, obj *team.Team, first *int, a
 	return issue.ListIssues(ctx, obj.Slug, page, orderBy, nil, filter)
 }
 
-func (r *teamResolver) DeprecatedGraphQLIssues(ctx context.Context, obj *team.Team, first *int, after *pagination.Cursor, last *int, before *pagination.Cursor) (*pagination.Connection[*issue.DeprecatedGraphQLIssue], error) {
-	page, err := pagination.ParsePage(first, after, last, before)
-	if err != nil {
-		return nil, err
-	}
-	return issue.ListDeprecatedGraphQLIssues(ctx, obj.Slug, page)
-}
-
 func (r *unleashReleaseChannelIssueResolver) TeamEnvironment(ctx context.Context, obj *issue.UnleashReleaseChannelIssue) (*team.TeamEnvironment, error) {
 	return team.GetTeamEnvironment(ctx, obj.TeamSlug, obj.EnvironmentName)
 }

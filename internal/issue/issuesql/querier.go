@@ -6,17 +6,13 @@ import (
 	"context"
 
 	"github.com/google/uuid"
-	"github.com/jackc/pgx/v5/pgtype"
 )
 
 type Querier interface {
 	FacetsForIssues(ctx context.Context, arg FacetsForIssuesParams) ([]*FacetsForIssuesRow, error)
 	GetIssueByID(ctx context.Context, id uuid.UUID) (*Issue, error)
 	GetSeverityScoreForWorkload(ctx context.Context, arg GetSeverityScoreForWorkloadParams) (int64, error)
-	ListDeprecatedGraphQLIssues(ctx context.Context, arg ListDeprecatedGraphQLIssuesParams) ([]*ListDeprecatedGraphQLIssuesRow, error)
 	ListIssues(ctx context.Context, arg ListIssuesParams) ([]*ListIssuesRow, error)
-	PruneDeprecatedGraphQLUsage(ctx context.Context, cutoff pgtype.Timestamptz) error
-	RecordDeprecatedGraphQLUsage(ctx context.Context, arg RecordDeprecatedGraphQLUsageParams) error
 }
 
 var _ Querier = (*Queries)(nil)

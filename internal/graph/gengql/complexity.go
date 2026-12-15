@@ -236,9 +236,6 @@ func NewComplexityRoot() ComplexityRoot {
 	c.Team.Deployments = func(childComplexity int, first *int, after *pagination.Cursor, last *int, before *pagination.Cursor) int {
 		return cursorComplexity(first, last) * childComplexity
 	}
-	c.Team.DeprecatedGraphQLIssues = func(childComplexity int, first *int, after *pagination.Cursor, last *int, before *pagination.Cursor) int {
-		return cursorComplexity(first, last) * childComplexity
-	}
 	c.Team.Issues = func(childComplexity int, first *int, after *pagination.Cursor, last *int, before *pagination.Cursor, orderBy *issue.IssueOrder, filter *issue.IssueFilter) int {
 		return cursorComplexity(first, last) * childComplexity
 	}
