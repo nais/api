@@ -225,7 +225,8 @@ func NewDynamicClient(scheme *runtime.Scheme) *dynfake.FakeDynamicClient {
 			mapperatorv1.GroupVersion.WithResource("opensearches"):                "OpenSearchList",
 		})
 
-	// The object tracker does not assign a resource version when creating a ConfigMap.
+	// Supply the initial ConfigMap resource version missing from the object tracker.
+	// This does not emulate version increments or conflict detection on writes.
 	client.PrependReactor("create", "configmaps", func(action k8stesting.Action) (bool, runtime.Object, error) {
 		obj, err := meta.Accessor(action.(k8stesting.CreateAction).GetObject())
 		if err != nil {
