@@ -2,6 +2,7 @@ package sts
 
 import (
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 
@@ -37,9 +38,9 @@ func TestConfigurationIsScopedToOneEnvironment(t *testing.T) {
 			{Alias: "identity", IssuerURL: "https://identity.example.com"},
 		},
 	}
-	saved, err := Update(ctx, input)
-	if err != nil {
-		t.Fatal(err)
+	saved, changed, err := Update(ctx, input)
+	if err != nil || !changed {
+		t.Fatalf("expected changed configuration: %v, %v", changed, err)
 	}
 	if diff := cmp.Diff([]*StsIssuer{
 		{Alias: "identity", IssuerURL: "https://identity.example.com"},
@@ -56,8 +57,8 @@ func TestConfigurationIsScopedToOneEnvironment(t *testing.T) {
 		t.Fatal(err)
 	}
 	if diff := cmp.Diff(map[string]string{
-		"unrelated": "keep this",
-		issuersKey:  `{"identity":"https://identity.example.com","oidc-mock":"https://identity.example.com:443/mock/"}`,
+		"unrelated":  "keep this",
+		overridesKey: "authorizationServer:\n    externalIssuers:\n        identity: https://identity.example.com\n        oidc-mock: https://identity.example.com:443/mock/\n",
 	}, data); diff != "" {
 		t.Fatalf("stored data mismatch (-want +got):\n%s", diff)
 	}
@@ -66,10 +67,31 @@ func TestConfigurationIsScopedToOneEnvironment(t *testing.T) {
 		t.Fatalf("other environment was changed: %+v, %v", other, err)
 	}
 
+	dev.ClearActions()
+	input.Revision = saved.Revision
+	slices.Reverse(input.ExternalSubjectTokenIssuers)
+	unchanged, changed, err := Update(ctx, input)
+	if err != nil || changed || unchanged.Revision != saved.Revision {
+		t.Fatalf("resaving the same issuers should keep the revision: %+v, %v, %v", unchanged, changed, err)
+	}
+	for _, action := range dev.Actions() {
+		if action.GetVerb() != "get" {
+			t.Errorf("unchanged save issued %s", action.GetVerb())
+		}
+	}
+
 	input.ExternalSubjectTokenIssuers = nil
-	cleared, err := Update(ctx, input)
-	if err != nil || len(cleared.ExternalSubjectTokenIssuers) != 0 {
+	cleared, changed, err := Update(ctx, input)
+	if err != nil || !changed || len(cleared.ExternalSubjectTokenIssuers) != 0 {
 		t.Fatalf("could not clear the configuration: %+v, %v", cleared, err)
+	}
+	obj, err = dev.Resource(configMaps).Namespace(Namespace).Get(ctx, ConfigMapName, metav1.GetOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	encoded, found, err := unstructured.NestedString(obj.Object, "data", overridesKey)
+	if err != nil || !found || encoded != "authorizationServer:\n    externalIssuers: {}\n" {
+		t.Fatalf("clearing must emit an explicit empty STS override, got %q, %v", encoded, err)
 	}
 }
 
@@ -92,7 +114,7 @@ func TestMissingConfigurationIsEmptyUntilFirstSave(t *testing.T) {
 	if _, err := resource.Get(ctx, ConfigMapName, metav1.GetOptions{}); !k8serrors.IsNotFound(err) {
 		t.Fatalf("read should not create a ConfigMap: %v", err)
 	}
-	if _, err := Update(ctx, UpdateStsConfigurationInput{Environment: "dev", Revision: "1"}); !errors.Is(err, errStaleConfiguration) {
+	if _, _, err := Update(ctx, UpdateStsConfigurationInput{Environment: "dev", Revision: "1"}); !errors.Is(err, errStaleConfiguration) {
 		t.Fatalf("saving a previously deleted configuration should conflict, got %v", err)
 	}
 
@@ -100,9 +122,9 @@ func TestMissingConfigurationIsEmptyUntilFirstSave(t *testing.T) {
 		Environment: "dev", Revision: initial.Revision,
 		ExternalSubjectTokenIssuers: []*StsIssuerInput{{Alias: "identity", IssuerURL: "https://identity.example.com/"}},
 	}
-	saved, err := Update(ctx, input)
-	if err != nil {
-		t.Fatal(err)
+	saved, changed, err := Update(ctx, input)
+	if err != nil || !changed {
+		t.Fatalf("first save should report a change: %v, %v", changed, err)
 	}
 	if saved.Revision == "" || saved.Revision == missingRevision {
 		t.Fatalf("expected the new ConfigMap's revision, got %q", saved.Revision)
@@ -114,10 +136,14 @@ func TestMissingConfigurationIsEmptyUntilFirstSave(t *testing.T) {
 	if got := obj.GetLabels()[managedLabel]; got != "true" {
 		t.Errorf("tenant-managed label = %q, want true", got)
 	}
+	encoded, found, err := unstructured.NestedString(obj.Object, "data", "config.yaml")
+	if err != nil || !found || encoded != "authorizationServer:\n    externalIssuers:\n        identity: https://identity.example.com/\n" {
+		t.Fatalf("first save must write the STS override file, got %q, %v", encoded, err)
+	}
 
 	// Another editor opened the same empty configuration before the first save.
 	input.ExternalSubjectTokenIssuers = nil
-	if _, err := Update(ctx, input); !errors.Is(err, errStaleConfiguration) {
+	if _, _, err := Update(ctx, input); !errors.Is(err, errStaleConfiguration) {
 		t.Fatalf("concurrent first save should conflict, got %v", err)
 	}
 	current, err := Get(ctx, "dev")
@@ -129,7 +155,7 @@ func TestMissingConfigurationIsEmptyUntilFirstSave(t *testing.T) {
 	}
 
 	input.Revision = saved.Revision
-	if cleared, err := Update(ctx, input); err != nil || len(cleared.ExternalSubjectTokenIssuers) != 0 {
+	if cleared, changed, err := Update(ctx, input); err != nil || !changed || len(cleared.ExternalSubjectTokenIssuers) != 0 {
 		t.Fatalf("could not update the newly created configuration: %+v, %v", cleared, err)
 	}
 }
@@ -149,7 +175,7 @@ func TestUnmanagedConfigurationIsNotAccessible(t *testing.T) {
 	if _, err := Get(ctx, "dev"); err == nil || !strings.Contains(err.Error(), "not marked as tenant-managed") {
 		t.Errorf("read should reject unmanaged configuration, got %v", err)
 	}
-	if _, err := Update(ctx, UpdateStsConfigurationInput{Environment: "dev", Revision: obj.GetResourceVersion()}); err == nil || !strings.Contains(err.Error(), "not marked as tenant-managed") {
+	if _, _, err := Update(ctx, UpdateStsConfigurationInput{Environment: "dev", Revision: obj.GetResourceVersion()}); err == nil || !strings.Contains(err.Error(), "not marked as tenant-managed") {
 		t.Errorf("save should reject unmanaged configuration, got %v", err)
 	}
 	after, err := resource.Get(ctx, ConfigMapName, metav1.GetOptions{})
@@ -171,9 +197,47 @@ func TestStaleRevisionIsRejected(t *testing.T) {
 		return true, nil, k8serrors.NewConflict(configMaps.GroupResource(), ConfigMapName, errors.New("stale revision"))
 	})
 	ctx := WithClients(t.Context(), map[string]dynamic.Interface{"dev": dev})
-	_, err := Update(ctx, UpdateStsConfigurationInput{Environment: "dev", Revision: "1"})
+	_, _, err := Update(ctx, UpdateStsConfigurationInput{Environment: "dev", Revision: "1"})
 	if !errors.Is(err, errStaleConfiguration) {
 		t.Fatalf("expected a conflict with reload instructions, got %v", err)
+	}
+}
+
+func TestReadStsOverrides(t *testing.T) {
+	for _, tc := range []struct {
+		name      string
+		yaml      string
+		want      []*StsIssuer
+		wantError bool
+	}{
+		{name: "empty file", want: []*StsIssuer{}},
+		{name: "no issuer override", yaml: "authorizationServer: {}", want: []*StsIssuer{}},
+		{
+			name: "STS override file",
+			yaml: "authorizationServer:\n  externalIssuers:\n    identity: https://identity.example.com:443/mock/\n",
+			want: []*StsIssuer{{Alias: "identity", IssuerURL: "https://identity.example.com:443/mock/"}},
+		},
+		{name: "invalid issuer mapping", yaml: "authorizationServer:\n  externalIssuers: [identity]", wantError: true},
+		{name: "unknown field", yaml: "authorizationServer:\n  externalIssuer: {}", wantError: true},
+		{name: "multiple documents", yaml: "authorizationServer: {}\n---\n{}", wantError: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			obj := &unstructured.Unstructured{Object: map[string]any{"data": map[string]any{overridesKey: tc.yaml}}}
+			obj.SetLabels(map[string]string{managedLabel: "true"})
+			got, err := fromConfigMap(obj)
+			if tc.wantError {
+				if err == nil {
+					t.Fatal("expected invalid STS overrides to be rejected")
+				}
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			if diff := cmp.Diff(tc.want, got.ExternalSubjectTokenIssuers); diff != "" {
+				t.Errorf("issuer mismatch (-want +got):\n%s", diff)
+			}
+		})
 	}
 }
 

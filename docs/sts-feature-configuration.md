@@ -1,16 +1,29 @@
 # STS feature configuration
 
-Tenant admins can manage issuers in **Console → Admin → Features → Security Token Service (STS)**. Settings are saved separately for each environment. Saving them does not change token exchange until STS is updated to read them.
+Tenant admins can manage external subject-token issuers in **Console → Admin → Features → Security Token Service (STS)**. Settings are saved separately for each environment.
 
-Deploy the `console-backend-rbac` chart to each workload cluster to grant Nais API the required permissions. The chart does not create the ConfigMap. If `nais-system/sts-feature-config` is missing, Console shows an empty list. Nais API creates it on the first successful save and updates it on subsequent saves. The API sets the label `nais.io/tenant-managed: "true"` on creation and refuses to read or update an existing ConfigMap without that label. Keep it out of deployment manifests: Console owns the issuer data.
+Deploy the `console-backend-rbac` chart to each workload cluster to grant Nais API the required permissions. Helm does not create the ConfigMap. If `nais-system/sts-overrides` is missing, Console shows an empty list. Nais API creates it on the first successful save with the label `nais.io/tenant-managed: "true"`. The API will not read or update an existing ConfigMap without that label.
 
-The `external-subject-token-issuers` key contains a JSON object mapping aliases to exact HTTPS issuer URLs. Clearing the list saves `{}`. For example:
+Configure the STS authserver chart to use `configOverridesConfigMap: sts-overrides` in `nais-system`. The API locates the authserver by its overrides mount in that namespace, so the Helm release name can vary. Exactly one deployment may use this mount. The API writes the complete external issuer map under `authorizationServer.externalIssuers` in `data["config.yaml"]`:
 
-```json
-{
-	"ansattporten": "https://test.ansattporten.no",
-	"idporten": "https://test.idporten.no",
-	"maskinporten": "https://test.maskinporten.no/",
-	"oidc-mock": "https://oidc-mock.dev.ks-digital.cloud.nais.io:443/oidc-provider-mock/"
-}
+```yaml
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: sts-overrides
+  namespace: nais-system
+  labels:
+    nais.io/tenant-managed: "true"
+data:
+  config.yaml: |
+    authorizationServer:
+      externalIssuers:
+        ansattporten: https://test.ansattporten.no
+        idporten: https://test.idporten.no
+        maskinporten: https://test.maskinporten.no/
+        oidc-mock: https://oidc-mock.dev.ks-digital.cloud.nais.io:443/oidc-provider-mock/
 ```
+
+A missing overrides file leaves the base STS settings in effect. A saved map replaces the base external issuers, and clearing the list writes `externalIssuers: {}`. STS reads the file at startup. The API requests a rolling restart of the selected environment's STS deployment after saving changed overrides. Saving an unchanged issuer map does not trigger a rollout. If the rollout cannot be started, Console reports that the settings were saved but not applied; apply them with an operator-managed rollout after checking the deployment and its configuration.
+
+Console does not change network policy. If egress is restricted, ensure the authserver can reach the issuer hosts added through overrides.

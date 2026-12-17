@@ -5,6 +5,8 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
+	"maps"
 	"net/url"
 	"regexp"
 	"slices"
@@ -12,6 +14,7 @@ import (
 
 	"github.com/nais/api/internal/environmentmapper"
 	"github.com/nais/api/internal/graph/apierror"
+	"gopkg.in/yaml.v3"
 	k8serrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
@@ -22,8 +25,8 @@ import (
 
 const (
 	Namespace     = "nais-system"
-	ConfigMapName = "sts-feature-config"
-	issuersKey    = "external-subject-token-issuers"
+	ConfigMapName = "sts-overrides"
+	overridesKey  = "config.yaml"
 	managedLabel  = "nais.io/tenant-managed"
 	// Revision returned to the editor when no ConfigMap exists yet.
 	missingRevision = "not-created"
@@ -62,17 +65,32 @@ type UpdateStsConfigurationPayload struct {
 	Configuration *StsConfiguration
 }
 
+// overrides mirrors the STS authserver's external issuer override file.
+type overrides struct {
+	AuthorizationServer struct {
+		ExternalIssuers map[string]string `yaml:"externalIssuers"`
+	} `yaml:"authorizationServer"`
+}
+
 type clientsKey struct{}
 
 func WithClients(ctx context.Context, clients map[string]dynamic.Interface) context.Context {
 	return context.WithValue(ctx, clientsKey{}, clients)
 }
 
-func resource(ctx context.Context, environmentName string) (dynamic.ResourceInterface, error) {
+func environmentClient(ctx context.Context, environmentName string) (dynamic.Interface, error) {
 	clients, _ := ctx.Value(clientsKey{}).(map[string]dynamic.Interface)
 	client := clients[environmentmapper.ClusterName(environmentName)]
 	if client == nil {
 		return nil, apierror.Errorf("STS configuration is unavailable for environment %q.", environmentName)
+	}
+	return client, nil
+}
+
+func resource(ctx context.Context, environmentName string) (dynamic.ResourceInterface, error) {
+	client, err := environmentClient(ctx, environmentName)
+	if err != nil {
+		return nil, err
 	}
 	return client.Resource(configMaps).Namespace(Namespace), nil
 }
@@ -95,25 +113,28 @@ func Get(ctx context.Context, environmentName string) (*StsConfiguration, error)
 	return fromConfigMap(obj)
 }
 
-func Update(ctx context.Context, input UpdateStsConfigurationInput) (*StsConfiguration, error) {
+// Update saves the issuer override and reports whether its effective value changed.
+func Update(ctx context.Context, input UpdateStsConfigurationInput) (*StsConfiguration, bool, error) {
 	issuers, err := validateIssuers(input.ExternalSubjectTokenIssuers)
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
 	if input.Revision == "" {
-		return nil, apierror.Errorf("Load the STS configuration before saving changes.")
+		return nil, false, apierror.Errorf("Load the STS configuration before saving changes.")
 	}
 	config, err := resource(ctx, input.Environment)
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
 
-	encoded, err := json.Marshal(issuers)
+	var document overrides
+	document.AuthorizationServer.ExternalIssuers = issuers
+	encoded, err := yaml.Marshal(document)
 	if err != nil {
-		return nil, err
+		return nil, false, fmt.Errorf("encode STS overrides: %w", err)
 	}
 
-	data := map[string]any{issuersKey: string(encoded)}
+	data := map[string]any{overridesKey: string(encoded)}
 
 	if input.Revision == missingRevision {
 		// Only create when the editor opened an empty, unconfigured environment.
@@ -128,26 +149,31 @@ func Update(ctx context.Context, input UpdateStsConfigurationInput) (*StsConfigu
 			"data": data,
 		}}, metav1.CreateOptions{})
 		if k8serrors.IsAlreadyExists(err) {
-			return nil, errStaleConfiguration
+			return nil, false, errStaleConfiguration
 		}
 		if err != nil {
-			return nil, fmt.Errorf("create STS configuration: %w", err)
+			return nil, false, fmt.Errorf("create STS configuration: %w", err)
 		}
-		return fromConfigMap(obj)
+		configuration, err := fromConfigMap(obj)
+		return configuration, true, err
 	}
 
 	current, err := config.Get(ctx, ConfigMapName, metav1.GetOptions{})
 	if k8serrors.IsNotFound(err) {
-		return nil, errStaleConfiguration
+		return nil, false, errStaleConfiguration
 	}
 	if err != nil {
-		return nil, fmt.Errorf("read STS configuration before saving: %w", err)
+		return nil, false, fmt.Errorf("read STS configuration before saving: %w", err)
 	}
 	if err := requireTenantManaged(current); err != nil {
-		return nil, err
+		return nil, false, err
 	}
 	if input.Revision != current.GetResourceVersion() {
-		return nil, errStaleConfiguration
+		return nil, false, errStaleConfiguration
+	}
+	// A missing override inherits STS defaults; an explicit empty map clears them.
+	if existing, err := readIssuers(current); err == nil && existing != nil && maps.Equal(existing, issuers) {
+		return newConfiguration(current.GetResourceVersion(), existing), false, nil
 	}
 
 	// Preserve other data and metadata. The revision also protects against changes
@@ -157,16 +183,17 @@ func Update(ctx context.Context, input UpdateStsConfigurationInput) (*StsConfigu
 		"data":     data,
 	})
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
 	obj, err := config.Patch(ctx, ConfigMapName, types.MergePatchType, patch, metav1.PatchOptions{})
 	switch {
 	case k8serrors.IsConflict(err), k8serrors.IsNotFound(err):
-		return nil, errStaleConfiguration
+		return nil, false, errStaleConfiguration
 	case err != nil:
-		return nil, fmt.Errorf("save STS configuration: %w", err)
+		return nil, false, fmt.Errorf("save STS configuration: %w", err)
 	}
-	return fromConfigMap(obj)
+	configuration, err := fromConfigMap(obj)
+	return configuration, true, err
 }
 
 func requireTenantManaged(obj *unstructured.Unstructured) error {
@@ -180,24 +207,41 @@ func fromConfigMap(obj *unstructured.Unstructured) (*StsConfiguration, error) {
 	if err := requireTenantManaged(obj); err != nil {
 		return nil, err
 	}
-	encoded, found, err := unstructured.NestedString(obj.Object, "data", issuersKey)
-	var byAlias map[string]string
-	if err != nil || (found && (json.Unmarshal([]byte(encoded), &byAlias) != nil || byAlias == nil)) {
+	issuers, err := readIssuers(obj)
+	if err != nil {
+		return nil, err
+	}
+	return newConfiguration(obj.GetResourceVersion(), issuers), nil
+}
+
+func readIssuers(obj *unstructured.Unstructured) (map[string]string, error) {
+	encoded, _, err := unstructured.NestedString(obj.Object, "data", overridesKey)
+	if err != nil {
 		return nil, apierror.Errorf("The stored STS issuer configuration is invalid. Contact the Nais team.")
 	}
+	var document overrides
+	decoder := yaml.NewDecoder(strings.NewReader(encoded))
+	decoder.KnownFields(true)
+	if err := decoder.Decode(&document); (err != nil && err != io.EOF) || decoder.Decode(new(any)) != io.EOF {
+		return nil, apierror.Errorf("The stored STS issuer configuration is invalid. Contact the Nais team.")
+	}
+	return document.AuthorizationServer.ExternalIssuers, nil
+}
+
+func newConfiguration(revision string, byAlias map[string]string) *StsConfiguration {
 	aliases := make([]string, 0, len(byAlias))
 	for alias := range byAlias {
 		aliases = append(aliases, alias)
 	}
 	slices.Sort(aliases)
 	configuration := &StsConfiguration{
-		Revision:                    obj.GetResourceVersion(),
+		Revision:                    revision,
 		ExternalSubjectTokenIssuers: make([]*StsIssuer, 0, len(aliases)),
 	}
 	for _, alias := range aliases {
 		configuration.ExternalSubjectTokenIssuers = append(configuration.ExternalSubjectTokenIssuers, &StsIssuer{Alias: alias, IssuerURL: byAlias[alias]})
 	}
-	return configuration, nil
+	return configuration
 }
 
 func validateIssuers(issuers []*StsIssuerInput) (map[string]string, error) {

@@ -34731,7 +34731,7 @@ input StsIssuerInput {
 }
 
 extend type Mutation {
-	"Replace the external subject-token issuer settings for an environment. Only tenant admins can update them."
+	"Replace the external subject-token issuer settings for an environment and restart STS when they change. Only tenant admins can update them."
 	updateStsConfiguration(input: UpdateStsConfigurationInput!): UpdateStsConfigurationPayload!
 }
 

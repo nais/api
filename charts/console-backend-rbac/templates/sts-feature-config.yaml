@@ -8,7 +8,7 @@ metadata:
 rules:
   - apiGroups: [""]
     resources: [configmaps]
-    resourceNames: [sts-feature-config]
+    resourceNames: [sts-overrides]
     verbs: [get, patch]
   # Kubernetes RBAC cannot limit create by resource name. Scope it to nais-system.
   - apiGroups: [""]
