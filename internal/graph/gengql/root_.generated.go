@@ -3022,8 +3022,9 @@ type ComplexityRoot struct {
 	}
 
 	StsIssuer struct {
-		Alias     func(childComplexity int) int
-		IssuerURL func(childComplexity int) int
+		Alias        func(childComplexity int) int
+		DiscoveryURL func(childComplexity int) int
+		IssuerURL    func(childComplexity int) int
 	}
 
 	Subscription struct {
@@ -17195,6 +17196,13 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.StsIssuer.Alias(childComplexity), true
+
+	case "StsIssuer.discoveryURL":
+		if e.ComplexityRoot.StsIssuer.DiscoveryURL == nil {
+			break
+		}
+
+		return e.ComplexityRoot.StsIssuer.DiscoveryURL(childComplexity), true
 
 	case "StsIssuer.issuerURL":
 		if e.ComplexityRoot.StsIssuer.IssuerURL == nil {
@@ -34890,6 +34898,9 @@ type StsIssuer {
 
 	"The issuer's exact HTTPS URL."
 	issuerURL: String!
+
+	"The custom URL for the issuer's OpenID Connect discovery document, if configured."
+	discoveryURL: String
 }
 
 "An external issuer to configure for subject tokens."
@@ -34899,6 +34910,9 @@ input StsIssuerInput {
 
 	"The issuer's exact HTTPS URL, without credentials, a query, or a fragment."
 	issuerURL: String!
+
+	"An optional HTTPS URL for the issuer's OpenID Connect discovery document, without credentials, a query, or a fragment. Omit it to use the issuer's default discovery URL."
+	discoveryURL: String
 }
 
 extend type Mutation {
@@ -43225,6 +43239,8 @@ func (ec *executionContext) childFields_StsIssuer(ctx context.Context, field gra
 		return ec.fieldContext_StsIssuer_alias(ctx, field)
 	case "issuerURL":
 		return ec.fieldContext_StsIssuer_issuerURL(ctx, field)
+	case "discoveryURL":
+		return ec.fieldContext_StsIssuer_discoveryURL(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type StsIssuer", field.Name)
 }

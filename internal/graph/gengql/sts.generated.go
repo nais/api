@@ -192,6 +192,29 @@ func (ec *executionContext) fieldContext_StsIssuer_issuerURL(_ context.Context, 
 	return graphql.NewScalarFieldContext("StsIssuer", field, false, false, errors.New("field of type String does not have child fields"))
 }
 
+func (ec *executionContext) _StsIssuer_discoveryURL(ctx context.Context, field graphql.CollectedField, obj *sts.StsIssuer) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_StsIssuer_discoveryURL(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.DiscoveryURL, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *string) graphql.Marshaler {
+			return ec.marshalOString2ᚖstring(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_StsIssuer_discoveryURL(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("StsIssuer", field, false, false, errors.New("field of type String does not have child fields"))
+}
+
 func (ec *executionContext) _UpdateStsConfigurationPayload_configuration(ctx context.Context, field graphql.CollectedField, obj *sts.UpdateStsConfigurationPayload) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -239,7 +262,7 @@ func (ec *executionContext) unmarshalInputStsIssuerInput(ctx context.Context, ob
 		asMap[k] = v
 	}
 
-	fieldsInOrder := [...]string{"alias", "issuerURL"}
+	fieldsInOrder := [...]string{"alias", "issuerURL", "discoveryURL"}
 	for _, k := range fieldsInOrder {
 		v, ok := asMap[k]
 		if !ok {
@@ -260,6 +283,13 @@ func (ec *executionContext) unmarshalInputStsIssuerInput(ctx context.Context, ob
 				return it, err
 			}
 			it.IssuerURL = data
+		case "discoveryURL":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("discoveryURL"))
+			data, err := ec.unmarshalOString2ᚖstring(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.DiscoveryURL = data
 		}
 	}
 	return it, nil
@@ -452,6 +482,8 @@ func (ec *executionContext) _StsIssuer(ctx context.Context, sel ast.SelectionSet
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
+		case "discoveryURL":
+			out.Values[i] = ec._StsIssuer_discoveryURL(ctx, field, obj)
 		default:
 			panic("unknown field " + strconv.Quote(field.Name))
 		}

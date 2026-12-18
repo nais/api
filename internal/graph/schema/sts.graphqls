@@ -25,6 +25,9 @@ type StsIssuer {
 
 	"The issuer's exact HTTPS URL."
 	issuerURL: String!
+
+	"The custom URL for the issuer's OpenID Connect discovery document, if configured."
+	discoveryURL: String
 }
 
 "An external issuer to configure for subject tokens."
@@ -34,6 +37,9 @@ input StsIssuerInput {
 
 	"The issuer's exact HTTPS URL, without credentials, a query, or a fragment."
 	issuerURL: String!
+
+	"An optional HTTPS URL for the issuer's OpenID Connect discovery document, without credentials, a query, or a fragment. Omit it to use the issuer's default discovery URL."
+	discoveryURL: String
 }
 
 extend type Mutation {

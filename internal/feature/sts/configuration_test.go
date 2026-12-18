@@ -32,11 +32,12 @@ func TestConfigurationIsScopedToOneEnvironment(t *testing.T) {
 		t.Fatalf("unexpected starting configuration: %+v", initial)
 	}
 
+	discoveryURL := "https://oidc.example.com/.well-known/openid-configuration"
 	input := UpdateStsConfigurationInput{
 		Environment: "dev", Revision: initial.Revision,
 		ExternalSubjectTokenIssuers: []*StsIssuerInput{
 			{Alias: "oidc-mock", IssuerURL: "https://identity.example.com:443/mock/"},
-			{Alias: "identity", IssuerURL: "https://identity.example.com"},
+			{Alias: "identity", IssuerURL: "https://identity.example.com", DiscoveryURL: &discoveryURL},
 		},
 	}
 	saved, changed, err := Update(ctx, input)
@@ -44,7 +45,7 @@ func TestConfigurationIsScopedToOneEnvironment(t *testing.T) {
 		t.Fatalf("expected changed configuration: %v, %v", changed, err)
 	}
 	if diff := cmp.Diff([]*StsIssuer{
-		{Alias: "identity", IssuerURL: "https://identity.example.com"},
+		{Alias: "identity", IssuerURL: "https://identity.example.com", DiscoveryURL: &discoveryURL},
 		{Alias: "oidc-mock", IssuerURL: "https://identity.example.com:443/mock/"},
 	}, saved.ExternalSubjectTokenIssuers); diff != "" {
 		t.Fatalf("saved issuers mismatch (-want +got):\n%s", diff)
@@ -59,7 +60,7 @@ func TestConfigurationIsScopedToOneEnvironment(t *testing.T) {
 	}
 	if diff := cmp.Diff(map[string]string{
 		"unrelated":  "keep this",
-		overridesKey: "authorizationServer:\n    externalIssuers:\n        identity: https://identity.example.com\n        oidc-mock: https://identity.example.com:443/mock/\n",
+		overridesKey: "authorizationServer:\n    externalIssuers:\n        identity:\n            issuer: https://identity.example.com\n            discoveryUrl: https://oidc.example.com/.well-known/openid-configuration\n        oidc-mock:\n            issuer: https://identity.example.com:443/mock/\n",
 	}, data); diff != "" {
 		t.Fatalf("stored data mismatch (-want +got):\n%s", diff)
 	}
@@ -81,6 +82,20 @@ func TestConfigurationIsScopedToOneEnvironment(t *testing.T) {
 		}
 	}
 
+	input.ExternalSubjectTokenIssuers[0].DiscoveryURL = nil // Remove only the discovery override.
+	updated, changed, err := Update(ctx, input)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if updated.ExternalSubjectTokenIssuers[0].DiscoveryURL != nil {
+		t.Fatalf("discovery-only edit was not saved: %+v", updated)
+	}
+	wantChanges := []*feature.FeatureSettingsUpdatedField{{Field: "externalSubjectTokenIssuers.identity[discoveryURL]", OldValue: &discoveryURL}}
+	if diff := cmp.Diff(wantChanges, changed); diff != "" {
+		t.Errorf("unexpected discovery changes (-want +got):\n%s", diff)
+	}
+
+	input.Revision = updated.Revision
 	input.ExternalSubjectTokenIssuers = nil
 	cleared, changed, err := Update(ctx, input)
 	if err != nil || len(changed) == 0 || len(cleared.ExternalSubjectTokenIssuers) != 0 {
@@ -138,7 +153,7 @@ func TestMissingConfigurationIsEmptyUntilFirstSave(t *testing.T) {
 		t.Errorf("tenant-managed label = %q, want true", got)
 	}
 	encoded, found, err := unstructured.NestedString(obj.Object, "data", "config.yaml")
-	if err != nil || !found || encoded != "authorizationServer:\n    externalIssuers:\n        identity: https://identity.example.com/\n" {
+	if err != nil || !found || encoded != "authorizationServer:\n    externalIssuers:\n        identity:\n            issuer: https://identity.example.com/\n" {
 		t.Fatalf("first save must write the STS override file, got %q, %v", encoded, err)
 	}
 
@@ -215,7 +230,7 @@ func TestReadStsOverrides(t *testing.T) {
 		{name: "no issuer override", yaml: "authorizationServer: {}", want: []*StsIssuer{}},
 		{
 			name: "STS override file",
-			yaml: "authorizationServer:\n  externalIssuers:\n    identity: https://identity.example.com:443/mock/\n",
+			yaml: "authorizationServer:\n  externalIssuers:\n    identity:\n      issuer: https://identity.example.com:443/mock/\n",
 			want: []*StsIssuer{{Alias: "identity", IssuerURL: "https://identity.example.com:443/mock/"}},
 		},
 		{name: "invalid issuer mapping", yaml: "authorizationServer:\n  externalIssuers: [identity]", wantError: true},
@@ -243,28 +258,28 @@ func TestReadStsOverrides(t *testing.T) {
 }
 
 func TestUpdatedIssuerFields(t *testing.T) {
-	previous := map[string]string{
-		"replace": "https://identity.example.com/old/",
-		"remove":  "https://identity.example.com/removed",
-		"same":    "https://identity.example.com/same",
-		"invalid": "https://identity.example.com/?credential=secret",
+	previous := map[string]externalIssuer{
+		"replace": {IssuerURL: "https://identity.example.com/old/"},
+		"remove":  {IssuerURL: "https://identity.example.com/removed"},
+		"same":    {IssuerURL: "https://identity.example.com/same"},
+		"invalid": {IssuerURL: "https://identity.example.com/?credential=secret"},
 	}
-	current := map[string]string{
-		"replace": "https://identity.example.com:443/new/",
-		"add":     "https://identity.example.com/added",
+	current := map[string]externalIssuer{
+		"replace": {IssuerURL: "https://identity.example.com:443/new/"},
+		"add":     {IssuerURL: "https://identity.example.com/added"},
 		"same":    previous["same"],
 	}
 	want := []*feature.FeatureSettingsUpdatedField{
-		{Field: "externalSubjectTokenIssuers.add", NewValue: new(current["add"])},
+		{Field: "externalSubjectTokenIssuers.add", NewValue: new(current["add"].IssuerURL)},
 		{Field: "externalSubjectTokenIssuers.invalid"},
-		{Field: "externalSubjectTokenIssuers.remove", OldValue: new(previous["remove"])},
-		{Field: "externalSubjectTokenIssuers.replace", OldValue: new(previous["replace"]), NewValue: new(current["replace"])},
+		{Field: "externalSubjectTokenIssuers.remove", OldValue: new(previous["remove"].IssuerURL)},
+		{Field: "externalSubjectTokenIssuers.replace", OldValue: new(previous["replace"].IssuerURL), NewValue: new(current["replace"].IssuerURL)},
 	}
 	if diff := cmp.Diff(want, updatedIssuerFields(previous, current)); diff != "" {
 		t.Errorf("unexpected issuer changes (-want +got):\n%s", diff)
 	}
 	want = []*feature.FeatureSettingsUpdatedField{{Field: "externalSubjectTokenIssuers", NewValue: new("{}")}}
-	if diff := cmp.Diff(want, updatedIssuerFields(nil, map[string]string{})); diff != "" {
+	if diff := cmp.Diff(want, updatedIssuerFields(nil, map[string]externalIssuer{})); diff != "" {
 		t.Errorf("unexpected empty override change (-want +got):\n%s", diff)
 	}
 }
@@ -281,6 +296,7 @@ func TestValidateIssuers(t *testing.T) {
 		{"credentials", []*StsIssuerInput{{Alias: "identity", IssuerURL: "https://foo@example.com"}}},
 		{"query", []*StsIssuerInput{{Alias: "identity", IssuerURL: "https://example.com?issuer=other"}}},
 		{"fragment", []*StsIssuerInput{{Alias: "identity", IssuerURL: "https://example.com#fragment"}}},
+		{"invalid discovery URL", []*StsIssuerInput{{Alias: "identity", IssuerURL: "https://example.com", DiscoveryURL: new("http://example.com/.well-known/openid-configuration")}}},
 		{"too many", make([]*StsIssuerInput, maxIssuers+1)},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

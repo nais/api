@@ -47,13 +47,15 @@ type StsConfiguration struct {
 }
 
 type StsIssuer struct {
-	Alias     string
-	IssuerURL string
+	Alias        string
+	IssuerURL    string
+	DiscoveryURL *string
 }
 
 type StsIssuerInput struct {
-	Alias     string
-	IssuerURL string
+	Alias        string
+	IssuerURL    string
+	DiscoveryURL *string
 }
 
 type UpdateStsConfigurationInput struct {
@@ -69,8 +71,13 @@ type UpdateStsConfigurationPayload struct {
 // overrides mirrors the STS authserver's external issuer override file.
 type overrides struct {
 	AuthorizationServer struct {
-		ExternalIssuers map[string]string `yaml:"externalIssuers"`
+		ExternalIssuers map[string]externalIssuer `yaml:"externalIssuers"`
 	} `yaml:"authorizationServer"`
+}
+
+type externalIssuer struct {
+	IssuerURL    string `yaml:"issuer"`
+	DiscoveryURL string `yaml:"discoveryUrl,omitempty"`
 }
 
 type clientsKey struct{}
@@ -198,28 +205,38 @@ func Update(ctx context.Context, input UpdateStsConfigurationInput) (*StsConfigu
 	return configuration, updatedIssuerFields(previous, issuers), err
 }
 
-// updatedIssuerFields describes a successful write, using one field per changed alias.
-func updatedIssuerFields(previous, current map[string]string) []*feature.FeatureSettingsUpdatedField {
+// updatedIssuerFields describes the URL changes in a successful write.
+func updatedIssuerFields(previous, current map[string]externalIssuer) []*feature.FeatureSettingsUpdatedField {
 	const fieldName = "externalSubjectTokenIssuers"
 	var fields []*feature.FeatureSettingsUpdatedField
-	for alias, oldURL := range previous {
-		newURL, exists := current[alias]
-		if !aliasPattern.MatchString(alias) || exists && newURL == oldURL {
-			continue
+	addChange := func(name, oldURL, newURL string) {
+		if oldURL == newURL {
+			return
 		}
-		field := &feature.FeatureSettingsUpdatedField{Field: fieldName + "." + alias}
+		field := &feature.FeatureSettingsUpdatedField{Field: name}
 		// Do not expose malformed values from overrides that were not saved through the API.
 		if validIssuerURL(oldURL) {
 			field.OldValue = &oldURL
 		}
-		if exists {
+		if newURL != "" {
 			field.NewValue = &newURL
 		}
 		fields = append(fields, field)
 	}
-	for alias, newURL := range current {
+	compare := func(alias string, oldIssuer, newIssuer externalIssuer) {
+		if !aliasPattern.MatchString(alias) {
+			return
+		}
+		name := fieldName + "." + alias
+		addChange(name, oldIssuer.IssuerURL, newIssuer.IssuerURL)
+		addChange(name+"[discoveryURL]", oldIssuer.DiscoveryURL, newIssuer.DiscoveryURL)
+	}
+	for alias, oldIssuer := range previous {
+		compare(alias, oldIssuer, current[alias])
+	}
+	for alias, newIssuer := range current {
 		if _, exists := previous[alias]; !exists {
-			fields = append(fields, &feature.FeatureSettingsUpdatedField{Field: fieldName + "." + alias, NewValue: &newURL})
+			compare(alias, externalIssuer{}, newIssuer)
 		}
 	}
 	if len(fields) == 0 {
@@ -252,7 +269,7 @@ func fromConfigMap(obj *unstructured.Unstructured) (*StsConfiguration, error) {
 	return newConfiguration(obj.GetResourceVersion(), issuers), nil
 }
 
-func readIssuers(obj *unstructured.Unstructured) (map[string]string, error) {
+func readIssuers(obj *unstructured.Unstructured) (map[string]externalIssuer, error) {
 	encoded, _, err := unstructured.NestedString(obj.Object, "data", overridesKey)
 	if err != nil {
 		return nil, apierror.Errorf("The stored STS issuer configuration is invalid. Contact the Nais team.")
@@ -266,7 +283,7 @@ func readIssuers(obj *unstructured.Unstructured) (map[string]string, error) {
 	return document.AuthorizationServer.ExternalIssuers, nil
 }
 
-func newConfiguration(revision string, byAlias map[string]string) *StsConfiguration {
+func newConfiguration(revision string, byAlias map[string]externalIssuer) *StsConfiguration {
 	aliases := make([]string, 0, len(byAlias))
 	for alias := range byAlias {
 		aliases = append(aliases, alias)
@@ -277,16 +294,21 @@ func newConfiguration(revision string, byAlias map[string]string) *StsConfigurat
 		ExternalSubjectTokenIssuers: make([]*StsIssuer, 0, len(aliases)),
 	}
 	for _, alias := range aliases {
-		configuration.ExternalSubjectTokenIssuers = append(configuration.ExternalSubjectTokenIssuers, &StsIssuer{Alias: alias, IssuerURL: byAlias[alias]})
+		entry := byAlias[alias]
+		issuer := &StsIssuer{Alias: alias, IssuerURL: entry.IssuerURL}
+		if entry.DiscoveryURL != "" {
+			issuer.DiscoveryURL = &entry.DiscoveryURL
+		}
+		configuration.ExternalSubjectTokenIssuers = append(configuration.ExternalSubjectTokenIssuers, issuer)
 	}
 	return configuration
 }
 
-func validateIssuers(issuers []*StsIssuerInput) (map[string]string, error) {
+func validateIssuers(issuers []*StsIssuerInput) (map[string]externalIssuer, error) {
 	if len(issuers) > maxIssuers {
 		return nil, apierror.Errorf("Configure at most %d external issuers.", maxIssuers)
 	}
-	byAlias := make(map[string]string, len(issuers))
+	byAlias := make(map[string]externalIssuer, len(issuers))
 	for i, issuer := range issuers {
 		if issuer == nil || !aliasPattern.MatchString(issuer.Alias) {
 			return nil, apierror.Errorf("Issuer %d needs an alias of up to 63 letters, digits, dots, underscores or hyphens, starting with a letter or digit.", i+1)
@@ -298,7 +320,14 @@ func validateIssuers(issuers []*StsIssuerInput) (map[string]string, error) {
 		if !validIssuerURL(raw) {
 			return nil, apierror.Errorf("Issuer %q needs a valid HTTPS URL without credentials, a query, or a fragment (at most %d characters).", issuer.Alias, maxURLLength)
 		}
-		byAlias[issuer.Alias] = raw
+		entry := externalIssuer{IssuerURL: raw}
+		if issuer.DiscoveryURL != nil {
+			if !validIssuerURL(*issuer.DiscoveryURL) {
+				return nil, apierror.Errorf("Issuer %q needs a valid HTTPS discovery URL without credentials, a query, or a fragment (at most %d characters).", issuer.Alias, maxURLLength)
+			}
+			entry.DiscoveryURL = *issuer.DiscoveryURL
+		}
+		byAlias[issuer.Alias] = entry
 	}
 	return byAlias, nil
 }

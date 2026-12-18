@@ -18,14 +18,17 @@ data:
   config.yaml: |
     authorizationServer:
       externalIssuers:
-        ansattporten: https://test.ansattporten.no
-        idporten: https://test.idporten.no
-        maskinporten: https://test.maskinporten.no/
-        oidc-mock: https://oidc-mock.dev.ks-digital.cloud.nais.io:443/oidc-provider-mock/
+        idporten:
+          issuer: https://test.idporten.no
+        identity:
+          issuer: https://identity.internal
+          discoveryUrl: https://identity.example.com/.well-known/openid-configuration
 ```
+
+Each alias maps to an object with a required `issuer` URL and an optional `discoveryUrl`. Set a discovery URL if STS cannot reach the default discovery document through the issuer URL. Leave it blank in Console to use default discovery. If an existing override uses plain URL strings, convert each value to an object with an `issuer` key before opening it in Console.
 
 A missing overrides file leaves the base STS settings in effect. A saved map replaces the base external issuers, and clearing the list writes `externalIssuers: {}`. STS reads the file at startup. The API requests a rolling restart of the selected environment's STS deployment after saving changed overrides. Saving an unchanged issuer map does not trigger a rollout. If the rollout cannot be started, Console reports that the settings were saved but not applied; apply them with an operator-managed rollout after checking the deployment and its configuration.
 
-Changed issuer settings appear in the tenant activity log as **Feature settings updated**, even if the rollout cannot be started. The entry records the actor, environment, and changed issuer aliases with their previous and new URLs when available. It does not expose malformed URLs from existing overrides.
+Changed issuer settings appear in the tenant activity log as **Feature settings updated**, even if the rollout cannot be started. The entry records the actor, environment, and changed issuer aliases with their previous and new issuer or discovery URLs when available. It does not expose malformed URLs from existing overrides.
 
-Console does not change network policy. If egress is restricted, ensure the authserver can reach the issuer hosts added through overrides.
+Console does not change network policy. If egress is restricted, ensure the authserver can reach the endpoints it uses for discovery and token verification.

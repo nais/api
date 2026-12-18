@@ -8,7 +8,11 @@ local function save(t, revision)
 			updateStsConfiguration(input: {
 				environment: "dev"
 				revision: "%s"
-				externalSubjectTokenIssuers: [{alias: "identity", issuerURL: "https://identity.example.com/private"}]
+				externalSubjectTokenIssuers: [{
+					alias: "identity"
+					issuerURL: "https://identity.example.com/private"
+					discoveryURL: "https://oidc.example.com/.well-known/openid-configuration"
+				}]
 			}) { configuration { revision } }
 		}
 	]], revision))
@@ -26,15 +30,29 @@ Test.gql("Save STS settings without an available rollout target", function(t)
 		} },
 	}
 
-	t.query [[{ admin { stsConfiguration(environment: "dev") { revision } } }]]
-	t.check { data = { admin = { stsConfiguration = { revision = Save("stsRevision") } } } }
+	t.query [[
+		{ admin { stsConfiguration(environment: "dev") {
+			revision
+			externalSubjectTokenIssuers { alias issuerURL discoveryURL }
+		} } }
+	]]
+	t.check {
+		data = { admin = { stsConfiguration = {
+			revision = Save("stsRevision"),
+			externalSubjectTokenIssuers = { {
+				alias = "identity",
+				issuerURL = "https://identity.example.com/private",
+				discoveryURL = "https://oidc.example.com/.well-known/openid-configuration",
+			} },
+		} } },
+	}
 
 	-- An unchanged save neither requests a rollout nor writes another activity entry.
 	save(t, State.stsRevision)
 	t.check { data = { updateStsConfiguration = { configuration = { revision = State.stsRevision } } } }
 end)
 
-Test.gql("Tenant activity records the added issuer URL", function(t)
+Test.gql("Tenant activity records the added issuer and discovery URLs", function(t)
 	t.addHeader("x-user-email", viewer:email())
 	t.query [[
 		{
@@ -64,6 +82,10 @@ Test.gql("Tenant activity records the added issuer URL", function(t)
 							field = "externalSubjectTokenIssuers.identity",
 							oldValue = Null,
 							newValue = "https://identity.example.com/private",
+						}, {
+							field = "externalSubjectTokenIssuers.identity[discoveryURL]",
+							oldValue = Null,
+							newValue = "https://oidc.example.com/.well-known/openid-configuration",
 						} },
 					},
 				} },
