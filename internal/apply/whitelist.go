@@ -103,6 +103,9 @@ var allowedResources = map[AllowedResource]schema.GroupVersionResource{
 	{APIVersion: "monitoring.coreos.com/v1alpha1", Kind: "AlertmanagerConfig"}: {
 		Group: "monitoring.coreos.com", Version: "v1alpha1", Resource: "alertmanagerconfigs",
 	},
+	{APIVersion: "monitoring.coreos.com/v1alpha1", Kind: "ScrapeConfig"}: {
+		Group: "monitoring.coreos.com", Version: "v1alpha1", Resource: "scrapeconfigs",
+	},
 
 	// NAIS
 	{APIVersion: "nais.io/v1", Kind: "AzureAdApplication"}: {
