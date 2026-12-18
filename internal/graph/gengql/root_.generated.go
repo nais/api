@@ -16,6 +16,7 @@ import (
 	"github.com/nais/api/internal/cost"
 	"github.com/nais/api/internal/deployment"
 	"github.com/nais/api/internal/environment"
+	"github.com/nais/api/internal/feature/sts"
 	"github.com/nais/api/internal/github/repository"
 	"github.com/nais/api/internal/graph/ident"
 	"github.com/nais/api/internal/graph/pagination"
@@ -60,6 +61,7 @@ type Config = graphql.Config[ResolverRoot, DirectiveRoot, ComplexityRoot]
 
 type ResolverRoot interface {
 	ActivityLogEntryConnection() ActivityLogEntryConnectionResolver
+	Admin() AdminResolver
 	AlertConnection() AlertConnectionResolver
 	Application() ApplicationResolver
 	ApplicationConnection() ApplicationConnectionResolver
@@ -216,6 +218,10 @@ type ComplexityRoot struct {
 	AddWorkloadToServiceAccountPayload struct {
 		Binding        func(childComplexity int) int
 		ServiceAccount func(childComplexity int) int
+	}
+
+	Admin struct {
+		StsConfiguration func(childComplexity int, environment string) int
 	}
 
 	AlertConnection struct {
@@ -1004,6 +1010,29 @@ type ComplexityRoot struct {
 		ID      func(childComplexity int) int
 	}
 
+	FeatureSettingsUpdatedActivityLogEntry struct {
+		Actor             func(childComplexity int) int
+		CreatedAt         func(childComplexity int) int
+		Data              func(childComplexity int) int
+		EnvironmentName   func(childComplexity int) int
+		GitHubActorClaims func(childComplexity int) int
+		ID                func(childComplexity int) int
+		Message           func(childComplexity int) int
+		ResourceName      func(childComplexity int) int
+		ResourceType      func(childComplexity int) int
+		TeamSlug          func(childComplexity int) int
+	}
+
+	FeatureSettingsUpdatedActivityLogEntryData struct {
+		UpdatedFields func(childComplexity int) int
+	}
+
+	FeatureSettingsUpdatedField struct {
+		Field    func(childComplexity int) int
+		NewValue func(childComplexity int) int
+		OldValue func(childComplexity int) int
+	}
+
 	FeatureUnleash struct {
 		Enabled func(childComplexity int) int
 		ID      func(childComplexity int) int
@@ -1640,6 +1669,7 @@ type ComplexityRoot struct {
 		UpdateSecretValue                func(childComplexity int, input secret.UpdateSecretValueInput) int
 		UpdateServiceAccount             func(childComplexity int, input serviceaccount.UpdateServiceAccountInput) int
 		UpdateServiceAccountToken        func(childComplexity int, input serviceaccount.UpdateServiceAccountTokenInput) int
+		UpdateStsConfiguration           func(childComplexity int, input sts.UpdateStsConfigurationInput) int
 		UpdateTeam                       func(childComplexity int, input team.UpdateTeamInput) int
 		UpdateTeamEnvironment            func(childComplexity int, input team.UpdateTeamEnvironmentInput) int
 		UpdateUnleashInstance            func(childComplexity int, input unleash.UpdateUnleashInstanceInput) int
@@ -2154,6 +2184,7 @@ type ComplexityRoot struct {
 
 	Query struct {
 		ActivityLog               func(childComplexity int, first *int, after *pagination.Cursor, last *int, before *pagination.Cursor, filter *activitylog.TenantActivityLogFilter) int
+		Admin                     func(childComplexity int) int
 		CostMonthlySummary        func(childComplexity int, from scalar.Date, to scalar.Date) int
 		CurrentUnitPrices         func(childComplexity int) int
 		Deployments               func(childComplexity int, first *int, after *pagination.Cursor, last *int, before *pagination.Cursor, orderBy *deployment.DeploymentOrder, filter *deployment.DeploymentFilter) int
@@ -2985,6 +3016,17 @@ type ComplexityRoot struct {
 		Value func(childComplexity int) int
 	}
 
+	StsConfiguration struct {
+		ExternalSubjectTokenIssuers func(childComplexity int) int
+		Revision                    func(childComplexity int) int
+	}
+
+	StsIssuer struct {
+		Alias        func(childComplexity int) int
+		DiscoveryURL func(childComplexity int) int
+		IssuerURL    func(childComplexity int) int
+	}
+
 	Subscription struct {
 		Log         func(childComplexity int, filter loki.LogSubscriptionFilter) int
 		WorkloadLog func(childComplexity int, filter podlog.WorkloadLogSubscriptionFilter) int
@@ -3539,6 +3581,10 @@ type ComplexityRoot struct {
 	UpdateServiceAccountTokenPayload struct {
 		ServiceAccount      func(childComplexity int) int
 		ServiceAccountToken func(childComplexity int) int
+	}
+
+	UpdateStsConfigurationPayload struct {
+		Configuration func(childComplexity int) int
 	}
 
 	UpdateTeamEnvironmentPayload struct {
@@ -4554,6 +4600,18 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.AddWorkloadToServiceAccountPayload.ServiceAccount(childComplexity), true
+
+	case "Admin.stsConfiguration":
+		if e.ComplexityRoot.Admin.StsConfiguration == nil {
+			break
+		}
+
+		args, err := ec.field_Admin_stsConfiguration_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Admin.StsConfiguration(childComplexity, args["environment"].(string)), true
 
 	case "AlertConnection.edges":
 		if e.ComplexityRoot.AlertConnection.Edges == nil {
@@ -7666,6 +7724,104 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.FeatureOpenSearch.ID(childComplexity), true
+
+	case "FeatureSettingsUpdatedActivityLogEntry.actor":
+		if e.ComplexityRoot.FeatureSettingsUpdatedActivityLogEntry.Actor == nil {
+			break
+		}
+
+		return e.ComplexityRoot.FeatureSettingsUpdatedActivityLogEntry.Actor(childComplexity), true
+
+	case "FeatureSettingsUpdatedActivityLogEntry.createdAt":
+		if e.ComplexityRoot.FeatureSettingsUpdatedActivityLogEntry.CreatedAt == nil {
+			break
+		}
+
+		return e.ComplexityRoot.FeatureSettingsUpdatedActivityLogEntry.CreatedAt(childComplexity), true
+
+	case "FeatureSettingsUpdatedActivityLogEntry.data":
+		if e.ComplexityRoot.FeatureSettingsUpdatedActivityLogEntry.Data == nil {
+			break
+		}
+
+		return e.ComplexityRoot.FeatureSettingsUpdatedActivityLogEntry.Data(childComplexity), true
+
+	case "FeatureSettingsUpdatedActivityLogEntry.environmentName":
+		if e.ComplexityRoot.FeatureSettingsUpdatedActivityLogEntry.EnvironmentName == nil {
+			break
+		}
+
+		return e.ComplexityRoot.FeatureSettingsUpdatedActivityLogEntry.EnvironmentName(childComplexity), true
+
+	case "FeatureSettingsUpdatedActivityLogEntry.gitHubActorClaims":
+		if e.ComplexityRoot.FeatureSettingsUpdatedActivityLogEntry.GitHubActorClaims == nil {
+			break
+		}
+
+		return e.ComplexityRoot.FeatureSettingsUpdatedActivityLogEntry.GitHubActorClaims(childComplexity), true
+
+	case "FeatureSettingsUpdatedActivityLogEntry.id":
+		if e.ComplexityRoot.FeatureSettingsUpdatedActivityLogEntry.ID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.FeatureSettingsUpdatedActivityLogEntry.ID(childComplexity), true
+
+	case "FeatureSettingsUpdatedActivityLogEntry.message":
+		if e.ComplexityRoot.FeatureSettingsUpdatedActivityLogEntry.Message == nil {
+			break
+		}
+
+		return e.ComplexityRoot.FeatureSettingsUpdatedActivityLogEntry.Message(childComplexity), true
+
+	case "FeatureSettingsUpdatedActivityLogEntry.resourceName":
+		if e.ComplexityRoot.FeatureSettingsUpdatedActivityLogEntry.ResourceName == nil {
+			break
+		}
+
+		return e.ComplexityRoot.FeatureSettingsUpdatedActivityLogEntry.ResourceName(childComplexity), true
+
+	case "FeatureSettingsUpdatedActivityLogEntry.resourceType":
+		if e.ComplexityRoot.FeatureSettingsUpdatedActivityLogEntry.ResourceType == nil {
+			break
+		}
+
+		return e.ComplexityRoot.FeatureSettingsUpdatedActivityLogEntry.ResourceType(childComplexity), true
+
+	case "FeatureSettingsUpdatedActivityLogEntry.teamSlug":
+		if e.ComplexityRoot.FeatureSettingsUpdatedActivityLogEntry.TeamSlug == nil {
+			break
+		}
+
+		return e.ComplexityRoot.FeatureSettingsUpdatedActivityLogEntry.TeamSlug(childComplexity), true
+
+	case "FeatureSettingsUpdatedActivityLogEntryData.updatedFields":
+		if e.ComplexityRoot.FeatureSettingsUpdatedActivityLogEntryData.UpdatedFields == nil {
+			break
+		}
+
+		return e.ComplexityRoot.FeatureSettingsUpdatedActivityLogEntryData.UpdatedFields(childComplexity), true
+
+	case "FeatureSettingsUpdatedField.field":
+		if e.ComplexityRoot.FeatureSettingsUpdatedField.Field == nil {
+			break
+		}
+
+		return e.ComplexityRoot.FeatureSettingsUpdatedField.Field(childComplexity), true
+
+	case "FeatureSettingsUpdatedField.newValue":
+		if e.ComplexityRoot.FeatureSettingsUpdatedField.NewValue == nil {
+			break
+		}
+
+		return e.ComplexityRoot.FeatureSettingsUpdatedField.NewValue(childComplexity), true
+
+	case "FeatureSettingsUpdatedField.oldValue":
+		if e.ComplexityRoot.FeatureSettingsUpdatedField.OldValue == nil {
+			break
+		}
+
+		return e.ComplexityRoot.FeatureSettingsUpdatedField.OldValue(childComplexity), true
 
 	case "FeatureUnleash.enabled":
 		if e.ComplexityRoot.FeatureUnleash.Enabled == nil {
@@ -10951,6 +11107,18 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 
 		return e.ComplexityRoot.Mutation.UpdateServiceAccountToken(childComplexity, args["input"].(serviceaccount.UpdateServiceAccountTokenInput)), true
 
+	case "Mutation.updateStsConfiguration":
+		if e.ComplexityRoot.Mutation.UpdateStsConfiguration == nil {
+			break
+		}
+
+		args, err := ec.field_Mutation_updateStsConfiguration_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Mutation.UpdateStsConfiguration(childComplexity, args["input"].(sts.UpdateStsConfigurationInput)), true
+
 	case "Mutation.updateTeam":
 		if e.ComplexityRoot.Mutation.UpdateTeam == nil {
 			break
@@ -13300,6 +13468,13 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Query.ActivityLog(childComplexity, args["first"].(*int), args["after"].(*pagination.Cursor), args["last"].(*int), args["before"].(*pagination.Cursor), args["filter"].(*activitylog.TenantActivityLogFilter)), true
+
+	case "Query.admin":
+		if e.ComplexityRoot.Query.Admin == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Query.Admin(childComplexity), true
 
 	case "Query.costMonthlySummary":
 		if e.ComplexityRoot.Query.CostMonthlySummary == nil {
@@ -17001,6 +17176,41 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 
 		return e.ComplexityRoot.StringFacetItem.Value(childComplexity), true
 
+	case "StsConfiguration.externalSubjectTokenIssuers":
+		if e.ComplexityRoot.StsConfiguration.ExternalSubjectTokenIssuers == nil {
+			break
+		}
+
+		return e.ComplexityRoot.StsConfiguration.ExternalSubjectTokenIssuers(childComplexity), true
+
+	case "StsConfiguration.revision":
+		if e.ComplexityRoot.StsConfiguration.Revision == nil {
+			break
+		}
+
+		return e.ComplexityRoot.StsConfiguration.Revision(childComplexity), true
+
+	case "StsIssuer.alias":
+		if e.ComplexityRoot.StsIssuer.Alias == nil {
+			break
+		}
+
+		return e.ComplexityRoot.StsIssuer.Alias(childComplexity), true
+
+	case "StsIssuer.discoveryURL":
+		if e.ComplexityRoot.StsIssuer.DiscoveryURL == nil {
+			break
+		}
+
+		return e.ComplexityRoot.StsIssuer.DiscoveryURL(childComplexity), true
+
+	case "StsIssuer.issuerURL":
+		if e.ComplexityRoot.StsIssuer.IssuerURL == nil {
+			break
+		}
+
+		return e.ComplexityRoot.StsIssuer.IssuerURL(childComplexity), true
+
 	case "Subscription.log":
 		if e.ComplexityRoot.Subscription.Log == nil {
 			break
@@ -19541,6 +19751,13 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.UpdateServiceAccountTokenPayload.ServiceAccountToken(childComplexity), true
+
+	case "UpdateStsConfigurationPayload.configuration":
+		if e.ComplexityRoot.UpdateStsConfigurationPayload.Configuration == nil {
+			break
+		}
+
+		return e.ComplexityRoot.UpdateStsConfigurationPayload.Configuration(childComplexity), true
 
 	case "UpdateTeamEnvironmentPayload.environment":
 		if e.ComplexityRoot.UpdateTeamEnvironmentPayload.Environment == nil {
@@ -23506,6 +23723,7 @@ func (e *executableSchema) Exec(ctx context.Context) graphql.ResponseHandler {
 		ec.unmarshalInputSqlInstanceUserOrder,
 		ec.unmarshalInputStartOpenSearchMaintenanceInput,
 		ec.unmarshalInputStartValkeyMaintenanceInput,
+		ec.unmarshalInputStsIssuerInput,
 		ec.unmarshalInputTeamAlertsFilter,
 		ec.unmarshalInputTeamApplicationsFilter,
 		ec.unmarshalInputTeamCostDailyFilter,
@@ -23537,6 +23755,7 @@ func (e *executableSchema) Exec(ctx context.Context) graphql.ResponseHandler {
 		ec.unmarshalInputUpdateSecretValueInput,
 		ec.unmarshalInputUpdateServiceAccountInput,
 		ec.unmarshalInputUpdateServiceAccountTokenInput,
+		ec.unmarshalInputUpdateStsConfigurationInput,
 		ec.unmarshalInputUpdateTeamEnvironmentInput,
 		ec.unmarshalInputUpdateTeamInput,
 		ec.unmarshalInputUpdateUnleashInstanceInput,
@@ -27499,6 +27718,56 @@ type FeatureOpenSearch implements Node {
 	Wether OpenSearch is enabled or not.
 	"""
 	enabled: Boolean!
+}
+
+extend enum ActivityLogActivityType {
+	"Tenant feature settings were updated."
+	FEATURE_SETTINGS_UPDATED
+}
+
+extend enum ActivityLogEntryResourceType {
+	"Tenant feature settings."
+	FEATURE_SETTINGS
+}
+
+"An activity log entry for a change to tenant feature settings."
+type FeatureSettingsUpdatedActivityLogEntry implements ActivityLogEntry & Node {
+	"The ID of the entry."
+	id: ID!
+	"The identity of the actor who changed the settings."
+	actor: String!
+	"GitHub Actions identity claims captured when the action was authenticated by a repository."
+	gitHubActorClaims: GitHubActorClaims
+	"When the entry was created."
+	createdAt: Time!
+	"A summary of the activity."
+	message: String!
+	"The type of resource affected."
+	resourceType: ActivityLogEntryResourceType!
+	"The name of the feature whose settings changed."
+	resourceName: String!
+	"The owning team, if any."
+	teamSlug: Slug
+	"The environment whose settings changed, if any."
+	environmentName: String
+	"Details of the change."
+	data: FeatureSettingsUpdatedActivityLogEntryData!
+}
+
+"Details of a feature settings update."
+type FeatureSettingsUpdatedActivityLogEntryData {
+	"The settings that changed."
+	updatedFields: [FeatureSettingsUpdatedField!]!
+}
+
+"A changed feature setting."
+type FeatureSettingsUpdatedField {
+	"The name of the setting."
+	field: String!
+	"The previous value, when it can be shown in the tenant activity log."
+	oldValue: String
+	"The replacement value, when it can be shown in the tenant activity log."
+	newValue: String
 }
 `, BuiltIn: false},
 	{Name: "../schema/instancegroup.graphqls", Input: `extend type Application {
@@ -34602,6 +34871,73 @@ enum SqlInstanceState {
 	FAILED
 }
 `, BuiltIn: false},
+	{Name: "../schema/sts.graphqls", Input: `extend type Query {
+	"Read tenant administration settings. Only tenant admins can access these settings."
+	admin: Admin!
+}
+
+"Settings managed by tenant admins."
+type Admin {
+	"STS settings for an environment."
+	stsConfiguration("The name of the environment." environment: String!): StsConfiguration!
+}
+
+"Settings for the Security Token Service (STS) in an environment."
+type StsConfiguration {
+	"The revision to submit when updating these settings."
+	revision: String!
+
+	"The external subject-token issuers, sorted by alias. Up to 50 issuers can be configured."
+	externalSubjectTokenIssuers: [StsIssuer!]!
+}
+
+"An external issuer for subject tokens."
+type StsIssuer {
+	"The alias used to refer to the issuer."
+	alias: String!
+
+	"The issuer's exact HTTPS URL."
+	issuerURL: String!
+
+	"The custom URL for the issuer's OpenID Connect discovery document, if configured."
+	discoveryURL: String
+}
+
+"An external issuer to configure for subject tokens."
+input StsIssuerInput {
+	"A unique alias of up to 63 ASCII letters, digits, dots, underscores or hyphens, starting with a letter or digit."
+	alias: String!
+
+	"The issuer's exact HTTPS URL, without credentials, a query, or a fragment."
+	issuerURL: String!
+
+	"An optional HTTPS URL for the issuer's OpenID Connect discovery document, without credentials, a query, or a fragment. Omit it to use the issuer's default discovery URL."
+	discoveryURL: String
+}
+
+extend type Mutation {
+	"Replace the external subject-token issuer settings for an environment and restart STS when they change. Only tenant admins can update them."
+	updateStsConfiguration(input: UpdateStsConfigurationInput!): UpdateStsConfigurationPayload!
+}
+
+"Replacement STS issuer settings for an environment."
+input UpdateStsConfigurationInput {
+	"The name of the environment to update."
+	environment: String!
+
+	"The revision read before editing. The update fails if the settings have changed since that revision."
+	revision: String!
+
+	"The complete list of external issuers, with at most 50 entries. An empty list clears the external issuers."
+	externalSubjectTokenIssuers: [StsIssuerInput!]!
+}
+
+"The result of updating the STS settings."
+type UpdateStsConfigurationPayload {
+	"The saved settings and their new revision."
+	configuration: StsConfiguration!
+}
+`, BuiltIn: false},
 	{Name: "../schema/teams.graphqls", Input: `extend type Query {
 	"Get a list of teams."
 	teams(
@@ -39209,6 +39545,14 @@ func (ec *executionContext) childFields_AddWorkloadToServiceAccountPayload(ctx c
 	return nil, fmt.Errorf("no field named %q was found under type AddWorkloadToServiceAccountPayload", field.Name)
 }
 
+func (ec *executionContext) childFields_Admin(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "stsConfiguration":
+		return ec.fieldContext_Admin_stsConfiguration(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type Admin", field.Name)
+}
+
 func (ec *executionContext) childFields_AlertConnection(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 	switch field.Name {
 	case "pageInfo":
@@ -40381,6 +40725,26 @@ func (ec *executionContext) childFields_FeatureOpenSearch(ctx context.Context, f
 		return ec.fieldContext_FeatureOpenSearch_enabled(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type FeatureOpenSearch", field.Name)
+}
+
+func (ec *executionContext) childFields_FeatureSettingsUpdatedActivityLogEntryData(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "updatedFields":
+		return ec.fieldContext_FeatureSettingsUpdatedActivityLogEntryData_updatedFields(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type FeatureSettingsUpdatedActivityLogEntryData", field.Name)
+}
+
+func (ec *executionContext) childFields_FeatureSettingsUpdatedField(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "field":
+		return ec.fieldContext_FeatureSettingsUpdatedField_field(ctx, field)
+	case "oldValue":
+		return ec.fieldContext_FeatureSettingsUpdatedField_oldValue(ctx, field)
+	case "newValue":
+		return ec.fieldContext_FeatureSettingsUpdatedField_newValue(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type FeatureSettingsUpdatedField", field.Name)
 }
 
 func (ec *executionContext) childFields_FeatureUnleash(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
@@ -42859,6 +43223,28 @@ func (ec *executionContext) childFields_StringFacetItem(ctx context.Context, fie
 	return nil, fmt.Errorf("no field named %q was found under type StringFacetItem", field.Name)
 }
 
+func (ec *executionContext) childFields_StsConfiguration(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "revision":
+		return ec.fieldContext_StsConfiguration_revision(ctx, field)
+	case "externalSubjectTokenIssuers":
+		return ec.fieldContext_StsConfiguration_externalSubjectTokenIssuers(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type StsConfiguration", field.Name)
+}
+
+func (ec *executionContext) childFields_StsIssuer(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "alias":
+		return ec.fieldContext_StsIssuer_alias(ctx, field)
+	case "issuerURL":
+		return ec.fieldContext_StsIssuer_issuerURL(ctx, field)
+	case "discoveryURL":
+		return ec.fieldContext_StsIssuer_discoveryURL(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type StsIssuer", field.Name)
+}
+
 func (ec *executionContext) childFields_Team(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 	switch field.Name {
 	case "id":
@@ -43629,6 +44015,14 @@ func (ec *executionContext) childFields_UpdateServiceAccountTokenPayload(ctx con
 		return ec.fieldContext_UpdateServiceAccountTokenPayload_serviceAccountToken(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type UpdateServiceAccountTokenPayload", field.Name)
+}
+
+func (ec *executionContext) childFields_UpdateStsConfigurationPayload(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "configuration":
+		return ec.fieldContext_UpdateStsConfigurationPayload_configuration(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type UpdateStsConfigurationPayload", field.Name)
 }
 
 func (ec *executionContext) childFields_UpdateTeamEnvironmentPayload(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {

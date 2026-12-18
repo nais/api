@@ -1637,6 +1637,7 @@ Test.k8s("Validate config labels after update", function(t)
 		metadata = {
 			name = "labels-test-config",
 			namespace = "myteam",
+			resourceVersion = NotNull(),
 			annotations = Ignore(),
 			labels = {
 				["nais.io/managed-by"] = "console",

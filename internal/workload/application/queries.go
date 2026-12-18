@@ -7,7 +7,6 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
-	"time"
 
 	"github.com/nais/api/internal/activitylog"
 	"github.com/nais/api/internal/auth/authz"
@@ -15,6 +14,7 @@ import (
 	"github.com/nais/api/internal/graph/ident"
 	"github.com/nais/api/internal/graph/model"
 	"github.com/nais/api/internal/graph/pagination"
+	"github.com/nais/api/internal/kubernetes"
 	"github.com/nais/api/internal/kubernetes/watcher"
 	"github.com/nais/api/internal/slug"
 	"github.com/nais/api/internal/workload"
@@ -24,7 +24,6 @@ import (
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/runtime/schema"
-	"k8s.io/apimachinery/pkg/types"
 	"k8s.io/utils/ptr"
 	"sigs.k8s.io/yaml"
 )
@@ -166,20 +165,15 @@ func Delete(ctx context.Context, teamSlug slug.Slug, environmentName, name strin
 
 func Restart(ctx context.Context, teamSlug slug.Slug, environmentName, name string) error {
 	opts := []watcher.ImpersonatedClientOption{
-		watcher.WithImpersonatedClientGVR(schema.GroupVersionResource{
-			Group:    "apps",
-			Version:  "v1",
-			Resource: "deployments",
-		}),
+		watcher.WithImpersonatedClientGVR(kubernetes.Deployments),
 	}
 	client, err := fromContext(ctx).appWatcher.SystemAuthenticatedClient(ctx, environmentName, opts...)
 	if err != nil {
 		return fmt.Errorf("impersonated client: %w", err)
 	}
 
-	b := fmt.Appendf(nil, `{"spec": {"template": {"metadata": {"annotations": {"kubectl.kubernetes.io/restartedAt": %q}}}}}`, time.Now().Format(time.RFC3339))
-	if _, err := client.Namespace(teamSlug.String()).Patch(ctx, name, types.MergePatchType, b, metav1.PatchOptions{}); err != nil {
-		return fmt.Errorf("patch deployment: %w", err)
+	if err := kubernetes.RestartDeployment(ctx, client.Namespace(teamSlug.String()), name); err != nil {
+		return err
 	}
 
 	return activitylog.Create(ctx, activitylog.CreateInput{
