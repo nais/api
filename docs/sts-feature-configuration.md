@@ -26,4 +26,6 @@ data:
 
 A missing overrides file leaves the base STS settings in effect. A saved map replaces the base external issuers, and clearing the list writes `externalIssuers: {}`. STS reads the file at startup. The API requests a rolling restart of the selected environment's STS deployment after saving changed overrides. Saving an unchanged issuer map does not trigger a rollout. If the rollout cannot be started, Console reports that the settings were saved but not applied; apply them with an operator-managed rollout after checking the deployment and its configuration.
 
+Changed issuer settings appear in the tenant activity log as **Feature settings updated**, even if the rollout cannot be started. The entry records the actor, environment, and changed issuer aliases with their previous and new URLs when available. It does not expose malformed URLs from existing overrides.
+
 Console does not change network policy. If egress is restricted, ensure the authserver can reach the issuer hosts added through overrides.

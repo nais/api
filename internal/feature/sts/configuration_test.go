@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/google/go-cmp/cmp"
+	"github.com/nais/api/internal/feature"
 	fakekube "github.com/nais/api/internal/kubernetes/fake"
 	corev1 "k8s.io/api/core/v1"
 	k8serrors "k8s.io/apimachinery/pkg/api/errors"
@@ -39,7 +40,7 @@ func TestConfigurationIsScopedToOneEnvironment(t *testing.T) {
 		},
 	}
 	saved, changed, err := Update(ctx, input)
-	if err != nil || !changed {
+	if err != nil || len(changed) == 0 {
 		t.Fatalf("expected changed configuration: %v, %v", changed, err)
 	}
 	if diff := cmp.Diff([]*StsIssuer{
@@ -71,7 +72,7 @@ func TestConfigurationIsScopedToOneEnvironment(t *testing.T) {
 	input.Revision = saved.Revision
 	slices.Reverse(input.ExternalSubjectTokenIssuers)
 	unchanged, changed, err := Update(ctx, input)
-	if err != nil || changed || unchanged.Revision != saved.Revision {
+	if err != nil || len(changed) != 0 || unchanged.Revision != saved.Revision {
 		t.Fatalf("resaving the same issuers should keep the revision: %+v, %v, %v", unchanged, changed, err)
 	}
 	for _, action := range dev.Actions() {
@@ -82,7 +83,7 @@ func TestConfigurationIsScopedToOneEnvironment(t *testing.T) {
 
 	input.ExternalSubjectTokenIssuers = nil
 	cleared, changed, err := Update(ctx, input)
-	if err != nil || !changed || len(cleared.ExternalSubjectTokenIssuers) != 0 {
+	if err != nil || len(changed) == 0 || len(cleared.ExternalSubjectTokenIssuers) != 0 {
 		t.Fatalf("could not clear the configuration: %+v, %v", cleared, err)
 	}
 	obj, err = dev.Resource(configMaps).Namespace(Namespace).Get(ctx, ConfigMapName, metav1.GetOptions{})
@@ -123,7 +124,7 @@ func TestMissingConfigurationIsEmptyUntilFirstSave(t *testing.T) {
 		ExternalSubjectTokenIssuers: []*StsIssuerInput{{Alias: "identity", IssuerURL: "https://identity.example.com/"}},
 	}
 	saved, changed, err := Update(ctx, input)
-	if err != nil || !changed {
+	if err != nil || len(changed) == 0 {
 		t.Fatalf("first save should report a change: %v, %v", changed, err)
 	}
 	if saved.Revision == "" || saved.Revision == missingRevision {
@@ -155,7 +156,7 @@ func TestMissingConfigurationIsEmptyUntilFirstSave(t *testing.T) {
 	}
 
 	input.Revision = saved.Revision
-	if cleared, changed, err := Update(ctx, input); err != nil || !changed || len(cleared.ExternalSubjectTokenIssuers) != 0 {
+	if cleared, changed, err := Update(ctx, input); err != nil || len(changed) == 0 || len(cleared.ExternalSubjectTokenIssuers) != 0 {
 		t.Fatalf("could not update the newly created configuration: %+v, %v", cleared, err)
 	}
 }
@@ -238,6 +239,33 @@ func TestReadStsOverrides(t *testing.T) {
 				t.Errorf("issuer mismatch (-want +got):\n%s", diff)
 			}
 		})
+	}
+}
+
+func TestUpdatedIssuerFields(t *testing.T) {
+	previous := map[string]string{
+		"replace": "https://identity.example.com/old/",
+		"remove":  "https://identity.example.com/removed",
+		"same":    "https://identity.example.com/same",
+		"invalid": "https://identity.example.com/?credential=secret",
+	}
+	current := map[string]string{
+		"replace": "https://identity.example.com:443/new/",
+		"add":     "https://identity.example.com/added",
+		"same":    previous["same"],
+	}
+	want := []*feature.FeatureSettingsUpdatedField{
+		{Field: "externalSubjectTokenIssuers.add", NewValue: new(current["add"])},
+		{Field: "externalSubjectTokenIssuers.invalid"},
+		{Field: "externalSubjectTokenIssuers.remove", OldValue: new(previous["remove"])},
+		{Field: "externalSubjectTokenIssuers.replace", OldValue: new(previous["replace"]), NewValue: new(current["replace"])},
+	}
+	if diff := cmp.Diff(want, updatedIssuerFields(previous, current)); diff != "" {
+		t.Errorf("unexpected issuer changes (-want +got):\n%s", diff)
+	}
+	want = []*feature.FeatureSettingsUpdatedField{{Field: "externalSubjectTokenIssuers", NewValue: new("{}")}}
+	if diff := cmp.Diff(want, updatedIssuerFields(nil, map[string]string{})); diff != "" {
+		t.Errorf("unexpected empty override change (-want +got):\n%s", diff)
 	}
 }
 

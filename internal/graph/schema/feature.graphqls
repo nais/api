@@ -79,3 +79,53 @@ type FeatureOpenSearch implements Node {
 	"""
 	enabled: Boolean!
 }
+
+extend enum ActivityLogActivityType {
+	"Tenant feature settings were updated."
+	FEATURE_SETTINGS_UPDATED
+}
+
+extend enum ActivityLogEntryResourceType {
+	"Tenant feature settings."
+	FEATURE_SETTINGS
+}
+
+"An activity log entry for a change to tenant feature settings."
+type FeatureSettingsUpdatedActivityLogEntry implements ActivityLogEntry & Node {
+	"The ID of the entry."
+	id: ID!
+	"The identity of the actor who changed the settings."
+	actor: String!
+	"GitHub Actions identity claims captured when the action was authenticated by a repository."
+	gitHubActorClaims: GitHubActorClaims
+	"When the entry was created."
+	createdAt: Time!
+	"A summary of the activity."
+	message: String!
+	"The type of resource affected."
+	resourceType: ActivityLogEntryResourceType!
+	"The name of the feature whose settings changed."
+	resourceName: String!
+	"The owning team, if any."
+	teamSlug: Slug
+	"The environment whose settings changed, if any."
+	environmentName: String
+	"Details of the change."
+	data: FeatureSettingsUpdatedActivityLogEntryData!
+}
+
+"Details of a feature settings update."
+type FeatureSettingsUpdatedActivityLogEntryData {
+	"The settings that changed."
+	updatedFields: [FeatureSettingsUpdatedField!]!
+}
+
+"A changed feature setting."
+type FeatureSettingsUpdatedField {
+	"The name of the setting."
+	field: String!
+	"The previous value, when it can be shown in the tenant activity log."
+	oldValue: String
+	"The replacement value, when it can be shown in the tenant activity log."
+	newValue: String
+}

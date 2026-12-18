@@ -13,6 +13,7 @@ import (
 	"strings"
 
 	"github.com/nais/api/internal/environmentmapper"
+	"github.com/nais/api/internal/feature"
 	"github.com/nais/api/internal/graph/apierror"
 	"gopkg.in/yaml.v3"
 	k8serrors "k8s.io/apimachinery/pkg/api/errors"
@@ -113,25 +114,25 @@ func Get(ctx context.Context, environmentName string) (*StsConfiguration, error)
 	return fromConfigMap(obj)
 }
 
-// Update saves the issuer override and reports whether its effective value changed.
-func Update(ctx context.Context, input UpdateStsConfigurationInput) (*StsConfiguration, bool, error) {
+// Update saves the issuer override and returns the fields changed by the save.
+func Update(ctx context.Context, input UpdateStsConfigurationInput) (*StsConfiguration, []*feature.FeatureSettingsUpdatedField, error) {
 	issuers, err := validateIssuers(input.ExternalSubjectTokenIssuers)
 	if err != nil {
-		return nil, false, err
+		return nil, nil, err
 	}
 	if input.Revision == "" {
-		return nil, false, apierror.Errorf("Load the STS configuration before saving changes.")
+		return nil, nil, apierror.Errorf("Load the STS configuration before saving changes.")
 	}
 	config, err := resource(ctx, input.Environment)
 	if err != nil {
-		return nil, false, err
+		return nil, nil, err
 	}
 
 	var document overrides
 	document.AuthorizationServer.ExternalIssuers = issuers
 	encoded, err := yaml.Marshal(document)
 	if err != nil {
-		return nil, false, fmt.Errorf("encode STS overrides: %w", err)
+		return nil, nil, fmt.Errorf("encode STS overrides: %w", err)
 	}
 
 	data := map[string]any{overridesKey: string(encoded)}
@@ -149,31 +150,32 @@ func Update(ctx context.Context, input UpdateStsConfigurationInput) (*StsConfigu
 			"data": data,
 		}}, metav1.CreateOptions{})
 		if k8serrors.IsAlreadyExists(err) {
-			return nil, false, errStaleConfiguration
+			return nil, nil, errStaleConfiguration
 		}
 		if err != nil {
-			return nil, false, fmt.Errorf("create STS configuration: %w", err)
+			return nil, nil, fmt.Errorf("create STS configuration: %w", err)
 		}
 		configuration, err := fromConfigMap(obj)
-		return configuration, true, err
+		return configuration, updatedIssuerFields(nil, issuers), err
 	}
 
 	current, err := config.Get(ctx, ConfigMapName, metav1.GetOptions{})
 	if k8serrors.IsNotFound(err) {
-		return nil, false, errStaleConfiguration
+		return nil, nil, errStaleConfiguration
 	}
 	if err != nil {
-		return nil, false, fmt.Errorf("read STS configuration before saving: %w", err)
+		return nil, nil, fmt.Errorf("read STS configuration before saving: %w", err)
 	}
 	if err := requireTenantManaged(current); err != nil {
-		return nil, false, err
+		return nil, nil, err
 	}
 	if input.Revision != current.GetResourceVersion() {
-		return nil, false, errStaleConfiguration
+		return nil, nil, errStaleConfiguration
 	}
 	// A missing override inherits STS defaults; an explicit empty map clears them.
-	if existing, err := readIssuers(current); err == nil && existing != nil && maps.Equal(existing, issuers) {
-		return newConfiguration(current.GetResourceVersion(), existing), false, nil
+	previous, err := readIssuers(current)
+	if err == nil && previous != nil && maps.Equal(previous, issuers) {
+		return newConfiguration(current.GetResourceVersion(), previous), nil, nil
 	}
 
 	// Preserve other data and metadata. The revision also protects against changes
@@ -183,17 +185,53 @@ func Update(ctx context.Context, input UpdateStsConfigurationInput) (*StsConfigu
 		"data":     data,
 	})
 	if err != nil {
-		return nil, false, err
+		return nil, nil, err
 	}
 	obj, err := config.Patch(ctx, ConfigMapName, types.MergePatchType, patch, metav1.PatchOptions{})
 	switch {
 	case k8serrors.IsConflict(err), k8serrors.IsNotFound(err):
-		return nil, false, errStaleConfiguration
+		return nil, nil, errStaleConfiguration
 	case err != nil:
-		return nil, false, fmt.Errorf("save STS configuration: %w", err)
+		return nil, nil, fmt.Errorf("save STS configuration: %w", err)
 	}
 	configuration, err := fromConfigMap(obj)
-	return configuration, true, err
+	return configuration, updatedIssuerFields(previous, issuers), err
+}
+
+// updatedIssuerFields describes a successful write, using one field per changed alias.
+func updatedIssuerFields(previous, current map[string]string) []*feature.FeatureSettingsUpdatedField {
+	const fieldName = "externalSubjectTokenIssuers"
+	var fields []*feature.FeatureSettingsUpdatedField
+	for alias, oldURL := range previous {
+		newURL, exists := current[alias]
+		if !aliasPattern.MatchString(alias) || exists && newURL == oldURL {
+			continue
+		}
+		field := &feature.FeatureSettingsUpdatedField{Field: fieldName + "." + alias}
+		// Do not expose malformed values from overrides that were not saved through the API.
+		if validIssuerURL(oldURL) {
+			field.OldValue = &oldURL
+		}
+		if exists {
+			field.NewValue = &newURL
+		}
+		fields = append(fields, field)
+	}
+	for alias, newURL := range current {
+		if _, exists := previous[alias]; !exists {
+			fields = append(fields, &feature.FeatureSettingsUpdatedField{Field: fieldName + "." + alias, NewValue: &newURL})
+		}
+	}
+	if len(fields) == 0 {
+		// A write can set an empty override or repair an invalid override without an alias diff.
+		field := &feature.FeatureSettingsUpdatedField{Field: fieldName}
+		if len(current) == 0 {
+			field.NewValue = new("{}")
+		}
+		return []*feature.FeatureSettingsUpdatedField{field}
+	}
+	slices.SortFunc(fields, func(a, b *feature.FeatureSettingsUpdatedField) int { return strings.Compare(a.Field, b.Field) })
+	return fields
 }
 
 func requireTenantManaged(obj *unstructured.Unstructured) error {
@@ -257,11 +295,15 @@ func validateIssuers(issuers []*StsIssuerInput) (map[string]string, error) {
 			return nil, apierror.Errorf("Alias %q is used more than once.", issuer.Alias)
 		}
 		raw := issuer.IssuerURL
-		parsed, err := url.Parse(raw)
-		if err != nil || len(raw) > maxURLLength || !strings.HasPrefix(raw, "https://") || parsed.Hostname() == "" || parsed.User != nil || strings.ContainsAny(raw, "?#") || strings.ContainsAny(raw, " \t\r\n") {
+		if !validIssuerURL(raw) {
 			return nil, apierror.Errorf("Issuer %q needs a valid HTTPS URL without credentials, a query, or a fragment (at most %d characters).", issuer.Alias, maxURLLength)
 		}
 		byAlias[issuer.Alias] = raw
 	}
 	return byAlias, nil
+}
+
+func validIssuerURL(raw string) bool {
+	parsed, err := url.Parse(raw)
+	return err == nil && len(raw) <= maxURLLength && strings.HasPrefix(raw, "https://") && parsed.Hostname() != "" && parsed.User == nil && !strings.ContainsAny(raw, "?# \t\r\n")
 }

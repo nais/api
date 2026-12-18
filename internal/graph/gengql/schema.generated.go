@@ -7570,6 +7570,13 @@ func (ec *executionContext) _Node(ctx context.Context, sel ast.SelectionSet, obj
 			return graphql.Null
 		}
 		return ec._GenericKubernetesResourceActivityLogEntry(ctx, sel, obj)
+	case feature.FeatureSettingsUpdatedActivityLogEntry:
+		return ec._FeatureSettingsUpdatedActivityLogEntry(ctx, sel, &obj)
+	case *feature.FeatureSettingsUpdatedActivityLogEntry:
+		if obj == nil {
+			return graphql.Null
+		}
+		return ec._FeatureSettingsUpdatedActivityLogEntry(ctx, sel, obj)
 	case issue.FailedSynchronizationIssue:
 		return ec._FailedSynchronizationIssue(ctx, sel, &obj)
 	case *issue.FailedSynchronizationIssue:

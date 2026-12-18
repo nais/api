@@ -1010,6 +1010,29 @@ type ComplexityRoot struct {
 		ID      func(childComplexity int) int
 	}
 
+	FeatureSettingsUpdatedActivityLogEntry struct {
+		Actor             func(childComplexity int) int
+		CreatedAt         func(childComplexity int) int
+		Data              func(childComplexity int) int
+		EnvironmentName   func(childComplexity int) int
+		GitHubActorClaims func(childComplexity int) int
+		ID                func(childComplexity int) int
+		Message           func(childComplexity int) int
+		ResourceName      func(childComplexity int) int
+		ResourceType      func(childComplexity int) int
+		TeamSlug          func(childComplexity int) int
+	}
+
+	FeatureSettingsUpdatedActivityLogEntryData struct {
+		UpdatedFields func(childComplexity int) int
+	}
+
+	FeatureSettingsUpdatedField struct {
+		Field    func(childComplexity int) int
+		NewValue func(childComplexity int) int
+		OldValue func(childComplexity int) int
+	}
+
 	FeatureUnleash struct {
 		Enabled func(childComplexity int) int
 		ID      func(childComplexity int) int
@@ -7700,6 +7723,104 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.FeatureOpenSearch.ID(childComplexity), true
+
+	case "FeatureSettingsUpdatedActivityLogEntry.actor":
+		if e.ComplexityRoot.FeatureSettingsUpdatedActivityLogEntry.Actor == nil {
+			break
+		}
+
+		return e.ComplexityRoot.FeatureSettingsUpdatedActivityLogEntry.Actor(childComplexity), true
+
+	case "FeatureSettingsUpdatedActivityLogEntry.createdAt":
+		if e.ComplexityRoot.FeatureSettingsUpdatedActivityLogEntry.CreatedAt == nil {
+			break
+		}
+
+		return e.ComplexityRoot.FeatureSettingsUpdatedActivityLogEntry.CreatedAt(childComplexity), true
+
+	case "FeatureSettingsUpdatedActivityLogEntry.data":
+		if e.ComplexityRoot.FeatureSettingsUpdatedActivityLogEntry.Data == nil {
+			break
+		}
+
+		return e.ComplexityRoot.FeatureSettingsUpdatedActivityLogEntry.Data(childComplexity), true
+
+	case "FeatureSettingsUpdatedActivityLogEntry.environmentName":
+		if e.ComplexityRoot.FeatureSettingsUpdatedActivityLogEntry.EnvironmentName == nil {
+			break
+		}
+
+		return e.ComplexityRoot.FeatureSettingsUpdatedActivityLogEntry.EnvironmentName(childComplexity), true
+
+	case "FeatureSettingsUpdatedActivityLogEntry.gitHubActorClaims":
+		if e.ComplexityRoot.FeatureSettingsUpdatedActivityLogEntry.GitHubActorClaims == nil {
+			break
+		}
+
+		return e.ComplexityRoot.FeatureSettingsUpdatedActivityLogEntry.GitHubActorClaims(childComplexity), true
+
+	case "FeatureSettingsUpdatedActivityLogEntry.id":
+		if e.ComplexityRoot.FeatureSettingsUpdatedActivityLogEntry.ID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.FeatureSettingsUpdatedActivityLogEntry.ID(childComplexity), true
+
+	case "FeatureSettingsUpdatedActivityLogEntry.message":
+		if e.ComplexityRoot.FeatureSettingsUpdatedActivityLogEntry.Message == nil {
+			break
+		}
+
+		return e.ComplexityRoot.FeatureSettingsUpdatedActivityLogEntry.Message(childComplexity), true
+
+	case "FeatureSettingsUpdatedActivityLogEntry.resourceName":
+		if e.ComplexityRoot.FeatureSettingsUpdatedActivityLogEntry.ResourceName == nil {
+			break
+		}
+
+		return e.ComplexityRoot.FeatureSettingsUpdatedActivityLogEntry.ResourceName(childComplexity), true
+
+	case "FeatureSettingsUpdatedActivityLogEntry.resourceType":
+		if e.ComplexityRoot.FeatureSettingsUpdatedActivityLogEntry.ResourceType == nil {
+			break
+		}
+
+		return e.ComplexityRoot.FeatureSettingsUpdatedActivityLogEntry.ResourceType(childComplexity), true
+
+	case "FeatureSettingsUpdatedActivityLogEntry.teamSlug":
+		if e.ComplexityRoot.FeatureSettingsUpdatedActivityLogEntry.TeamSlug == nil {
+			break
+		}
+
+		return e.ComplexityRoot.FeatureSettingsUpdatedActivityLogEntry.TeamSlug(childComplexity), true
+
+	case "FeatureSettingsUpdatedActivityLogEntryData.updatedFields":
+		if e.ComplexityRoot.FeatureSettingsUpdatedActivityLogEntryData.UpdatedFields == nil {
+			break
+		}
+
+		return e.ComplexityRoot.FeatureSettingsUpdatedActivityLogEntryData.UpdatedFields(childComplexity), true
+
+	case "FeatureSettingsUpdatedField.field":
+		if e.ComplexityRoot.FeatureSettingsUpdatedField.Field == nil {
+			break
+		}
+
+		return e.ComplexityRoot.FeatureSettingsUpdatedField.Field(childComplexity), true
+
+	case "FeatureSettingsUpdatedField.newValue":
+		if e.ComplexityRoot.FeatureSettingsUpdatedField.NewValue == nil {
+			break
+		}
+
+		return e.ComplexityRoot.FeatureSettingsUpdatedField.NewValue(childComplexity), true
+
+	case "FeatureSettingsUpdatedField.oldValue":
+		if e.ComplexityRoot.FeatureSettingsUpdatedField.OldValue == nil {
+			break
+		}
+
+		return e.ComplexityRoot.FeatureSettingsUpdatedField.OldValue(childComplexity), true
 
 	case "FeatureUnleash.enabled":
 		if e.ComplexityRoot.FeatureUnleash.Enabled == nil {
@@ -27590,6 +27711,56 @@ type FeatureOpenSearch implements Node {
 	"""
 	enabled: Boolean!
 }
+
+extend enum ActivityLogActivityType {
+	"Tenant feature settings were updated."
+	FEATURE_SETTINGS_UPDATED
+}
+
+extend enum ActivityLogEntryResourceType {
+	"Tenant feature settings."
+	FEATURE_SETTINGS
+}
+
+"An activity log entry for a change to tenant feature settings."
+type FeatureSettingsUpdatedActivityLogEntry implements ActivityLogEntry & Node {
+	"The ID of the entry."
+	id: ID!
+	"The identity of the actor who changed the settings."
+	actor: String!
+	"GitHub Actions identity claims captured when the action was authenticated by a repository."
+	gitHubActorClaims: GitHubActorClaims
+	"When the entry was created."
+	createdAt: Time!
+	"A summary of the activity."
+	message: String!
+	"The type of resource affected."
+	resourceType: ActivityLogEntryResourceType!
+	"The name of the feature whose settings changed."
+	resourceName: String!
+	"The owning team, if any."
+	teamSlug: Slug
+	"The environment whose settings changed, if any."
+	environmentName: String
+	"Details of the change."
+	data: FeatureSettingsUpdatedActivityLogEntryData!
+}
+
+"Details of a feature settings update."
+type FeatureSettingsUpdatedActivityLogEntryData {
+	"The settings that changed."
+	updatedFields: [FeatureSettingsUpdatedField!]!
+}
+
+"A changed feature setting."
+type FeatureSettingsUpdatedField {
+	"The name of the setting."
+	field: String!
+	"The previous value, when it can be shown in the tenant activity log."
+	oldValue: String
+	"The replacement value, when it can be shown in the tenant activity log."
+	newValue: String
+}
 `, BuiltIn: false},
 	{Name: "../schema/instancegroup.graphqls", Input: `extend type Application {
 	"""
@@ -40540,6 +40711,26 @@ func (ec *executionContext) childFields_FeatureOpenSearch(ctx context.Context, f
 		return ec.fieldContext_FeatureOpenSearch_enabled(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type FeatureOpenSearch", field.Name)
+}
+
+func (ec *executionContext) childFields_FeatureSettingsUpdatedActivityLogEntryData(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "updatedFields":
+		return ec.fieldContext_FeatureSettingsUpdatedActivityLogEntryData_updatedFields(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type FeatureSettingsUpdatedActivityLogEntryData", field.Name)
+}
+
+func (ec *executionContext) childFields_FeatureSettingsUpdatedField(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "field":
+		return ec.fieldContext_FeatureSettingsUpdatedField_field(ctx, field)
+	case "oldValue":
+		return ec.fieldContext_FeatureSettingsUpdatedField_oldValue(ctx, field)
+	case "newValue":
+		return ec.fieldContext_FeatureSettingsUpdatedField_newValue(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type FeatureSettingsUpdatedField", field.Name)
 }
 
 func (ec *executionContext) childFields_FeatureUnleash(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
