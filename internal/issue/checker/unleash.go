@@ -9,10 +9,14 @@ import (
 	"github.com/nais/api/internal/issue"
 	"github.com/nais/api/internal/kubernetes/watcher"
 	"github.com/nais/api/internal/unleash"
+	"github.com/nais/bifrost/pkg/bifrostclient"
 	"github.com/sirupsen/logrus"
 )
 
-const unleashEnvironment = "production"
+const (
+	unleashEnvironment    = "production"
+	unknownChannelVersion = "unknown"
+)
 
 type Unleash struct {
 	UnleashWatcher *watcher.Watcher[*unleash.UnleashInstance]
@@ -38,27 +42,7 @@ func (u Unleash) Run(ctx context.Context) ([]Issue, error) {
 		return nil, nil
 	}
 
-	// Build a map of channel name to channel info, and find current major version
-	channelMap := make(map[string]channelInfo)
-	currentMajorVersion := 0
-
-	for _, ch := range *channels.JSON200 {
-		majorVersion, err := parseMajorVersion(ch.CurrentVersion)
-		if err != nil {
-			u.Log.WithError(err).WithField("channel", ch.Name).WithField("version", ch.CurrentVersion).Warn("failed to parse channel version")
-			continue
-		}
-
-		channelMap[ch.Name] = channelInfo{
-			name:         ch.Name,
-			majorVersion: majorVersion,
-		}
-
-		if majorVersion > currentMajorVersion {
-			currentMajorVersion = majorVersion
-		}
-	}
-
+	channelMap, currentMajorVersion := u.buildChannelMap(*channels.JSON200)
 	if currentMajorVersion == 0 {
 		u.Log.Warn("could not determine current major version from release channels")
 		return nil, nil
@@ -116,6 +100,37 @@ func (u Unleash) Run(ctx context.Context) ([]Issue, error) {
 	}
 
 	return ret, nil
+}
+
+// buildChannelMap maps channel name to channel info and finds the current major version
+func (u Unleash) buildChannelMap(channels []bifrostclient.ReleaseChannelResponse) (map[string]channelInfo, int) {
+	channelMap := make(map[string]channelInfo)
+	currentMajorVersion := 0
+
+	for _, ch := range channels {
+		// Unleasherator defaults status.version to "unknown" until an instance on the channel reports a version
+		if ch.CurrentVersion == "" || ch.CurrentVersion == unknownChannelVersion {
+			u.Log.WithField("channel", ch.Name).Debug("release channel has no reported version, skipping")
+			continue
+		}
+
+		majorVersion, err := parseMajorVersion(ch.CurrentVersion)
+		if err != nil {
+			u.Log.WithError(err).WithField("channel", ch.Name).WithField("version", ch.CurrentVersion).Warn("failed to parse channel version")
+			continue
+		}
+
+		channelMap[ch.Name] = channelInfo{
+			name:         ch.Name,
+			majorVersion: majorVersion,
+		}
+
+		if majorVersion > currentMajorVersion {
+			currentMajorVersion = majorVersion
+		}
+	}
+
+	return channelMap, currentMajorVersion
 }
 
 type channelInfo struct {
