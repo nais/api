@@ -120,6 +120,7 @@ Test.k8s("omitted data keys and top-level fields are removed from the stored Con
 		metadata = {
 			name = "my-config",
 			namespace = team:slug(),
+			resourceVersion = NotNull(),
 		},
 		data = { kept = "new" },
 	})

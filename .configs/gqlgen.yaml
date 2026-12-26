@@ -45,6 +45,7 @@ autobind:
   - "github.com/nais/api/internal/deployment/deploymentactivity"
   - "github.com/nais/api/internal/environment"
   - "github.com/nais/api/internal/feature"
+  - "github.com/nais/api/internal/feature/sts"
   - "github.com/nais/api/internal/github/repository"
   - "github.com/nais/api/internal/graph/model"
   - "github.com/nais/api/internal/issue"

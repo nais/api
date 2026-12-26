@@ -23,6 +23,7 @@ import (
 	"github.com/nais/api/internal/deployment"
 	"github.com/nais/api/internal/environment"
 	"github.com/nais/api/internal/feature"
+	"github.com/nais/api/internal/feature/sts"
 	"github.com/nais/api/internal/github/repository"
 	"github.com/nais/api/internal/graph/apierror"
 	"github.com/nais/api/internal/graph/loader"
@@ -439,6 +440,7 @@ func ConfigureGraph(
 		ctx = unleash.NewLoaderContext(ctx, tenantName, watchers.UnleashWatcher, unleashCfg.Enabled, unleashCfg.BifrostAPIURL, unleashCfg.BifrostAPIKey, allowedClusters, log)
 		ctx = logging.NewPackageContext(ctx, tenantName, environmentDestinations)
 		ctx = environment.NewLoaderContext(ctx, pool)
+		ctx = sts.WithClients(ctx, dynamicClients)
 		ctx = webhook.NewLoaderContext(ctx, pool, webhookDispatcher)
 		unleashAvailable := unleashCfg.Enabled && watchers.UnleashWatcher != nil && watchers.UnleashWatcher.Enabled()
 		ctx = feature.NewLoaderContext(

@@ -14,6 +14,7 @@ import (
 	"github.com/nais/api/internal/activitylog"
 	"github.com/nais/api/internal/activitylog/webhook"
 	"github.com/nais/api/internal/deployment/deploymentactivity"
+	"github.com/nais/api/internal/feature"
 	"github.com/nais/api/internal/github/repository"
 	"github.com/nais/api/internal/graph/model"
 	"github.com/nais/api/internal/graph/pagination"
@@ -1058,6 +1059,13 @@ func (ec *executionContext) _ActivityLogEntry(ctx context.Context, sel ast.Selec
 			return graphql.Null
 		}
 		return ec._GenericKubernetesResourceActivityLogEntry(ctx, sel, obj)
+	case feature.FeatureSettingsUpdatedActivityLogEntry:
+		return ec._FeatureSettingsUpdatedActivityLogEntry(ctx, sel, &obj)
+	case *feature.FeatureSettingsUpdatedActivityLogEntry:
+		if obj == nil {
+			return graphql.Null
+		}
+		return ec._FeatureSettingsUpdatedActivityLogEntry(ctx, sel, obj)
 	case deploymentactivity.DeploymentActivityLogEntry:
 		return ec._DeploymentActivityLogEntry(ctx, sel, &obj)
 	case *deploymentactivity.DeploymentActivityLogEntry:

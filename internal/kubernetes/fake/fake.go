@@ -225,6 +225,19 @@ func NewDynamicClient(scheme *runtime.Scheme) *dynfake.FakeDynamicClient {
 			mapperatorv1.GroupVersion.WithResource("opensearches"):                "OpenSearchList",
 		})
 
+	// Supply the initial ConfigMap resource version missing from the object tracker.
+	// This does not emulate version increments or conflict detection on writes.
+	client.PrependReactor("create", "configmaps", func(action k8stesting.Action) (bool, runtime.Object, error) {
+		obj, err := meta.Accessor(action.(k8stesting.CreateAction).GetObject())
+		if err != nil {
+			return true, nil, err
+		}
+		if obj.GetResourceVersion() == "" {
+			obj.SetResourceVersion("1")
+		}
+		return false, nil, nil
+	})
+
 	// The fake client filters lists, but its default watch reactor ignores label selectors.
 	client.PrependWatchReactor("*", func(action k8stesting.Action) (bool, watch.Interface, error) {
 		watchAction, ok := action.(k8stesting.WatchAction)
